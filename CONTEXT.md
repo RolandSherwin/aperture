@@ -15,7 +15,7 @@ An `ApertureDocument` holds the spans, edges, dials and patches, plus a `history
 - **Layer 1 — Transport Adapter (`src/transport/`):** Single interface `ApertureTransport` (`expandRange`, `proposeRipple`). Swappable implementations:
   - `ReplayTransport`: Deterministic, zero-network recorded traces. Curated expansions cover key phrases, and a deterministic contextual fallback answers any other selection, so no selection is refused. Powers the public web showcase and `<5s` verification.
   - `McpTransport` (Phase 2): Universal local MCP bridge so subscription users in Claude Code, OpenCode, Pi, or Cursor use their own harness LLM with zero API keys.
-- **Layer 2 — Interactive Web UI (`src/ui/`):** A shim over the core until the UI is replaced (#3). `spanView.ts` projects the span tree into the card view the components render.
+- **Layer 2 — Interactive Web UI (`src/ui/`):** One zero-chrome Living Paragraph over the core. `paragraphModel.ts` maps a selection to ranges in the span tree, `domSelection.ts` maps DOM selections and pinch points to span offsets, `useApertureSession.ts` runs every core mutation through the transport and groups each user action into one undo step.
 
 ## Jobs Users Come To Do
 
