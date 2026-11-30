@@ -779,17 +779,6 @@ button {
   color: var(--text-secondary);
 }
 
-.node-prose-shell[data-level='0'] .node-prose {
-  font-size: 14.5px;
-  line-height: 1.6;
-  color: var(--text-primary);
-}
-
-.node-prose-shell[data-level='2'] .node-prose {
-  font-size: 14.5px;
-  line-height: 1.78;
-}
-
 .concept-trigger {
   display: inline;
   padding: 0 2px;
