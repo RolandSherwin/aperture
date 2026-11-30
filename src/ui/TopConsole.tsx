@@ -1,5 +1,4 @@
 import { Check, FileText, Moon, Network, RotateCcw, Sun, Undo2, X } from 'lucide-react';
-import type { ZoomLevel } from '../core/types.ts';
 
 export type ViewMode = 'living' | 'spatial';
 export type ThemeMode = 'dark' | 'light';
@@ -8,9 +7,7 @@ interface TopConsoleProps {
   mode: ViewMode;
   onModeChange: (mode: ViewMode) => void;
   zoomScale: number;
-  zoomLevel: ZoomLevel;
   inSkeletonView: boolean;
-  onSelectZoomLevel: (level: ZoomLevel) => void;
   onEnterSkeleton: () => void;
   pendingCount: number;
   onAcceptAll: () => void;
@@ -24,19 +21,11 @@ interface TopConsoleProps {
   transportCalls: number;
 }
 
-const ZOOM_PILLS: Array<{ level: ZoomLevel; short: string; label: string }> = [
-  { level: 0, short: 'L0', label: 'Gist' },
-  { level: 1, short: 'L1', label: 'Standard' },
-  { level: 2, short: 'L2', label: 'Deep' },
-];
-
 export function TopConsole({
   mode,
   onModeChange,
   zoomScale,
-  zoomLevel,
   inSkeletonView,
-  onSelectZoomLevel,
   onEnterSkeleton,
   pendingCount,
   onAcceptAll,
@@ -122,20 +111,6 @@ export function TopConsole({
                 <span className="zoom-pill-name">Skeleton</span>
               </button>
             )}
-            {ZOOM_PILLS.map((pill) => {
-              const active = !inSkeletonView && zoomLevel === pill.level;
-              return (
-                <button
-                  key={pill.level}
-                  type="button"
-                  className={`zoom-pill ${active ? 'is-active' : ''}`}
-                  onClick={() => onSelectZoomLevel(pill.level)}
-                >
-                  <span className="zoom-pill-code">{pill.short}</span>
-                  <span className="zoom-pill-name">{pill.label}</span>
-                </button>
-              );
-            })}
           </div>
         </div>
       </div>

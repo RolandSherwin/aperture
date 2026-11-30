@@ -1,43 +1,24 @@
 import { useState } from 'react';
-import { BookOpen, Check, Code2, GitBranch, Scale, X } from 'lucide-react';
-import type {
-  ApertureNode,
-  AperturePatch,
-  ClaimEdge,
-  ConceptSpan,
-  LensKind,
-  ZoomLevel,
-} from '../core/types.ts';
+import { Check, GitBranch, X } from 'lucide-react';
+import type { CausalEdge, InlineRipplePatch } from '../core/types.ts';
 import { InlineProse } from './InlineProse.tsx';
+import { previewPatch, type ViewNode } from './spanView.ts';
 
 interface NodeBlockProps {
-  node: ApertureNode;
-  globalZoomLevel: ZoomLevel;
-  localZoomOverride: ZoomLevel | null;
-  onSetLocalZoom: (level: ZoomLevel | null) => void;
-  incomingEdges: ClaimEdge[];
+  node: ViewNode;
+  incomingEdges: CausalEdge[];
   nodeTagById: Record<string, string>;
-  pendingPatch?: AperturePatch;
+  pendingPatch?: InlineRipplePatch;
   rippleDepth?: number;
   rippleEpoch: number;
   isHighlighted: boolean;
   onDisputeClaim: (claimId: string, alternativeId: string) => void;
   onRestoreClaim: () => void;
   onResolvePatch: (patchId: string, decision: 'accepted' | 'rejected') => void;
-  onExpandConcept: (nodeId: string, conceptId: string, lens: LensKind) => Promise<string>;
 }
-
-const LENS_TABS: Array<{ id: LensKind; label: string }> = [
-  { id: 'explain', label: 'Explain' },
-  { id: 'counter', label: 'Counter' },
-  { id: 'code', label: 'Code' },
-];
 
 export function NodeBlock({
   node,
-  globalZoomLevel,
-  localZoomOverride,
-  onSetLocalZoom,
   incomingEdges,
   nodeTagById,
   pendingPatch,
@@ -47,43 +28,11 @@ export function NodeBlock({
   onDisputeClaim,
   onRestoreClaim,
   onResolvePatch,
-  onExpandConcept,
 }: NodeBlockProps) {
-  const [activeConceptId, setActiveConceptId] = useState<string | null>(null);
-  const [activeLens, setActiveLens] = useState<LensKind>('explain');
-  const [lensContent, setLensContent] = useState<string>('');
   const [disputeDrawerOpen, setDisputeDrawerOpen] = useState(false);
 
-  const effectiveLevel: ZoomLevel = localZoomOverride ?? globalZoomLevel;
-  const activeConcept = node.concepts.find((c) => c.id === activeConceptId) ?? null;
-  const hasAlternatives = (node.alternatives?.length ?? 0) > 0;
+  const hasAlternatives = node.alternatives.length > 0;
   const isRippling = rippleDepth !== undefined && rippleDepth > 0;
-
-  const handleToggleConcept = async (concept: ConceptSpan) => {
-    if (activeConceptId === concept.id) {
-      setActiveConceptId(null);
-      return;
-    }
-    setActiveConceptId(concept.id);
-    setActiveLens('explain');
-    const content = await onExpandConcept(node.id, concept.id, 'explain');
-    setLensContent(content);
-  };
-
-  const handleSelectLens = async (lens: LensKind) => {
-    if (!activeConcept) return;
-    setActiveLens(lens);
-    const content = await onExpandConcept(node.id, activeConcept.id, lens);
-    setLensContent(content);
-  };
-
-  const handleCycleLocalZoom = (level: ZoomLevel) => {
-    if (localZoomOverride === level) {
-      onSetLocalZoom(null);
-    } else {
-      onSetLocalZoom(level);
-    }
-  };
 
   const rippleStyle = isRippling
     ? ({ '--ripple-delay': `${rippleDepth * 130}ms` } as React.CSSProperties)
@@ -127,26 +76,6 @@ export function NodeBlock({
           </div>
 
           <div className="node-meta-right">
-            <div
-              className={`local-zoom-group ${localZoomOverride !== null ? 'is-overridden' : ''}`}
-              title={
-                localZoomOverride !== null
-                  ? `Local depth override L${localZoomOverride} (click active pill to follow global)`
-                  : 'Override depth for this paragraph only'
-              }
-            >
-              {([0, 1, 2] as ZoomLevel[]).map((lvl) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  className={`local-zoom-btn ${effectiveLevel === lvl ? 'is-active' : ''}`}
-                  onClick={() => handleCycleLocalZoom(lvl)}
-                >
-                  L{lvl}
-                </button>
-              ))}
-            </div>
-
             {hasAlternatives && node.stance !== 'disputed' && (
               <button
                 type="button"
@@ -180,7 +109,7 @@ export function NodeBlock({
 
         <h2 className="node-title">{node.title}</h2>
 
-        {disputeDrawerOpen && node.alternatives && node.stance !== 'disputed' && (
+        {disputeDrawerOpen && hasAlternatives && node.stance !== 'disputed' && (
           <div className="dispute-drawer">
             <div className="dispute-drawer-head">
               <span className="dispute-eyebrow">Flip Core Premise · Causal Ripple</span>
@@ -218,7 +147,7 @@ export function NodeBlock({
           <div className="patch-banner">
             <div className="patch-banner-copy">
               <span className="patch-origin">
-                Ripple from {nodeTagById[pendingPatch.causeClaimId] ?? pendingPatch.causeClaimId}
+                Ripple from {nodeTagById[pendingPatch.causeSpanId] ?? pendingPatch.causeSpanId}
               </span>
               <span className="patch-reason">{pendingPatch.reason}</span>
             </div>
@@ -243,58 +172,12 @@ export function NodeBlock({
           </div>
         )}
 
-        <div className="node-prose-shell" data-level={effectiveLevel}>
+        <div className="node-prose-shell">
           <InlineProse
-            text={node.levels[effectiveLevel]}
-            proposedAfter={pendingPatch?.afterByLevel[effectiveLevel]}
-            concepts={node.concepts}
-            activeConceptId={activeConceptId}
-            onToggleConcept={handleToggleConcept}
+            text={pendingPatch ? node.baseText : node.text}
+            proposedAfter={pendingPatch ? previewPatch(node.baseText, pendingPatch) : undefined}
           />
         </div>
-
-        {activeConcept && (
-          <div className="concept-card" role="region" aria-label={`Concept lens for ${activeConcept.term}`}>
-            <div className="concept-card-header">
-              <div className="concept-card-title">
-                <span className="concept-eyebrow">Inline Lens</span>
-                <span className="concept-term">{activeConcept.term}</span>
-              </div>
-              <div className="concept-tabs" role="tablist">
-                {LENS_TABS.map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeLens === tab.id}
-                    className={`concept-tab ${activeLens === tab.id ? 'is-active' : ''}`}
-                    onClick={() => handleSelectLens(tab.id)}
-                  >
-                    {tab.id === 'explain' && <BookOpen size={12} />}
-                    {tab.id === 'counter' && <Scale size={12} />}
-                    {tab.id === 'code' && <Code2 size={12} />}
-                    <span>{tab.label}</span>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="drawer-close"
-                  onClick={() => setActiveConceptId(null)}
-                  aria-label="Close concept lens"
-                >
-                  <X size={13} />
-                </button>
-              </div>
-            </div>
-            {activeLens === 'code' ? (
-              <pre className="concept-code">
-                <code>{lensContent || activeConcept.lenses.code}</code>
-              </pre>
-            ) : (
-              <p className="concept-body">{lensContent || activeConcept.lenses[activeLens]}</p>
-            )}
-          </div>
-        )}
       </div>
     </article>
   );

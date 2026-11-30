@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react';
 import { ArrowUpRight, GitBranch, ZoomIn } from 'lucide-react';
-import { computeTransitiveRipple } from '../core/engine.ts';
-import type { ApertureDocument, AperturePatch } from '../core/types.ts';
+import { computeTransitiveRipple } from '../core/dag.ts';
+import type { CausalEdge, InlineRipplePatch } from '../core/types.ts';
+import type { ViewNode } from './spanView.ts';
 
 interface SpatialSkeletonProps {
-  doc: ApertureDocument;
+  prompt: string;
+  nodes: ViewNode[];
+  edges: CausalEdge[];
   activeRippleEdges: Set<string>;
   activeRippleNodes: Set<string>;
   rippleEpoch: number;
-  pendingPatchByNodeId: Record<string, AperturePatch>;
+  pendingPatchByNodeId: Record<string, InlineRipplePatch>;
   onDiveIntoNode: (nodeId: string) => void;
   onDisputeClaim: (claimId: string, alternativeId: string) => void;
   onRestoreClaim: () => void;
@@ -19,7 +22,9 @@ const CARD_H = 148;
 const Y_OFFSET = 44;
 
 export function SpatialSkeleton({
-  doc,
+  prompt,
+  nodes,
+  edges,
   activeRippleEdges,
   activeRippleNodes,
   rippleEpoch,
@@ -32,10 +37,10 @@ export function SpatialSkeleton({
 
   const hoverRipple = useMemo(() => {
     if (!hoveredNodeId) return null;
-    return computeTransitiveRipple(doc.edges, hoveredNodeId);
-  }, [doc.edges, hoveredNodeId]);
+    return computeTransitiveRipple(edges, hoveredNodeId);
+  }, [edges, hoveredNodeId]);
 
-  const nodeById = useMemo(() => new Map(doc.nodes.map((n) => [n.id, n])), [doc.nodes]);
+  const nodeById = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
 
   const litEdges = useMemo(() => {
     const set = new Set<string>(activeRippleEdges);
@@ -49,7 +54,7 @@ export function SpatialSkeleton({
     const set = new Set<string>(activeRippleNodes);
     if (hoverRipple) {
       set.add(hoveredNodeId!);
-      for (const id of hoverRipple.affectedNodeIds) set.add(id);
+      for (const id of hoverRipple.affectedSpanIds) set.add(id);
     }
     return set;
   }, [activeRippleNodes, hoverRipple, hoveredNodeId]);
@@ -59,7 +64,7 @@ export function SpatialSkeleton({
       <div className="skeleton-header">
         <div>
           <span className="skeleton-eyebrow">Concept B · Zoom-Out Causal Skeleton (&lt; 0.80×)</span>
-          <h1 className="skeleton-title">{doc.prompt}</h1>
+          <h1 className="skeleton-title">{prompt}</h1>
         </div>
         <div className="skeleton-legend">
           <span className="legend-item">
@@ -111,7 +116,7 @@ export function SpatialSkeleton({
               </marker>
             </defs>
 
-            {doc.edges.map((edge) => {
+            {edges.map((edge) => {
               const fromNode = nodeById.get(edge.from);
               const toNode = nodeById.get(edge.to);
               if (!fromNode || !toNode) return null;
@@ -166,7 +171,7 @@ export function SpatialSkeleton({
             })}
           </svg>
 
-          {doc.nodes.map((node) => {
+          {nodes.map((node) => {
             const pendingPatch = pendingPatchByNodeId[node.id];
             const isLit = litNodes.has(node.id);
             const firstAlt = node.alternatives?.[0];
@@ -215,7 +220,7 @@ export function SpatialSkeleton({
                 </div>
 
                 <h3 className="skeleton-card-title">{node.title}</h3>
-                <p className="skeleton-card-gist">{node.levels[0]}</p>
+                <p className="skeleton-card-gist">{node.text}</p>
 
                 <div className="skeleton-card-footer">
                   {firstAlt && node.stance !== 'disputed' ? (

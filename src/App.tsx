@@ -1,26 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  applyDisputeToDocument,
-  computeTransitiveRipple,
-  resolveAllPatches,
-  resolvePatch,
-  undoDocument,
-} from './core/engine.ts';
-import type { ApertureDocument, AperturePatch, LensKind, ZoomLevel } from './core/types.ts';
-import {
-  createDagArchitectureDocument,
-  DAG_ARCHITECTURE_PATCH_BANK,
-} from './data/dagArchitectureTrace.ts';
+import { computeTransitiveRipple } from './core/dag.ts';
+import { undoDocument } from './core/history.ts';
+import { applyRipple, resolveAllPatches, resolvePatch } from './core/ripple.ts';
+import type { ApertureDocument, InlineRipplePatch } from './core/types.ts';
+import { createDagArchitectureDocument, DAG_ARCHITECTURE_RECORDING } from './data/dagArchitectureTrace.ts';
 import { ReplayTransport } from './transport/replay.ts';
 import { NodeBlock } from './ui/NodeBlock.tsx';
+import { projectViewNodes } from './ui/spanView.ts';
 import { SpatialSkeleton } from './ui/SpatialSkeleton.tsx';
 import { TopConsole, type ThemeMode, type ViewMode } from './ui/TopConsole.tsx';
 
-function scaleToZoomLevel(scale: number): ZoomLevel {
-  if (scale < 0.85) return 0;
-  if (scale >= 1.18) return 2;
-  return 1;
+interface RippleHighlight {
+  rootClaimId: string | null;
+  depthBySpanId: Map<string, number>;
+  traversedEdgeIds: string[];
+  epoch: number;
 }
+
+const NO_RIPPLE: RippleHighlight = {
+  rootClaimId: null,
+  depthBySpanId: new Map(),
+  traversedEdgeIds: [],
+  epoch: 0,
+};
 
 function clampScale(value: number): number {
   return Math.min(1.45, Math.max(0.55, Number(value.toFixed(3))));
@@ -30,31 +32,16 @@ export function App() {
   const [doc, setDoc] = useState<ApertureDocument>(() => createDagArchitectureDocument());
   const transportRef = useRef<ReplayTransport | null>(null);
   if (!transportRef.current) {
-    transportRef.current = new ReplayTransport(
-      createDagArchitectureDocument(),
-      DAG_ARCHITECTURE_PATCH_BANK,
-    );
+    transportRef.current = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
   }
 
   const [mode, setMode] = useState<ViewMode>('living');
   const [theme, setTheme] = useState<ThemeMode>('dark');
   const [zoomScale, setZoomScale] = useState<number>(1.0);
-  const [localZooms, setLocalZooms] = useState<Record<string, ZoomLevel>>({});
   const [transportCalls, setTransportCalls] = useState<number>(0);
-  const [rippleState, setRippleState] = useState<{
-    rootClaimId: string | null;
-    depthByNodeId: Record<string, number>;
-    traversedEdgeIds: string[];
-    epoch: number;
-  }>({
-    rootClaimId: null,
-    depthByNodeId: {},
-    traversedEdgeIds: [],
-    epoch: 0,
-  });
+  const [rippleState, setRippleState] = useState<RippleHighlight>(NO_RIPPLE);
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
 
-  const zoomLevel = scaleToZoomLevel(zoomScale);
   const inSkeletonView = mode === 'spatial' && zoomScale < 0.8;
 
   useEffect(() => {
@@ -75,12 +62,7 @@ export function App() {
 
   const handleUndo = useCallback(() => {
     setDoc((prev) => undoDocument(prev));
-    setRippleState({
-      rootClaimId: null,
-      depthByNodeId: {},
-      traversedEdgeIds: [],
-      epoch: 0,
-    });
+    setRippleState(NO_RIPPLE);
   }, []);
 
   useEffect(() => {
@@ -117,12 +99,6 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleUndo]);
 
-  const handleSelectZoomLevel = useCallback((level: ZoomLevel) => {
-    if (level === 0) setZoomScale(0.82);
-    else if (level === 1) setZoomScale(1.0);
-    else setZoomScale(1.32);
-  }, []);
-
   const handleEnterSkeleton = useCallback(() => {
     setMode('spatial');
     setZoomScale(0.65);
@@ -138,14 +114,27 @@ export function App() {
   const handleDisputeClaim = useCallback(
     async (claimId: string, alternativeId: string) => {
       const transport = transportRef.current!;
-      const proposed = await transport.proposeDisagreementPatches(doc, claimId, alternativeId);
+      const span = doc.spans[claimId];
+      const index = span.alternatives.findIndex((a) => a.id === alternativeId);
+      const proposals = await transport.proposeRipple(doc, claimId, {
+        kind: 'alternative',
+        alternativeId,
+      });
       setTransportCalls(transport.callCount);
 
       const ripple = computeTransitiveRipple(doc.edges, claimId);
-      setDoc((prev) => applyDisputeToDocument(prev, claimId, alternativeId, proposed));
+      const dialValue = (index + 1) / span.alternatives.length;
+      setDoc((prev) =>
+        applyRipple(prev, {
+          causeSpanId: claimId,
+          label: `Flip ${claimId} to ${alternativeId}`,
+          dialValue,
+          proposals,
+        }),
+      );
       setRippleState((prev) => ({
         rootClaimId: claimId,
-        depthByNodeId: ripple.depthByNodeId,
+        depthBySpanId: ripple.depthBySpanId,
         traversedEdgeIds: ripple.traversedEdgeIds,
         epoch: prev.epoch + 1,
       }));
@@ -153,12 +142,9 @@ export function App() {
     [doc],
   );
 
-  const handleResolvePatch = useCallback(
-    (patchId: string, decision: 'accepted' | 'rejected') => {
-      setDoc((prev) => resolvePatch(prev, patchId, decision));
-    },
-    [],
-  );
+  const handleResolvePatch = useCallback((patchId: string, decision: 'accepted' | 'rejected') => {
+    setDoc((prev) => resolvePatch(prev, patchId, decision));
+  }, []);
 
   const handleAcceptAll = useCallback(() => {
     setDoc((prev) => resolveAllPatches(prev, 'accepted'));
@@ -169,30 +155,13 @@ export function App() {
   }, []);
 
   const handleReset = useCallback(() => {
-    const fresh = createDagArchitectureDocument();
-    transportRef.current = new ReplayTransport(fresh, DAG_ARCHITECTURE_PATCH_BANK);
-    setDoc(fresh);
-    setLocalZooms({});
+    transportRef.current = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
+    setDoc(createDagArchitectureDocument());
     setTransportCalls(0);
     setZoomScale(1.0);
     setFocusedNodeId(null);
-    setRippleState({
-      rootClaimId: null,
-      depthByNodeId: {},
-      traversedEdgeIds: [],
-      epoch: 0,
-    });
+    setRippleState(NO_RIPPLE);
   }, []);
-
-  const handleExpandConcept = useCallback(
-    async (nodeId: string, conceptId: string, lens: LensKind) => {
-      const transport = transportRef.current!;
-      const text = await transport.expandConcept(nodeId, conceptId, lens);
-      setTransportCalls(transport.callCount);
-      return text;
-    },
-    [],
-  );
 
   const handleDiveIntoNode = useCallback((nodeId: string) => {
     setZoomScale(1.0);
@@ -206,15 +175,17 @@ export function App() {
     }, 1800);
   }, []);
 
+  const viewNodes = useMemo(() => projectViewNodes(doc), [doc]);
+
   const pendingPatches = useMemo(
     () => doc.patches.filter((p) => p.state === 'proposed'),
     [doc.patches],
   );
 
   const pendingPatchByNodeId = useMemo(() => {
-    const map: Record<string, AperturePatch> = {};
+    const map: Record<string, InlineRipplePatch> = {};
     for (const p of pendingPatches) {
-      map[p.targetNodeId] = p;
+      map[p.targetSpanId] = p;
     }
     return map;
   }, [pendingPatches]);
@@ -230,9 +201,9 @@ export function App() {
 
   const nodeTagById = useMemo(() => {
     const map: Record<string, string> = {};
-    for (const n of doc.nodes) map[n.id] = n.tag;
+    for (const n of viewNodes) map[n.id] = n.tag;
     return map;
-  }, [doc.nodes]);
+  }, [viewNodes]);
 
   const activeRippleEdges = useMemo(
     () => new Set(rippleState.traversedEdgeIds),
@@ -240,8 +211,8 @@ export function App() {
   );
 
   const activeRippleNodes = useMemo(
-    () => new Set(Object.keys(rippleState.depthByNodeId)),
-    [rippleState.depthByNodeId],
+    () => new Set(rippleState.depthBySpanId.keys()),
+    [rippleState.depthBySpanId],
   );
 
   return (
@@ -250,9 +221,7 @@ export function App() {
         mode={mode}
         onModeChange={handleModeChange}
         zoomScale={zoomScale}
-        zoomLevel={zoomLevel}
         inSkeletonView={inSkeletonView}
-        onSelectZoomLevel={handleSelectZoomLevel}
         onEnterSkeleton={handleEnterSkeleton}
         pendingCount={pendingPatches.length}
         onAcceptAll={handleAcceptAll}
@@ -269,7 +238,9 @@ export function App() {
       <main className="aperture-main">
         {inSkeletonView ? (
           <SpatialSkeleton
-            doc={doc}
+            prompt={doc.prompt}
+            nodes={viewNodes}
+            edges={doc.edges}
             activeRippleEdges={activeRippleEdges}
             activeRippleNodes={activeRippleNodes}
             rippleEpoch={rippleState.epoch}
@@ -284,7 +255,7 @@ export function App() {
               <div className="doc-kicker">
                 <span>{doc.sourceAttribution}</span>
                 <span className="kicker-sep">·</span>
-                <span>{doc.nodes.length} linked claims</span>
+                <span>{viewNodes.length} linked claims</span>
                 <span className="kicker-sep">·</span>
                 <span>{doc.edges.length} causal edges</span>
               </div>
@@ -293,30 +264,19 @@ export function App() {
             </header>
 
             <div className="node-stream">
-              {doc.nodes.map((node) => (
+              {viewNodes.map((node) => (
                 <NodeBlock
                   key={node.id}
                   node={node}
-                  globalZoomLevel={zoomLevel}
-                  localZoomOverride={localZooms[node.id] ?? null}
-                  onSetLocalZoom={(lvl) => {
-                    setLocalZooms((prev) => {
-                      const next = { ...prev };
-                      if (lvl === null) delete next[node.id];
-                      else next[node.id] = lvl;
-                      return next;
-                    });
-                  }}
                   incomingEdges={incomingEdgesByNodeId[node.id] ?? []}
                   nodeTagById={nodeTagById}
                   pendingPatch={pendingPatchByNodeId[node.id]}
-                  rippleDepth={rippleState.depthByNodeId[node.id]}
+                  rippleDepth={rippleState.depthBySpanId.get(node.id)}
                   rippleEpoch={rippleState.epoch}
                   isHighlighted={focusedNodeId === node.id}
                   onDisputeClaim={handleDisputeClaim}
                   onRestoreClaim={handleUndo}
                   onResolvePatch={handleResolvePatch}
-                  onExpandConcept={handleExpandConcept}
                 />
               ))}
             </div>
@@ -328,10 +288,8 @@ export function App() {
         <span>Pinch or Alt+Scroll to zoom</span>
         <span className="hint-dot">·</span>
         <span>
-          <kbd>+</kbd> / <kbd>-</kbd> semantic depth
+          <kbd>+</kbd> / <kbd>-</kbd> zoom
         </span>
-        <span className="hint-dot">·</span>
-        <span>Click underlined terms for inline lenses</span>
         {mode === 'spatial' && (
           <>
             <span className="hint-dot">·</span>
