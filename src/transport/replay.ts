@@ -1,7 +1,16 @@
 import { computeTransitiveRipple } from '../core/dag.ts';
 import { assertSpanRange, requireSpan } from '../core/span.ts';
 import type { ApertureDocument, RippleProposal, SpanId, SpanNode } from '../core/types.ts';
-import { fallbackExpansion, fallbackRipple } from './fallback.ts';
+import {
+  alternativePosition,
+  elaborate,
+  fallbackExpansion,
+  fallbackPremise,
+  fallbackRipple,
+  fallbackRippleReason,
+  objectionPosition,
+  phraseKey,
+} from './fallback.ts';
 import type { ApertureTransport, RippleSteering } from './types.ts';
 
 export interface RecordedRipple {
@@ -19,14 +28,16 @@ export function rippleKey(causeSpanId: SpanId, alternativeId: string): string {
   return `${causeSpanId}::${alternativeId}`;
 }
 
-function steeringLabel(cause: SpanNode, steering: RippleSteering): string {
-  if (steering.kind === 'objection') {
-    if (steering.text.trim().length === 0) throw new Error(`Objection on ${cause.id} is empty`);
-    return `objection "${steering.text.trim()}"`;
-  }
+function steeringPosition(cause: SpanNode, steering: RippleSteering): string {
+  if (steering.kind === 'objection') return objectionPosition(requireObjection(cause, steering.text));
   const alternative = cause.alternatives.find((a) => a.id === steering.alternativeId);
   if (!alternative) throw new Error(`Unknown alternative ${steering.alternativeId} on ${cause.id}`);
-  return `alternative "${alternative.label}"`;
+  return alternativePosition(alternative.label);
+}
+
+function requireObjection(cause: SpanNode, text: string): string {
+  if (text.trim().length === 0) throw new Error(`Objection on ${cause.id} is empty`);
+  return text.trim();
 }
 
 export class ReplayTransport implements ApertureTransport {
@@ -47,8 +58,14 @@ export class ReplayTransport implements ApertureTransport {
     const span = requireSpan(doc.spans, spanId);
     assertSpanRange(span, start, end);
     const phrase = span.text.slice(start, end);
-    const curated = this.recording.expansions[phrase.trim().toLowerCase()];
-    return curated ?? fallbackExpansion(span, phrase, start);
+    const curated = this.recording.expansions[phraseKey(phrase)];
+    return curated === undefined ? fallbackExpansion(phrase) : elaborate(phrase, curated);
+  }
+
+  async rewritePremise(doc: ApertureDocument, spanId: SpanId, objection: string): Promise<string> {
+    this.calls += 1;
+    const span = requireSpan(doc.spans, spanId);
+    return fallbackPremise(span, requireObjection(span, objection));
   }
 
   async proposeRipple(
@@ -58,7 +75,7 @@ export class ReplayTransport implements ApertureTransport {
   ): Promise<RippleProposal[]> {
     this.calls += 1;
     const cause = requireSpan(doc.spans, causeSpanId);
-    const label = steeringLabel(cause, steering);
+    const position = steeringPosition(cause, steering);
     const recorded =
       steering.kind === 'alternative'
         ? (this.recording.ripples[rippleKey(causeSpanId, steering.alternativeId)] ?? [])
@@ -80,11 +97,11 @@ export class ReplayTransport implements ApertureTransport {
         causeEdgeIds: doc.edges
           .filter((e) => e.to === targetSpanId && (e.from === causeSpanId || scope.has(e.from)))
           .map((e) => e.id),
-        reason: rec?.reason ?? `Ripple from ${cause.title}: ${label}`,
+        reason: rec?.reason ?? fallbackRippleReason(position),
         start: 0,
         end: target.text.length,
         before: target.text,
-        after: rec?.after ?? fallbackRipple(target, cause, label),
+        after: rec?.after ?? fallbackRipple(target, position),
       };
     });
   }

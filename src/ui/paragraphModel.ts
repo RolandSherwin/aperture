@@ -12,7 +12,12 @@ export interface SpanRange {
   end: number;
 }
 
-type Side = 'start' | 'end';
+export type Side = 'start' | 'end';
+
+export interface DialPreview {
+  spanId: SpanId;
+  stop: number;
+}
 
 function parentLinks(doc: ApertureDocument): Map<SpanId, SpanRange> {
   const links = new Map<SpanId, SpanRange>();
@@ -90,6 +95,14 @@ export function condenseTargets(doc: ApertureDocument, ranges: SpanRange[]): Spa
 
 const WORD_CHAR = /[\p{L}\p{N}_'’-]/u;
 
+export function snapToWord(text: string, offset: number, side: Side): number {
+  const step = side === 'start' ? -1 : 1;
+  const insideWord = (at: number) => at > 0 && at < text.length && WORD_CHAR.test(text[at - 1]) && WORD_CHAR.test(text[at]);
+  let at = offset;
+  while (insideWord(at)) at += step;
+  return at;
+}
+
 export function wordAt(doc: ApertureDocument, point: SpanPoint): SpanRange | null {
   const span = doc.spans[point.spanId];
   const lower = Math.max(0, ...span.anchors.filter((a) => a.end <= point.offset).map((a) => a.end));
@@ -122,4 +135,13 @@ export function rippleWash(doc: ApertureDocument, previewCause: SpanId | null): 
 
 export function dialStop(doc: ApertureDocument, spanId: SpanId): number {
   return Math.round((doc.dials[spanId]?.value ?? 0) * doc.spans[spanId].alternatives.length);
+}
+
+export function premiseMorphs(doc: ApertureDocument, preview: DialPreview | null): Map<SpanId, string> {
+  const steered = new Map(Object.values(doc.dials).map((dial) => [dial.spanId, dial.premise]));
+  if (preview) {
+    const span = doc.spans[preview.spanId];
+    steered.set(span.id, preview.stop === 0 ? span.text : span.alternatives[preview.stop - 1].text);
+  }
+  return new Map([...steered].filter(([id, premise]) => premise !== doc.spans[id].text));
 }

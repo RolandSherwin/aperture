@@ -14,6 +14,8 @@ interface SteerCapsuleProps {
 
 type SteerMode = 'dial' | 'object';
 
+const RIPPLE_REVIEW = '[data-ripple-review]';
+
 export function SteerCapsule({ span, committed, onPreview, onDial, onObject, onClose }: SteerCapsuleProps) {
   const hasDial = span.alternatives.length > 0;
   const [mode, setMode] = useState<SteerMode>(hasDial ? 'dial' : 'object');
@@ -26,7 +28,10 @@ export function SteerCapsule({ span, committed, onPreview, onDial, onObject, onC
 
   useEffect(() => {
     const dismiss = (event: PointerEvent) => {
-      if (event.target instanceof Node && !capsule.current?.contains(event.target)) onClose();
+      const target = event.target;
+      if (!(target instanceof Node) || capsule.current?.contains(target)) return;
+      if (target instanceof Element && target.closest(RIPPLE_REVIEW)) return;
+      onClose();
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();

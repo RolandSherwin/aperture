@@ -1,9 +1,7 @@
-import type { SpanPoint } from './paragraphModel.ts';
+import { snapToWord, type Side, type SpanPoint } from './paragraphModel.ts';
 
 const SEGMENT = '[data-span]';
 const CONTROL = '[data-control]';
-
-type Side = 'start' | 'end';
 
 export interface DomSelection {
   start: SpanPoint;
@@ -25,7 +23,7 @@ function segmentPoint(segment: Element, within: number): SpanPoint | null {
 function boundaryPoint(host: HTMLElement, node: Node, offset: number, side: Side): SpanPoint | null {
   const segment = elementOf(node)?.closest(SEGMENT);
   if (segment && host.contains(segment)) {
-    if (node.nodeType === Node.TEXT_NODE) return segmentPoint(segment, offset);
+    if (node.nodeType === Node.TEXT_NODE) return segmentPoint(segment, snapToWord(node.textContent ?? '', offset, side));
     return segmentPoint(segment, offset === 0 ? 0 : (segment.textContent ?? '').length);
   }
   const probe = document.createRange();

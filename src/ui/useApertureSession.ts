@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { undoDocument } from '../core/history.ts';
-import { applyRipple, dialAlternative, resolvePatch } from '../core/ripple.ts';
+import { applyRipple, dialAlternative, resolveAllPatches, resolvePatch } from '../core/ripple.ts';
 import { condenseSpanRange, expandSpanRange } from '../core/span.ts';
 import type { ApertureDocument, SpanId } from '../core/types.ts';
 import type { ApertureTransport } from '../transport/types.ts';
@@ -71,13 +71,19 @@ export function useApertureSession(createDocument: () => ApertureDocument, trans
     (spanId: SpanId, text: string) =>
       act(async (current) => {
         const proposals = await transport.proposeRipple(current, spanId, { kind: 'objection', text });
-        return applyRipple(current, { causeSpanId: spanId, label: `object to ${spanId}`, dialValue: null, proposals });
+        const premise = await transport.rewritePremise(current, spanId, text);
+        return applyRipple(current, { causeSpanId: spanId, label: `object to ${spanId}`, dialValue: null, premise, proposals });
       }),
     [act, transport],
   );
 
   const resolve = useCallback(
     (patchId: string, decision: 'accepted' | 'rejected') => act(async (current) => resolvePatch(current, patchId, decision)),
+    [act],
+  );
+
+  const resolveAll = useCallback(
+    (decision: 'accepted' | 'rejected') => act(async (current) => resolveAllPatches(current, decision)),
     [act],
   );
 
@@ -109,6 +115,7 @@ export function useApertureSession(createDocument: () => ApertureDocument, trans
     dial,
     object,
     resolve,
+    resolveAll,
     undo,
     reset,
   };

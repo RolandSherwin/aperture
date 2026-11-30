@@ -10,6 +10,7 @@ import {
   dialStop,
   enclosingExpansion,
   pendingPatches,
+  premiseMorphs,
   rippleWash,
   rootOf,
   selectionRanges,
@@ -25,6 +26,7 @@ import { usePinch } from './ui/usePinch.ts';
 interface Selected {
   ranges: SpanRange[];
   rect: DOMRect;
+  ceiling: number;
 }
 
 const replay = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
@@ -40,6 +42,8 @@ export function App() {
   const [selected, setSelected] = useState<Selected | null>(null);
   const [steerId, setSteerId] = useState<SpanId | null>(null);
   const [previewStop, setPreviewStop] = useState<number | null>(null);
+  const [cue, setCue] = useState(true);
+  const promptRef = useRef<HTMLParagraphElement>(null);
   const hostRef = useRef<HTMLParagraphElement>(null);
   const glideRef = useRef<HTMLDivElement>(null);
 
@@ -48,6 +52,17 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  useEffect(() => {
+    if (!cue) return;
+    const dismiss = () => setCue(false);
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('keydown', dismiss);
+    };
+  }, [cue]);
 
   const settleSelection = useCallback(() => {
     clearSelection();
@@ -80,7 +95,8 @@ export function App() {
     const host = hostRef.current;
     const picked = host ? readSelection(host) : null;
     const ranges = picked ? selectionRanges(current(), picked.start, picked.end) : [];
-    setSelected(picked && ranges.length > 0 ? { ranges, rect: picked.rect } : null);
+    const ceiling = promptRef.current?.getBoundingClientRect().bottom ?? 0;
+    setSelected(picked && ranges.length > 0 ? { ranges, rect: picked.rect, ceiling } : null);
   }, [current]);
 
   useEffect(() => {
@@ -132,6 +148,10 @@ export function App() {
   const pending = useMemo(() => pendingPatches(doc), [doc]);
   const previewCause = steerId !== null && previewStop !== null && previewStop > 0 ? steerId : null;
   const wash = useMemo(() => rippleWash(doc, previewCause), [doc, previewCause]);
+  const morphs = useMemo(
+    () => premiseMorphs(doc, steerId !== null && previewStop !== null ? { spanId: steerId, stop: previewStop } : null),
+    [doc, steerId, previewStop],
+  );
   const condensable = useMemo(() => (selected ? condenseTargets(doc, selected.ranges) : []), [doc, selected]);
 
   const steering = steerId
@@ -154,12 +174,15 @@ export function App() {
   return (
     <div className="stage">
       <main className="column">
-        <p className="prompt">{doc.prompt}</p>
+        <p ref={promptRef} className="prompt">
+          {doc.prompt}
+        </p>
         <div ref={glideRef} className="glide">
           <LivingParagraph
             doc={doc}
             hostRef={hostRef}
             pending={pending}
+            morphs={morphs}
             wash={wash}
             steering={steering}
             onPremise={setSteerId}
@@ -170,6 +193,7 @@ export function App() {
       {selected && (
         <MicroBar
           rect={selected.rect}
+          ceiling={selected.ceiling}
           canCondense={condensable.length > 0}
           onExpand={() => expand(selected.ranges)}
           onCondense={() => condense(condensable)}
@@ -183,9 +207,12 @@ export function App() {
         canUndo={session.canUndo}
         theme={theme}
         notice={session.notice}
+        pendingCount={pending.size}
+        cue={cue}
         onUndo={undo}
         onReset={reset}
         onTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onResolveAll={(decision) => void session.resolveAll(decision)}
       />
     </div>
   );
