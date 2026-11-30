@@ -3,6 +3,7 @@ import { COPY } from './copy.ts';
 
 interface MicroBarProps {
   rect: DOMRect;
+  ceiling: number;
   canCondense: boolean;
   onExpand: () => void;
   onCondense: () => void;
@@ -11,14 +12,14 @@ interface MicroBarProps {
 
 const HALF_WIDTH = 124;
 const EDGE = 12;
-const BELOW_WHEN_TOP_UNDER = 64;
+const BAR_CLEARANCE = 46;
 
 const keepSelection = (event: PointerEvent) => event.preventDefault();
 
-export function MicroBar({ rect, canCondense, onExpand, onCondense, onSteer }: MicroBarProps) {
+export function MicroBar({ rect, ceiling, canCondense, onExpand, onCondense, onSteer }: MicroBarProps) {
   const center = rect.left + rect.width / 2;
   const left = Math.min(window.innerWidth - HALF_WIDTH - EDGE, Math.max(HALF_WIDTH + EDGE, center));
-  const below = rect.top < BELOW_WHEN_TOP_UNDER;
+  const below = rect.top - BAR_CLEARANCE < Math.max(ceiling, EDGE);
   const style = {
     left,
     top: below ? rect.bottom : rect.top,

@@ -6,6 +6,7 @@ interface SpanProseProps {
   doc: ApertureDocument;
   spanId: SpanId;
   pending: Map<SpanId, InlineRipplePatch>;
+  morphs: Map<SpanId, string>;
 }
 
 const DIFF_TAG = { same: 'span', removed: 'del', added: 'ins' } as const;
@@ -46,8 +47,8 @@ function changeRuns(tokens: DiffToken[]): DiffToken[] {
   return runs;
 }
 
-function InlineDiff({ patch }: { patch: InlineRipplePatch }) {
-  const tokens = useMemo(() => changeRuns(diffWords(patch.before, patch.after)), [patch.before, patch.after]);
+function InlineDiff({ before, after }: { before: string; after: string }) {
+  const tokens = useMemo(() => changeRuns(diffWords(before, after)), [before, after]);
   return (
     <span className="diff">
       {tokens.map((token, index) => {
@@ -86,12 +87,14 @@ function pieces(props: SpanProseProps, span: SpanNode, from: number, to: number)
 
 export function SpanProse(props: SpanProseProps) {
   const span = props.doc.spans[props.spanId];
+  const morph = props.morphs.get(span.id);
+  if (morph !== undefined) return <InlineDiff key={morph} before={span.text} after={morph} />;
   const patch = props.pending.get(span.id);
   if (!patch) return <>{pieces(props, span, 0, span.text.length)}</>;
   return (
     <>
       {pieces(props, span, 0, patch.start)}
-      <InlineDiff key={patch.id} patch={patch} />
+      <InlineDiff key={patch.id} before={patch.before} after={patch.after} />
       {pieces(props, span, patch.end, span.text.length)}
     </>
   );

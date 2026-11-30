@@ -1,6 +1,7 @@
 import { createApertureDocument } from '../core/document.ts';
 import type { ApertureDocument, CausalEdge, SpanNode } from '../core/types.ts';
 import type { ReplayRecording } from '../transport/replay.ts';
+import { DAG_ARCHITECTURE_EXPANSIONS } from './dagArchitectureExpansions.ts';
 
 const SPANS: SpanNode[] = [
   {
@@ -23,6 +24,7 @@ const SPANS: SpanNode[] = [
         label: 'Prototype outside-in on recorded fixtures first, then freeze R0',
         summary:
           'Validate the interactive surface against a lightweight recorded fixture before locking R0 core invariants.',
+        text: 'Structure the system outside-in across R0 / R1 / R2 rings: prototype R2 interface surfaces on recorded fixtures first, let them shape the R1 transport contracts, and only then freeze the R0 domain primitives they proved out.',
       },
     ],
   },
@@ -46,6 +48,7 @@ const SPANS: SpanNode[] = [
         label: 'Allow speculative parallel branches with automated rollback on stable contracts',
         summary:
           'Launch downstream tasks early against versioned contracts and auto-rollback only if the contract breaks.',
+        text: 'Inside each goal, tasks may launch speculative parallel branches against stable, versioned contracts, rolling back automatically the moment an upstream output fails verification.',
       },
     ],
   },
@@ -93,6 +96,12 @@ export const DAG_ARCHITECTURE_RECORDING: ReplayRecording = {
           'Inside each goal, tasks run in topological order anchored to a recorded fixture, letting surface validation inform core extraction before final lock.',
       },
       {
+        targetSpanId: 'n-parallel',
+        reason: 'Fixture-backed prototypes join the frontier, so the oracle must replay the recorded fixture before any merge.',
+        after:
+          'All sibling tasks on the active frontier, fixture-backed R2 prototypes included, run concurrently in isolated workspaces, gated by a fast deterministic oracle that replays the recorded fixture before merging.',
+      },
+      {
         targetSpanId: 'n-progress',
         reason: 'Progress visualization now highlights fixture convergence from R2 back into R0.',
         after:
@@ -114,24 +123,7 @@ export const DAG_ARCHITECTURE_RECORDING: ReplayRecording = {
       },
     ],
   },
-  expansions: {
-    'causal dag':
-      'A directed acyclic graph where every edge A -> B means B depends on A being true or complete. Acyclicity guarantees a valid build order and clean blast-radius tracing.',
-    'r0 / r1 / r2':
-      'Concentric dependency rings: R0 is pure domain logic, R1 is the I/O or transport adapter boundary, and R2 is the presentation shell. Dependencies point strictly inward.',
-    'inside-out layering':
-      'Starting implementation at the innermost ring so every outer layer compiles against an already-verified contract instead of mocking unstable internals.',
-    'dependency frontier':
-      'The set of nodes whose upstream prerequisites are all satisfied, representing the exact work that is safe to start right now.',
-    'topological order':
-      'A linear ordering of DAG nodes such that for every directed edge u -> v, node u completes before node v begins.',
-    'speculative branch':
-      'Starting a downstream task against a provisional contract before its upstream producer finishes, with an explicit plan to reconcile or roll back.',
-    'deterministic oracle':
-      'A fast, repeatable check (typecheck, invariant assertions, fixture replay) that gives an unambiguous pass or fail with zero flakiness.',
-    'critical path':
-      'The longest chain of dependent nodes from start to finish; shortening any node on this path reduces total delivery time.',
-  },
+  expansions: DAG_ARCHITECTURE_EXPANSIONS,
 };
 
 export function createDagArchitectureDocument(): ApertureDocument {

@@ -12,4 +12,5 @@ export interface ApertureTransport {
     causeSpanId: SpanId,
     steering: RippleSteering,
   ): Promise<RippleProposal[]>;
+  rewritePremise(doc: ApertureDocument, spanId: SpanId, objection: string): Promise<string>;
 }

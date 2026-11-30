@@ -7,6 +7,7 @@ interface LivingParagraphProps {
   doc: ApertureDocument;
   hostRef: Ref<HTMLParagraphElement>;
   pending: Map<SpanId, InlineRipplePatch>;
+  morphs: Map<SpanId, string>;
   wash: Map<SpanId, number>;
   steering: { spanId: SpanId; capsule: ReactNode } | null;
   onPremise: (spanId: SpanId) => void;
@@ -21,7 +22,7 @@ interface RippleActionsProps {
 
 function RippleActions({ patch, rippleStyle, onResolve }: RippleActionsProps) {
   return (
-    <span className="ripple-actions" style={rippleStyle} data-control="" role="group" aria-label={COPY.rippleReview}>
+    <span className="ripple-actions" style={rippleStyle} data-control="" data-ripple-review="" role="group" aria-label={COPY.rippleReview}>
       <button type="button" className="quiet-button" onClick={() => onResolve(patch.id, 'accepted')}>
         {COPY.keep}
       </button>
@@ -32,7 +33,7 @@ function RippleActions({ patch, rippleStyle, onResolve }: RippleActionsProps) {
   );
 }
 
-export function LivingParagraph({ doc, hostRef, pending, wash, steering, onPremise, onResolve }: LivingParagraphProps) {
+export function LivingParagraph({ doc, hostRef, pending, morphs, wash, steering, onPremise, onResolve }: LivingParagraphProps) {
   return (
     <p ref={hostRef} className="paragraph">
       {doc.rootIds.map((id, index) => {
@@ -65,7 +66,7 @@ export function LivingParagraph({ doc, hostRef, pending, wash, steering, onPremi
               onClick={premise ? openSteer : undefined}
               onKeyDown={premise ? steerByKey : undefined}
             >
-              <SpanProse doc={doc} spanId={id} pending={pending} />
+              <SpanProse doc={doc} spanId={id} pending={pending} morphs={morphs} />
             </span>
             {patch && <RippleActions patch={patch} rippleStyle={rippleStyle} onResolve={onResolve} />}
             {steering?.spanId === id && steering.capsule}

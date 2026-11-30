@@ -4,6 +4,8 @@ export const COPY = {
   steer: 'Steer',
   keep: 'Keep',
   revert: 'Revert',
+  keepAll: 'Keep all',
+  revertAll: 'Revert all',
   undo: 'Undo',
   reset: 'Reset',
   lightTheme: 'Light',
@@ -18,4 +20,5 @@ export const COPY = {
   selectionTools: 'Selection',
   rippleReview: 'Ripple review',
   documentControls: 'Document',
+  cue: 'Select any phrase to expand · Click underlined premise to steer',
 } as const;

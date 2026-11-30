@@ -14,6 +14,7 @@ export interface RippleSteer {
   causeSpanId: SpanId;
   label: string;
   dialValue: number | null;
+  premise?: string;
   proposals: RippleProposal[];
 }
 
@@ -42,6 +43,17 @@ function freshPatchId(taken: Set<string>): string {
   const id = `p-${k}`;
   taken.add(id);
   return id;
+}
+
+function steeredDials(doc: ApertureDocument, steer: RippleSteer): ApertureDocument['dials'] {
+  const cause = requireSpan(doc.spans, steer.causeSpanId);
+  const previous = doc.dials[cause.id];
+  if (steer.dialValue !== null) {
+    const premise = dialAlternative(cause, steer.dialValue)?.text ?? cause.text;
+    return { ...doc.dials, [cause.id]: { spanId: cause.id, value: steer.dialValue, premise } };
+  }
+  if (steer.premise === undefined) return doc.dials;
+  return { ...doc.dials, [cause.id]: { spanId: cause.id, value: previous?.value ?? 0, premise: steer.premise } };
 }
 
 export function applyRipple(doc: ApertureDocument, steer: RippleSteer): ApertureDocument {
@@ -79,10 +91,7 @@ export function applyRipple(doc: ApertureDocument, steer: RippleSteer): Aperture
       p.state !== 'proposed' ||
       (p.causeSpanId !== steer.causeSpanId && !targets.has(p.targetSpanId)),
   );
-  const dials =
-    steer.dialValue === null
-      ? doc.dials
-      : { ...doc.dials, [steer.causeSpanId]: { spanId: steer.causeSpanId, value: steer.dialValue } };
+  const dials = steeredDials(doc, steer);
 
   return commit(doc, steer.label, { ...stateOf(doc), dials, patches: [...retained, ...created] });
 }

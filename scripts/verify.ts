@@ -11,7 +11,8 @@ import {
 import { condenseSpanRange, expandSpanRange, renderSpan } from '../src/core/span.ts';
 import type { ApertureDocument, SpanNode } from '../src/core/types.ts';
 import { createDagArchitectureDocument, DAG_ARCHITECTURE_RECORDING } from '../src/data/dagArchitectureTrace.ts';
-import { ReplayTransport } from '../src/transport/replay.ts';
+import { fallbackRipple, alternativePosition } from '../src/transport/fallback.ts';
+import { ReplayTransport, rippleKey } from '../src/transport/replay.ts';
 
 function assertOk(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`Assertion failed: ${message}`);
@@ -72,7 +73,7 @@ async function main(): Promise<void> {
   };
   assertAcyclic(spanIds, baseline.edges);
   assertThrows(() => assertAcyclic(spanIds, [...baseline.edges, cycleEdge]), /Cycle detected/);
-  console.log('PASS [1/6] assertAcyclic accepts fixture DAG and rejects synthetic cycle');
+  console.log('PASS [1/8] assertAcyclic accepts fixture DAG and rejects synthetic cycle');
 
   const transport = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
   let deep = baseline;
@@ -89,7 +90,7 @@ async function main(): Promise<void> {
   assertEqual(expansionDepth(deep.spans, 'n-thesis'), 3, 'Expansion must nest 3 levels deep');
   assertOk(renderSpan(deep.spans, 'n-thesis').includes(deep.spans[currentId].text), 'Deepest expansion must render in place');
   assertEqual(transport.callCount, 3, 'Each expansion must make exactly one transport call');
-  console.log('PASS [2/6] Phrase expanded, then sub-phrase inside the expansion, 3 levels deep (recursive, unbounded)');
+  console.log('PASS [2/8] Phrase expanded, then sub-phrase inside the expansion, 3 levels deep (recursive, unbounded)');
 
   const thesisText = baseline.spans['n-thesis'].text;
   const wholeParagraph = await transport.expandRange(baseline, 'n-thesis', 0, thesisText.length);
@@ -109,7 +110,7 @@ async function main(): Promise<void> {
   const condensedMulti = condenseSpanRange(expandedMulti, 'n-thesis', multiStart + 1, multiEnd - 1);
   assertEqual(renderSpan(condensedMulti.spans, 'n-thesis'), thesisText, 'Overlapping multi-sentence range must condense in place');
   assertOk(layersText.length > 0, 'n-layers fixture text must exist');
-  console.log('PASS [3/6] Multi-sentence span and entire paragraph condense cleanly in place');
+  console.log('PASS [3/8] Multi-sentence span and entire paragraph condense cleanly in place');
 
   const layersDependents = [...computeTransitiveRipple(baseline.edges, 'n-layers').affectedSpanIds].sort();
   assertDeepEqual(layersDependents, ['n-goals', 'n-parallel', 'n-progress', 'n-tasks'], 'Transitive ripple set');
@@ -145,7 +146,7 @@ async function main(): Promise<void> {
     () => applyRipple(baseline, { causeSpanId: 'n-layers', label: 'bad dial', dialValue: 1.5, proposals: [] }),
     /within \[0, 1\]/,
   );
-  console.log('PASS [4/6] Dial scrub and custom objection ripple exactly to transitive dependents and reject out-of-scope targets');
+  console.log('PASS [4/8] Dial scrub and custom objection ripple exactly to transitive dependents and reject out-of-scope targets');
 
   const accepted = resolveAllPatches(scrubbed, 'accepted');
   const targeted = new Set(dialProposals.map((p) => p.targetSpanId));
@@ -175,15 +176,83 @@ async function main(): Promise<void> {
     assertEqual(rebuiltAfter, proposal.after, `Diff must rebuild after text for ${proposal.targetSpanId}`);
     assertOk(tokens.some((t) => t.kind === 'added' && t.text.trim().length > 0), `No added tokens for ${proposal.targetSpanId}`);
   }
-  console.log('PASS [5/6] Accept and revert ripples mutate only targeted spans, and multi-step undo restores byte-identical state');
+  console.log('PASS [5/8] Accept and revert ripples mutate only targeted spans, and multi-step undo restores byte-identical state');
+
+  const prose = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
+  const curatedKeys = Object.keys(DAG_ARCHITECTURE_RECORDING.expansions);
+  for (const rootId of baseline.rootIds) {
+    const text = baseline.spans[rootId].text;
+    const curatedHere = curatedKeys.filter((key) => text.toLowerCase().includes(key));
+    assertOk(curatedHere.length >= 2, `${rootId} needs at least 2 curated expansions, has ${curatedHere.length}`);
+    for (const word of text.matchAll(/[\p{L}\p{N}_'’-]+/gu)) {
+      const start = word.index;
+      const end = start + word[0].length;
+      const expansion = await prose.expandRange(baseline, rootId, start, end);
+      assertOk(!/is unpacked in place/.test(expansion), `Robotic fallback template for "${word[0]}" in ${rootId}`);
+      assertOk(expansion.startsWith(`${word[0]} (`), `Expansion of "${word[0]}" must keep the phrase and elaborate inline`);
+      const rest = text.slice(end).trim();
+      assertOk(rest.length < 12 || !expansion.includes(rest), `Expansion of "${word[0]}" duplicates its parent sentence`);
+      const rendered = renderSpan(expandSpanRange(baseline, rootId, start, end, expansion).spans, rootId);
+      assertEqual(rendered, text.slice(0, start) + expansion + text.slice(end), `"${word[0]}" must read inline in ${rootId}`);
+    }
+  }
+  const proseSources = [
+    ...baseline.rootIds.map((id) => baseline.spans[id].text),
+    ...Object.values(baseline.spans).flatMap((span) => span.alternatives.map((a) => a.text)),
+    ...Object.values(DAG_ARCHITECTURE_RECORDING.ripples).flat().map((r) => r.after),
+    ...Object.values(DAG_ARCHITECTURE_RECORDING.expansions),
+  ].map((text) => text.toLowerCase());
+  const unreachable = curatedKeys.filter((key) => !proseSources.some((text) => text.includes(key)));
+  assertDeepEqual(unreachable, [], 'Every curated expansion must be reachable from displayed prose');
+  console.log('PASS [6/8] Expansions of every word read inline with no robotic template or duplicated parent sentence');
+
+  for (const causeId of ['n-layers', 'n-tasks']) {
+    const cause = baseline.spans[causeId];
+    const dependents = computeTransitiveRipple(baseline.edges, causeId).affectedSpanIds;
+    cause.alternatives.forEach((alternative, index) => {
+      assertOk(alternative.text !== cause.text, `${alternative.id} must rewrite the premise`);
+      const recorded = DAG_ARCHITECTURE_RECORDING.ripples[rippleKey(causeId, alternative.id)] ?? [];
+      const missing = dependents.filter((id) => !recorded.some((r) => r.targetSpanId === id));
+      assertDeepEqual(missing, [], `${causeId} at ${alternative.id} must have curated prose for every dependent`);
+      const value = (index + 1) / cause.alternatives.length;
+      assertEqual(dialAlternative(cause, value)?.id, alternative.id, `Dial stop ${index + 1} must select ${alternative.id}`);
+    });
+    for (const alternative of cause.alternatives) {
+      const value = (cause.alternatives.indexOf(alternative) + 1) / cause.alternatives.length;
+      const proposals = await prose.proposeRipple(baseline, causeId, { kind: 'alternative', alternativeId: alternative.id });
+      for (const proposal of proposals) {
+        const templated = fallbackRipple(baseline.spans[proposal.targetSpanId], alternativePosition(alternative.label));
+        assertOk(proposal.after !== templated, `${proposal.targetSpanId} fell back to template prose under ${alternative.id}`);
+      }
+      const steered = applyRipple(baseline, { causeSpanId: causeId, label: 'dial', dialValue: value, proposals });
+      assertEqual(steered.dials[causeId].premise, alternative.text, `Dialling ${causeId} must morph the premise`);
+      const unsteered = applyRipple(steered, { causeSpanId: causeId, label: 'dial back', dialValue: 0, proposals: [] });
+      assertEqual(unsteered.dials[causeId].premise, cause.text, `Dialling ${causeId} back must restore the premise`);
+    }
+  }
+  const objectionText = 'R2 fixtures should lead.';
+  const objectionPremise = await prose.rewritePremise(baseline, 'n-layers', objectionText);
+  const objectionRipple = await prose.proposeRipple(baseline, 'n-layers', { kind: 'objection', text: objectionText });
+  for (const text of [objectionPremise, ...objectionRipple.map((p) => p.after)]) {
+    assertOk(text.includes('R2 fixtures should lead') && !/\.,|\.\.|"|Under |re-derived/.test(text), `Objection prose is not natural: ${text}`);
+  }
+  const objectedPremise = applyRipple(baseline, {
+    causeSpanId: 'n-layers',
+    label: 'object',
+    dialValue: null,
+    premise: objectionPremise,
+    proposals: objectionRipple,
+  });
+  assertEqual(objectedPremise.dials['n-layers'].premise, objectionPremise, 'An objection must morph the premise');
+  console.log('PASS [7/8] Every dial position and objection morphs the premise and ripples curated prose to all dependents');
 
   const files = ts.sys.readDirectory('src', ['.ts', '.tsx']);
   const commented = files.filter((f) => commentCount(f) > 0);
   assertEqual(commented.length, 0, `Comments found in ${commented.join(', ')}`);
-  console.log(`PASS [6/6] Zero comments across ${files.length} files in src/ (tsc and vite build run next)`);
+  console.log(`PASS [8/8] Zero comments across ${files.length} files in src/ (tsc and vite build run next)`);
 
   const elapsedMs = (performance.now() - startedAt).toFixed(1);
-  console.log(`ALL 6 CHECKS PASSED in ${elapsedMs}ms`);
+  console.log(`ALL 8 CHECKS PASSED in ${elapsedMs}ms`);
 }
 
 await main();

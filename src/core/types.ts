@@ -4,6 +4,7 @@ export interface SpanAlternative {
   id: string;
   label: string;
   summary: string;
+  text: string;
 }
 
 export interface SpanAnchor {
@@ -34,6 +35,7 @@ export interface CausalEdge {
 export interface PremiseDial {
   spanId: SpanId;
   value: number;
+  premise: string;
 }
 
 export type PatchState = 'proposed' | 'accepted' | 'rejected';
