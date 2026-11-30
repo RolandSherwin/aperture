@@ -1,73 +1,77 @@
-export type ZoomLevel = 0 | 1 | 2;
+export type SpanId = string;
 
-export type Stance = 'agreed' | 'disputed' | 'edited';
-
-export type EdgeKind = 'premise' | 'supports' | 'elaborates';
-
-export type LensKind = 'explain' | 'counter' | 'code';
-
-export type PatchState = 'proposed' | 'accepted' | 'rejected';
-
-export interface ConceptSpan {
-  id: string;
-  term: string;
-  lenses: Record<LensKind, string>;
-}
-
-export interface ClaimAlternative {
+export interface SpanAlternative {
   id: string;
   label: string;
   summary: string;
-  replacementByLevel: Record<ZoomLevel, string>;
 }
 
-export interface ApertureNode {
-  id: string;
+export interface SpanAnchor {
+  start: number;
+  end: number;
+  childId: SpanId;
+}
+
+export interface SpanNode {
+  id: SpanId;
   tag: string;
   title: string;
-  isClaim: boolean;
-  stance: Stance;
-  levels: Record<ZoomLevel, string>;
-  concepts: ConceptSpan[];
-  alternatives?: ClaimAlternative[];
-  activeAlternativeId?: string;
-  position: { x: number; y: number };
+  text: string;
+  anchors: SpanAnchor[];
+  alternatives: SpanAlternative[];
 }
 
-export interface ClaimEdge {
+export type CausalEdgeKind = 'premise' | 'supports' | 'elaborates';
+
+export interface CausalEdge {
   id: string;
-  from: string;
-  to: string;
-  kind: EdgeKind;
+  from: SpanId;
+  to: SpanId;
+  kind: CausalEdgeKind;
   label: string;
 }
 
-export interface AperturePatch {
+export interface PremiseDial {
+  spanId: SpanId;
+  value: number;
+}
+
+export type PatchState = 'proposed' | 'accepted' | 'rejected';
+
+export interface InlineRipplePatch {
   id: string;
-  targetNodeId: string;
-  causeClaimId: string;
+  targetSpanId: SpanId;
+  causeSpanId: SpanId;
   causeEdgeIds: string[];
   reason: string;
-  beforeByLevel: Record<ZoomLevel, string>;
-  afterByLevel: Record<ZoomLevel, string>;
+  start: number;
+  end: number;
+  before: string;
+  after: string;
   state: PatchState;
 }
 
-export interface ApertureDocument {
-  id: string;
-  prompt: string;
-  subtitle: string;
-  sourceAttribution: string;
-  nodes: ApertureNode[];
-  edges: ClaimEdge[];
-  patches: AperturePatch[];
-  history: ApertureSnapshot[];
+export type RippleProposal = Omit<InlineRipplePatch, 'id' | 'state'>;
+
+export interface ApertureState {
+  spans: Record<SpanId, SpanNode>;
+  edges: CausalEdge[];
+  dials: Record<SpanId, PremiseDial>;
+  patches: InlineRipplePatch[];
 }
 
 export interface ApertureSnapshot {
   label: string;
-  nodes: ApertureNode[];
-  patches: AperturePatch[];
+  state: ApertureState;
+}
+
+export interface ApertureDocument extends ApertureState {
+  id: string;
+  prompt: string;
+  subtitle: string;
+  sourceAttribution: string;
+  rootIds: SpanId[];
+  history: ApertureSnapshot[];
 }
 
 export interface DiffToken {

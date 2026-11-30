@@ -1,11 +1,15 @@
-import type { ApertureDocument, AperturePatch, LensKind } from '../core/types.ts';
+import type { ApertureDocument, RippleProposal, SpanId } from '../core/types.ts';
+
+export type RippleSteering =
+  | { kind: 'alternative'; alternativeId: string }
+  | { kind: 'objection'; text: string };
 
 export interface ApertureTransport {
   readonly name: string;
-  proposeDisagreementPatches(
+  expandRange(doc: ApertureDocument, spanId: SpanId, start: number, end: number): Promise<string>;
+  proposeRipple(
     doc: ApertureDocument,
-    claimId: string,
-    alternativeId: string,
-  ): Promise<AperturePatch[]>;
-  expandConcept(nodeId: string, conceptId: string, lens: LensKind): Promise<string>;
+    causeSpanId: SpanId,
+    steering: RippleSteering,
+  ): Promise<RippleProposal[]>;
 }
