@@ -14,6 +14,7 @@ html[data-theme='dark'] {
   --amber: #e5a44d;
   --wash: rgba(229, 164, 77, 0.1);
   --added: rgba(229, 164, 77, 0.16);
+  --bloom-glow: rgba(255, 236, 205, 0.55);
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
@@ -32,6 +33,7 @@ html[data-theme='light'] {
   --amber: #b9741c;
   --wash: rgba(229, 164, 77, 0.16);
   --added: rgba(229, 164, 77, 0.24);
+  --bloom-glow: rgba(229, 164, 77, 0.35);
   --shadow: 0 10px 30px rgba(20, 20, 24, 0.1), 0 1px 2px rgba(20, 20, 24, 0.08);
 }
 
@@ -44,6 +46,7 @@ html[data-theme='light'] {
   --morph-ms: 260ms;
   --glide-ms: 280;
   --ripple-step: 40ms;
+  --shimmer-ms: 520ms;
   --reading-width: 640px;
   --cue-fade-ms: 700ms;
   --chrome-layer: 6;
@@ -111,13 +114,38 @@ input {
   font-feature-settings: 'kern', 'liga';
 }
 
-.segment {
-  animation: morph var(--morph-ms) var(--ease-out);
+.kinetic {
+  position: relative;
+}
+
+.ghost-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ghost {
+  position: absolute;
+  white-space: pre;
+}
+
+.ghost.is-struck {
+  color: var(--ink-3);
+}
+
+.word {
+  display: inline-block;
+}
+
+.word,
+.unfolded,
+.diff {
+  text-decoration: inherit;
 }
 
 .unfolded {
   border-radius: 4px;
-  animation: unfold var(--morph-ms) var(--ease-out);
 }
 
 .sentence {
@@ -146,15 +174,21 @@ input {
 
 .sentence.is-washed {
   background-color: var(--wash);
+  animation-duration: var(--shimmer-ms);
+  animation-timing-function: var(--ease-out);
+  animation-delay: calc(var(--ripple-order) * var(--ripple-step));
+}
+
+.paragraph[data-pulse='a'] .sentence.is-washed {
+  animation-name: shimmer-a;
+}
+
+.paragraph[data-pulse='b'] .sentence.is-washed {
+  animation-name: shimmer-b;
 }
 
 .sentence:focus-visible {
   box-shadow: 0 0 0 1px var(--hairline-strong);
-}
-
-.diff {
-  animation: morph var(--morph-ms) var(--ease-out) both;
-  animation-delay: calc(var(--ripple-order) * var(--ripple-step));
 }
 
 .diff del {
@@ -491,18 +525,15 @@ input {
   background-color: var(--hover);
 }
 
-@keyframes morph {
-  from {
-    opacity: 0.7;
-    filter: blur(2px);
+@keyframes shimmer-a {
+  40% {
+    background-color: var(--added);
   }
 }
 
-@keyframes unfold {
-  from {
-    opacity: 0;
-    filter: blur(2px);
-    background-color: var(--hover);
+@keyframes shimmer-b {
+  40% {
+    background-color: var(--added);
   }
 }
 
@@ -519,17 +550,9 @@ input {
   }
 }
 
-@keyframes fade {
-  from {
-    opacity: 0.7;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .segment,
-  .unfolded,
-  .diff {
-    animation-name: fade;
+  .paragraph[data-pulse] .sentence.is-washed {
+    animation-name: none;
   }
 
   .micro-bar-glass,

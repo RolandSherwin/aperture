@@ -1,11 +1,12 @@
-import { Fragment, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { Fragment, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type { ApertureDocument, InlineRipplePatch, SpanId } from '../core/types.ts';
 import { COPY } from './copy.ts';
+import { KineticProse } from './KineticProse.tsx';
 import { SpanProse } from './SpanProse.tsx';
 
 interface LivingParagraphProps {
   doc: ApertureDocument;
-  hostRef: Ref<HTMLParagraphElement>;
+  hostRef: RefObject<HTMLParagraphElement | null>;
   pending: Map<SpanId, InlineRipplePatch>;
   morphs: Map<SpanId, string>;
   wash: Map<SpanId, number>;
@@ -35,7 +36,7 @@ function RippleActions({ patch, rippleStyle, onResolve }: RippleActionsProps) {
 
 export function LivingParagraph({ doc, hostRef, pending, morphs, wash, steering, onPremise, onResolve }: LivingParagraphProps) {
   return (
-    <p ref={hostRef} className="paragraph">
+    <KineticProse hostRef={hostRef} changes={[doc, pending, morphs, steering?.spanId]}>
       {doc.rootIds.map((id, index) => {
         const patch = pending.get(id);
         const order = wash.get(id);
@@ -73,6 +74,6 @@ export function LivingParagraph({ doc, hostRef, pending, morphs, wash, steering,
           </Fragment>
         );
       })}
-    </p>
+    </KineticProse>
   );
 }
