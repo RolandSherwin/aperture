@@ -13,6 +13,7 @@ import type { ApertureDocument, SpanNode } from '../src/core/types.ts';
 import { createDagArchitectureDocument, DAG_ARCHITECTURE_RECORDING } from '../src/data/dagArchitectureTrace.ts';
 import { fallbackRipple, alternativePosition } from '../src/transport/fallback.ts';
 import { ReplayTransport, rippleKey } from '../src/transport/replay.ts';
+import { alignWords, splitWords, type KeyedWord, type WordAlignment } from '../src/core/wordTokens.ts';
 
 function assertOk(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`Assertion failed: ${message}`);
@@ -59,6 +60,33 @@ function commentCount(path: string): number {
   return found;
 }
 
+function paragraphWords(doc: ApertureDocument, morph: Record<string, string> = {}): string[] {
+  const text = doc.rootIds.map((id) => morph[id] ?? renderSpan(doc.spans, id)).join(' ');
+  return splitWords(text).filter((piece) => piece.kind === 'word').map((piece) => piece.text);
+}
+
+function keyed(alignment: WordAlignment): KeyedWord[] {
+  return alignment.words.map(({ key, text }) => ({ key, text }));
+}
+
+function assertAlignment(before: KeyedWord[], after: string[], alignment: WordAlignment, label: string): void {
+  assertDeepEqual(alignment.words.map((w) => w.text), after, `${label}: every rendered word gets a key, in order`);
+  const beforeKeys = new Map(before.map((w) => [w.key, w.text]));
+  const staying = alignment.words.filter((w) => w.motion === 'staying');
+  const entering = alignment.words.filter((w) => w.motion === 'entering');
+  for (const word of staying) assertEqual(beforeKeys.get(word.key), word.text, `${label}: survivor ${word.key} keeps its key and text`);
+  const order = staying.map((w) => before.findIndex((b) => b.key === w.key));
+  assertOk(order.every((at, i) => i === 0 || at > order[i - 1]), `${label}: survivors keep reading order`);
+  for (const word of entering) assertOk(!beforeKeys.has(word.key), `${label}: entering ${word.key} must be a fresh key`);
+  assertOk(alignment.exiting.every((w) => w.motion === 'exiting'), `${label}: removed words must be marked exiting`);
+  assertDeepEqual(
+    [...staying, ...alignment.exiting].map((w) => w.key).sort(),
+    before.map((w) => w.key).sort(),
+    `${label}: every previous word either survives or exits`,
+  );
+  assertEqual(new Set(alignment.words.map((w) => w.key)).size, after.length, `${label}: keys are unique`);
+}
+
 const startedAt = performance.now();
 
 async function main(): Promise<void> {
@@ -73,7 +101,7 @@ async function main(): Promise<void> {
   };
   assertAcyclic(spanIds, baseline.edges);
   assertThrows(() => assertAcyclic(spanIds, [...baseline.edges, cycleEdge]), /Cycle detected/);
-  console.log('PASS [1/8] assertAcyclic accepts fixture DAG and rejects synthetic cycle');
+  console.log('PASS [1/9] assertAcyclic accepts fixture DAG and rejects synthetic cycle');
 
   const transport = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
   let deep = baseline;
@@ -90,7 +118,7 @@ async function main(): Promise<void> {
   assertEqual(expansionDepth(deep.spans, 'n-thesis'), 3, 'Expansion must nest 3 levels deep');
   assertOk(renderSpan(deep.spans, 'n-thesis').includes(deep.spans[currentId].text), 'Deepest expansion must render in place');
   assertEqual(transport.callCount, 3, 'Each expansion must make exactly one transport call');
-  console.log('PASS [2/8] Phrase expanded, then sub-phrase inside the expansion, 3 levels deep (recursive, unbounded)');
+  console.log('PASS [2/9] Phrase expanded, then sub-phrase inside the expansion, 3 levels deep (recursive, unbounded)');
 
   const thesisText = baseline.spans['n-thesis'].text;
   const wholeParagraph = await transport.expandRange(baseline, 'n-thesis', 0, thesisText.length);
@@ -110,7 +138,7 @@ async function main(): Promise<void> {
   const condensedMulti = condenseSpanRange(expandedMulti, 'n-thesis', multiStart + 1, multiEnd - 1);
   assertEqual(renderSpan(condensedMulti.spans, 'n-thesis'), thesisText, 'Overlapping multi-sentence range must condense in place');
   assertOk(layersText.length > 0, 'n-layers fixture text must exist');
-  console.log('PASS [3/8] Multi-sentence span and entire paragraph condense cleanly in place');
+  console.log('PASS [3/9] Multi-sentence span and entire paragraph condense cleanly in place');
 
   const layersDependents = [...computeTransitiveRipple(baseline.edges, 'n-layers').affectedSpanIds].sort();
   assertDeepEqual(layersDependents, ['n-goals', 'n-parallel', 'n-progress', 'n-tasks'], 'Transitive ripple set');
@@ -146,7 +174,7 @@ async function main(): Promise<void> {
     () => applyRipple(baseline, { causeSpanId: 'n-layers', label: 'bad dial', dialValue: 1.5, proposals: [] }),
     /within \[0, 1\]/,
   );
-  console.log('PASS [4/8] Dial scrub and custom objection ripple exactly to transitive dependents and reject out-of-scope targets');
+  console.log('PASS [4/9] Dial scrub and custom objection ripple exactly to transitive dependents and reject out-of-scope targets');
 
   const accepted = resolveAllPatches(scrubbed, 'accepted');
   const targeted = new Set(dialProposals.map((p) => p.targetSpanId));
@@ -176,7 +204,7 @@ async function main(): Promise<void> {
     assertEqual(rebuiltAfter, proposal.after, `Diff must rebuild after text for ${proposal.targetSpanId}`);
     assertOk(tokens.some((t) => t.kind === 'added' && t.text.trim().length > 0), `No added tokens for ${proposal.targetSpanId}`);
   }
-  console.log('PASS [5/8] Accept and revert ripples mutate only targeted spans, and multi-step undo restores byte-identical state');
+  console.log('PASS [5/9] Accept and revert ripples mutate only targeted spans, and multi-step undo restores byte-identical state');
 
   const prose = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
   const curatedKeys = Object.keys(DAG_ARCHITECTURE_RECORDING.expansions);
@@ -204,7 +232,7 @@ async function main(): Promise<void> {
   ].map((text) => text.toLowerCase());
   const unreachable = curatedKeys.filter((key) => !proseSources.some((text) => text.includes(key)));
   assertDeepEqual(unreachable, [], 'Every curated expansion must be reachable from displayed prose');
-  console.log('PASS [6/8] Expansions of every word read inline with no robotic template or duplicated parent sentence');
+  console.log('PASS [6/9] Expansions of every word read inline with no robotic template or duplicated parent sentence');
 
   for (const causeId of ['n-layers', 'n-tasks']) {
     const cause = baseline.spans[causeId];
@@ -244,15 +272,84 @@ async function main(): Promise<void> {
     proposals: objectionRipple,
   });
   assertEqual(objectedPremise.dials['n-layers'].premise, objectionPremise, 'An objection must morph the premise');
-  console.log('PASS [7/8] Every dial position and objection morphs the premise and ripples curated prose to all dependents');
+  console.log('PASS [7/9] Every dial position and objection morphs the premise and ripples curated prose to all dependents');
+
+  const literal = alignWords(
+    [{ key: 'w0', text: 'the' }, { key: 'w1', text: 'causal' }, { key: 'w2', text: 'DAG' }, { key: 'w3', text: 'holds' }],
+    ['the', 'DAG', '(a', 'graph)', 'holds'],
+    4,
+  );
+  assertDeepEqual(
+    literal,
+    {
+      words: [
+        { key: 'w0', text: 'the', motion: 'staying' },
+        { key: 'w2', text: 'DAG', motion: 'staying' },
+        { key: 'w4', text: '(a', motion: 'entering' },
+        { key: 'w5', text: 'graph)', motion: 'entering' },
+        { key: 'w3', text: 'holds', motion: 'staying' },
+      ],
+      exiting: [{ key: 'w1', text: 'causal', motion: 'exiting' }],
+      nextId: 6,
+    },
+    'Worked alignment example',
+  );
+
+  const baseWords = paragraphWords(baseline);
+  const initial = alignWords([], baseWords, 0);
+  assertOk(initial.words.every((w) => w.motion === 'entering'), 'First paint keys every word as new');
+  const phrase = 'causal DAG';
+  const phraseStart = thesisText.indexOf(phrase);
+  const aside = await transport.expandRange(baseline, 'n-thesis', phraseStart, phraseStart + phrase.length);
+  const expandedDoc = expandSpanRange(baseline, 'n-thesis', phraseStart, phraseStart + phrase.length, aside);
+  const expandedWords = paragraphWords(expandedDoc);
+  const grow = alignWords(keyed(initial), expandedWords, initial.nextId);
+  assertAlignment(keyed(initial), expandedWords, grow, 'expand');
+  assertEqual(grow.exiting.length, 0, 'An expansion keeps every word, so none exit');
+  assertDeepEqual(
+    grow.words.filter((w) => w.motion === 'staying').map((w) => w.key),
+    keyed(initial).map((w) => w.key),
+    'Every pre-expansion word survives the expansion with its key',
+  );
+  assertEqual(
+    grow.words.filter((w) => w.motion === 'entering').length,
+    expandedWords.length - baseWords.length,
+    'Exactly the inserted aside words enter',
+  );
+
+  const condensedWords = paragraphWords(condenseSpanRange(expandedDoc, 'n-thesis', phraseStart, phraseStart + phrase.length));
+  assertDeepEqual(condensedWords, baseWords, 'Condensing the aside restores the paragraph words');
+  const shrink = alignWords(keyed(grow), condensedWords, grow.nextId);
+  assertAlignment(keyed(grow), condensedWords, shrink, 'condense');
+  assertEqual(shrink.words.filter((w) => w.motion === 'entering').length, 0, 'A condense adds no words');
+  assertEqual(shrink.exiting.length, expandedWords.length - baseWords.length, 'Exactly the aside words exit');
+  assertDeepEqual(keyed(shrink), keyed(initial), 'Expand then condense returns every word to its original key');
+
+  const premiseId = 'n-layers';
+  const premiseIndex = baseline.rootIds.indexOf(premiseId);
+  const flipped = baseline.spans[premiseId].alternatives[0].text;
+  const flippedWords = paragraphWords(baseline, { [premiseId]: flipped });
+  const flip = alignWords(keyed(initial), flippedWords, initial.nextId);
+  assertAlignment(keyed(initial), flippedWords, flip, 'premise flip');
+  assertOk(flip.exiting.length > 0 && flip.words.some((w) => w.motion === 'entering'), 'A premise flip swaps words');
+  const sentenceWords = (doc: ApertureDocument, ids: string[]) => ids.flatMap((id) => paragraphWords({ ...doc, rootIds: [id] }));
+  const leading = sentenceWords(baseline, baseline.rootIds.slice(0, premiseIndex)).length;
+  const trailing = sentenceWords(baseline, baseline.rootIds.slice(premiseIndex + 1)).length;
+  assertDeepEqual(flip.words.slice(0, leading).map((w) => w.key), initial.words.slice(0, leading).map((w) => w.key), 'Sentences before the premise keep keys');
+  assertDeepEqual(
+    flip.words.slice(flip.words.length - trailing).map((w) => w.key),
+    initial.words.slice(initial.words.length - trailing).map((w) => w.key),
+    'Downstream sentences keep keys across the premise flip',
+  );
+  console.log('PASS [8/9] Word keys survive expand, condense and premise flip; inserted words enter, removed words exit');
 
   const files = ts.sys.readDirectory('src', ['.ts', '.tsx']);
   const commented = files.filter((f) => commentCount(f) > 0);
   assertEqual(commented.length, 0, `Comments found in ${commented.join(', ')}`);
-  console.log(`PASS [8/8] Zero comments across ${files.length} files in src/ (tsc and vite build run next)`);
+  console.log(`PASS [9/9] Zero comments across ${files.length} files in src/ (tsc and vite build run next)`);
 
   const elapsedMs = (performance.now() - startedAt).toFixed(1);
-  console.log(`ALL 8 CHECKS PASSED in ${elapsedMs}ms`);
+  console.log(`ALL 9 CHECKS PASSED in ${elapsedMs}ms`);
 }
 
 await main();

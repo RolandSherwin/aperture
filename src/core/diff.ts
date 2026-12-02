@@ -1,8 +1,11 @@
 import type { DiffToken } from './types.ts';
 
-export function diffWords(before: string, after: string): DiffToken[] {
-  const a = before.split(/(\s+)/).filter((t) => t.length > 0);
-  const b = after.split(/(\s+)/).filter((t) => t.length > 0);
+export type WordEdit =
+  | { kind: 'same'; from: number; to: number }
+  | { kind: 'removed'; from: number }
+  | { kind: 'added'; to: number };
+
+export function editScript(a: readonly string[], b: readonly string[]): WordEdit[] {
   const m = a.length;
   const n = b.length;
 
@@ -13,24 +16,29 @@ export function diffWords(before: string, after: string): DiffToken[] {
     }
   }
 
-  const raw: DiffToken[] = [];
+  const edits: WordEdit[] = [];
   let i = 0;
   let j = 0;
   while (i < m && j < n) {
     if (a[i] === b[j]) {
-      raw.push({ kind: 'same', text: a[i] });
-      i++;
-      j++;
+      edits.push({ kind: 'same', from: i++, to: j++ });
     } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-      raw.push({ kind: 'removed', text: a[i] });
-      i++;
+      edits.push({ kind: 'removed', from: i++ });
     } else {
-      raw.push({ kind: 'added', text: b[j] });
-      j++;
+      edits.push({ kind: 'added', to: j++ });
     }
   }
-  while (i < m) raw.push({ kind: 'removed', text: a[i++] });
-  while (j < n) raw.push({ kind: 'added', text: b[j++] });
+  while (i < m) edits.push({ kind: 'removed', from: i++ });
+  while (j < n) edits.push({ kind: 'added', to: j++ });
+  return edits;
+}
+
+export function diffWords(before: string, after: string): DiffToken[] {
+  const a = before.split(/(\s+)/).filter((t) => t.length > 0);
+  const b = after.split(/(\s+)/).filter((t) => t.length > 0);
+  const raw: DiffToken[] = editScript(a, b).map((edit) =>
+    edit.kind === 'added' ? { kind: 'added', text: b[edit.to] } : { kind: edit.kind, text: a[edit.from] },
+  );
 
   const merged: DiffToken[] = [];
   for (const token of raw) {

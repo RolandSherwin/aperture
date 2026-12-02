@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { diffWords } from '../core/diff.ts';
 import type { ApertureDocument, DiffToken, InlineRipplePatch, SpanId, SpanNode } from '../core/types.ts';
+import { Words } from './KineticProse.tsx';
 
 interface SpanProseProps {
   doc: ApertureDocument;
@@ -55,7 +56,7 @@ function InlineDiff({ before, after }: { before: string; after: string }) {
         const Tag = DIFF_TAG[token.kind];
         return (
           <Tag key={index} className={`diff-${token.kind}`}>
-            {token.text}
+            <Words text={token.text} />
           </Tag>
         );
       })}
@@ -67,9 +68,7 @@ function pieces(props: SpanProseProps, span: SpanNode, from: number, to: number)
   const out: ReactNode[] = [];
   let cursor = from;
   const segment = (end: number) => (
-    <span key={`${span.id}:${cursor}:${end}`} className="segment" data-span={span.id} data-offset={cursor}>
-      {span.text.slice(cursor, end)}
-    </span>
+    <Words key={`${span.id}:${cursor}:${end}`} text={span.text.slice(cursor, end)} at={{ spanId: span.id, offset: cursor }} />
   );
   for (const anchor of span.anchors) {
     if (anchor.start < cursor || anchor.end > to) continue;
