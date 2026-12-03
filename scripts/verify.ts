@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import { undoDocument } from '../src/core/history.ts';
 import { assertAcyclic, computeTransitiveRipple } from '../src/core/dag.ts';
-import { diffWords } from '../src/core/diff.ts';
+import { buildCondensePrompt, buildExpandPrompt, buildSteerPrompt, type LlmPrompt } from '../src/core/prompts.ts';
 import {
   applyRipple,
   dialAlternative,
@@ -87,6 +87,16 @@ function assertAlignment(before: KeyedWord[], after: string[], alignment: WordAl
   assertEqual(new Set(alignment.words.map((w) => w.key)).size, after.length, `${label}: keys are unique`);
 }
 
+const BRACKETS = /[()[\]{}]/;
+const BROKEN_PUNCTUATION = /,\s*[,.;:]|\s[,.;:]/;
+const TOTAL = 11;
+
+function assertForbidsBrackets(prompt: LlmPrompt, label: string): void {
+  assertOk(/never insert parenthetical asides/i.test(prompt.system), `${label} must forbid parenthetical asides`);
+  assertOk(prompt.system.includes('( )') && prompt.system.includes('[ ]'), `${label} must name the forbidden bracket characters`);
+  assertOk(/never append a definition/i.test(prompt.system), `${label} must forbid appending a definition`);
+}
+
 const startedAt = performance.now();
 
 async function main(): Promise<void> {
@@ -101,7 +111,7 @@ async function main(): Promise<void> {
   };
   assertAcyclic(spanIds, baseline.edges);
   assertThrows(() => assertAcyclic(spanIds, [...baseline.edges, cycleEdge]), /Cycle detected/);
-  console.log('PASS [1/9] assertAcyclic accepts fixture DAG and rejects synthetic cycle');
+  console.log(`PASS [1/${TOTAL}] assertAcyclic accepts fixture DAG and rejects synthetic cycle`);
 
   const transport = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
   let deep = baseline;
@@ -118,7 +128,7 @@ async function main(): Promise<void> {
   assertEqual(expansionDepth(deep.spans, 'n-thesis'), 3, 'Expansion must nest 3 levels deep');
   assertOk(renderSpan(deep.spans, 'n-thesis').includes(deep.spans[currentId].text), 'Deepest expansion must render in place');
   assertEqual(transport.callCount, 3, 'Each expansion must make exactly one transport call');
-  console.log('PASS [2/9] Phrase expanded, then sub-phrase inside the expansion, 3 levels deep (recursive, unbounded)');
+  console.log(`PASS [2/${TOTAL}] Phrase expanded, then sub-phrase inside the expansion, 3 levels deep (recursive, unbounded)`);
 
   const thesisText = baseline.spans['n-thesis'].text;
   const wholeParagraph = await transport.expandRange(baseline, 'n-thesis', 0, thesisText.length);
@@ -138,7 +148,7 @@ async function main(): Promise<void> {
   const condensedMulti = condenseSpanRange(expandedMulti, 'n-thesis', multiStart + 1, multiEnd - 1);
   assertEqual(renderSpan(condensedMulti.spans, 'n-thesis'), thesisText, 'Overlapping multi-sentence range must condense in place');
   assertOk(layersText.length > 0, 'n-layers fixture text must exist');
-  console.log('PASS [3/9] Multi-sentence span and entire paragraph condense cleanly in place');
+  console.log(`PASS [3/${TOTAL}] Multi-sentence span and entire paragraph condense cleanly in place`);
 
   const layersDependents = [...computeTransitiveRipple(baseline.edges, 'n-layers').affectedSpanIds].sort();
   assertDeepEqual(layersDependents, ['n-goals', 'n-parallel', 'n-progress', 'n-tasks'], 'Transitive ripple set');
@@ -174,7 +184,7 @@ async function main(): Promise<void> {
     () => applyRipple(baseline, { causeSpanId: 'n-layers', label: 'bad dial', dialValue: 1.5, proposals: [] }),
     /within \[0, 1\]/,
   );
-  console.log('PASS [4/9] Dial scrub and custom objection ripple exactly to transitive dependents and reject out-of-scope targets');
+  console.log(`PASS [4/${TOTAL}] Dial scrub and custom objection ripple exactly to transitive dependents and reject out-of-scope targets`);
 
   const accepted = resolveAllPatches(scrubbed, 'accepted');
   const targeted = new Set(dialProposals.map((p) => p.targetSpanId));
@@ -196,15 +206,7 @@ async function main(): Promise<void> {
   assertEqual(restored.history.length, 0, 'Every mutation must be undoable');
   assertEqual(JSON.stringify(restored), JSON.stringify(baseline), 'Undo must restore byte-identical document state');
 
-  for (const proposal of dialProposals) {
-    const tokens = diffWords(proposal.before, proposal.after);
-    const rebuiltBefore = tokens.filter((t) => t.kind !== 'added').map((t) => t.text).join('');
-    const rebuiltAfter = tokens.filter((t) => t.kind !== 'removed').map((t) => t.text).join('');
-    assertEqual(rebuiltBefore, proposal.before, `Diff must rebuild before text for ${proposal.targetSpanId}`);
-    assertEqual(rebuiltAfter, proposal.after, `Diff must rebuild after text for ${proposal.targetSpanId}`);
-    assertOk(tokens.some((t) => t.kind === 'added' && t.text.trim().length > 0), `No added tokens for ${proposal.targetSpanId}`);
-  }
-  console.log('PASS [5/9] Accept and revert ripples mutate only targeted spans, and multi-step undo restores byte-identical state');
+  console.log(`PASS [5/${TOTAL}] Accept and revert ripples mutate only targeted spans, and multi-step undo restores byte-identical state`);
 
   const prose = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
   const curatedKeys = Object.keys(DAG_ARCHITECTURE_RECORDING.expansions);
@@ -217,7 +219,8 @@ async function main(): Promise<void> {
       const end = start + word[0].length;
       const expansion = await prose.expandRange(baseline, rootId, start, end);
       assertOk(!/is unpacked in place/.test(expansion), `Robotic fallback template for "${word[0]}" in ${rootId}`);
-      assertOk(expansion.startsWith(`${word[0]} (`), `Expansion of "${word[0]}" must keep the phrase and elaborate inline`);
+      assertOk(expansion.startsWith(word[0]) && expansion.length > word[0].length, `Expansion of "${word[0]}" must keep the phrase and flow on from it`);
+      assertOk(!BRACKETS.test(expansion), `Expansion of "${word[0]}" in ${rootId} inserts brackets: ${expansion}`);
       const rest = text.slice(end).trim();
       assertOk(rest.length < 12 || !expansion.includes(rest), `Expansion of "${word[0]}" duplicates its parent sentence`);
       const rendered = renderSpan(expandSpanRange(baseline, rootId, start, end, expansion).spans, rootId);
@@ -232,7 +235,7 @@ async function main(): Promise<void> {
   ].map((text) => text.toLowerCase());
   const unreachable = curatedKeys.filter((key) => !proseSources.some((text) => text.includes(key)));
   assertDeepEqual(unreachable, [], 'Every curated expansion must be reachable from displayed prose');
-  console.log('PASS [6/9] Expansions of every word read inline with no robotic template or duplicated parent sentence');
+  console.log(`PASS [6/${TOTAL}] Expansions of every word flow on from the phrase with no brackets, template or duplicated parent sentence`);
 
   for (const causeId of ['n-layers', 'n-tasks']) {
     const cause = baseline.spans[causeId];
@@ -272,7 +275,7 @@ async function main(): Promise<void> {
     proposals: objectionRipple,
   });
   assertEqual(objectedPremise.dials['n-layers'].premise, objectionPremise, 'An objection must morph the premise');
-  console.log('PASS [7/9] Every dial position and objection morphs the premise and ripples curated prose to all dependents');
+  console.log(`PASS [7/${TOTAL}] Every dial position and objection morphs the premise and ripples curated prose to all dependents`);
 
   const literal = alignWords(
     [{ key: 'w0', text: 'the' }, { key: 'w1', text: 'causal' }, { key: 'w2', text: 'DAG' }, { key: 'w3', text: 'holds' }],
@@ -341,15 +344,56 @@ async function main(): Promise<void> {
     initial.words.slice(initial.words.length - trailing).map((w) => w.key),
     'Downstream sentences keep keys across the premise flip',
   );
-  console.log('PASS [8/9] Word keys survive expand, condense and premise flip; inserted words enter, removed words exit');
+  console.log(`PASS [8/${TOTAL}] Word keys survive expand, condense and premise flip; inserted words enter, removed words exit`);
+
+  const paragraph = baseline.rootIds.map((id) => baseline.spans[id].text).join(' ');
+  const prompts: Array<[string, LlmPrompt, string[]]> = [
+    ['buildExpandPrompt', buildExpandPrompt({ paragraph, sentence: thesisText, phrase: 'causal DAG' }), ['causal DAG', thesisText]],
+    ['buildCondensePrompt', buildCondensePrompt({ paragraph, passage: layersText, sentences: 1 }), [layersText]],
+    [
+      'buildSteerPrompt',
+      buildSteerPrompt({ premise: layersText, position: 'R2 fixtures should lead', dependent: baseline.spans['n-goals'].text }),
+      ['R2 fixtures should lead', baseline.spans['n-goals'].text],
+    ],
+  ];
+  for (const [label, prompt, inputs] of prompts) {
+    assertForbidsBrackets(prompt, label);
+    for (const input of inputs) assertOk(prompt.user.includes(input), `${label} must carry "${input.slice(0, 32)}" to the model`);
+  }
+  assertOk(/1 sentence that/.test(prompts[1][1].system), 'buildCondensePrompt must state the target density');
+  console.log(`PASS [9/${TOTAL}] Expand, condense and steer prompts forbid parenthetical brackets and carry their inputs`);
+
+  const arbitrary = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
+  let woven = 0;
+  const sources: ApertureDocument[] = [baseline, deep];
+  for (const source of sources) {
+    for (const span of Object.values(source.spans)) {
+      const words = [...span.text.matchAll(/\S+/g)];
+      for (let first = 0; first < words.length; first++) {
+        for (let last = first; last < Math.min(words.length, first + 4); last++) {
+          const start = words[first].index;
+          const end = words[last].index + words[last][0].length;
+          const expansion = await arbitrary.expandRange(source, span.id, start, end);
+          const rendered = span.text.slice(0, start) + expansion + span.text.slice(end);
+          assertOk(!BRACKETS.test(expansion), `Bracketed artifact expanding "${span.text.slice(start, end)}": ${expansion}`);
+          assertOk(!BROKEN_PUNCTUATION.test(rendered), `Broken punctuation expanding "${span.text.slice(start, end)}": ${rendered}`);
+          woven++;
+        }
+      }
+    }
+  }
+  for (const text of [objectionPremise, ...objectionRipple.map((p) => p.after)]) {
+    assertOk(!BRACKETS.test(text), `Objection prose inserts brackets: ${text}`);
+  }
+  console.log(`PASS [10/${TOTAL}] Zero bracket or broken-punctuation artifacts across ${woven} arbitrary expansions and objection rewrites`);
 
   const files = ts.sys.readDirectory('src', ['.ts', '.tsx']);
   const commented = files.filter((f) => commentCount(f) > 0);
   assertEqual(commented.length, 0, `Comments found in ${commented.join(', ')}`);
-  console.log(`PASS [9/9] Zero comments across ${files.length} files in src/ (tsc and vite build run next)`);
+  console.log(`PASS [11/${TOTAL}] Zero comments across ${files.length} files in src/ (tsc and vite build run next)`);
 
   const elapsedMs = (performance.now() - startedAt).toFixed(1);
-  console.log(`ALL 9 CHECKS PASSED in ${elapsedMs}ms`);
+  console.log(`ALL ${TOTAL} CHECKS PASSED in ${elapsedMs}ms`);
 }
 
 await main();

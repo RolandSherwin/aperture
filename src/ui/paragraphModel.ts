@@ -117,6 +117,12 @@ export function wordAt(doc: ApertureDocument, point: SpanPoint): SpanRange | nul
   return { spanId: span.id, start, end };
 }
 
+export function leadSentence(doc: ApertureDocument): { spanId: SpanId; text: string } {
+  const spanId = doc.rootIds[0];
+  const text = doc.spans[spanId].text;
+  return { spanId, text: /^[\s\S]*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text };
+}
+
 export function pendingPatches(doc: ApertureDocument): Map<SpanId, InlineRipplePatch> {
   return new Map(doc.patches.filter((p) => p.state === 'proposed').map((p) => [p.targetSpanId, p]));
 }

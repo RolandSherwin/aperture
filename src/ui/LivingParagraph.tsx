@@ -2,42 +2,26 @@ import { Fragment, type CSSProperties, type KeyboardEvent, type ReactNode, type 
 import type { ApertureDocument, InlineRipplePatch, SpanId } from '../core/types.ts';
 import { COPY } from './copy.ts';
 import { KineticProse } from './KineticProse.tsx';
+import { ShiftMark } from './ShiftMark.tsx';
 import { SpanProse } from './SpanProse.tsx';
 
 interface LivingParagraphProps {
   doc: ApertureDocument;
+  roots: SpanId[];
   hostRef: RefObject<HTMLParagraphElement | null>;
   pending: Map<SpanId, InlineRipplePatch>;
   morphs: Map<SpanId, string>;
+  shifted: ReadonlySet<SpanId>;
   wash: Map<SpanId, number>;
   steering: { spanId: SpanId; capsule: ReactNode } | null;
   onPremise: (spanId: SpanId) => void;
   onResolve: (patchId: string, decision: 'accepted' | 'rejected') => void;
 }
 
-interface RippleActionsProps {
-  patch: InlineRipplePatch;
-  rippleStyle: CSSProperties;
-  onResolve: LivingParagraphProps['onResolve'];
-}
-
-function RippleActions({ patch, rippleStyle, onResolve }: RippleActionsProps) {
+export function LivingParagraph({ doc, roots, hostRef, pending, morphs, shifted, wash, steering, onPremise, onResolve }: LivingParagraphProps) {
   return (
-    <span className="ripple-actions" style={rippleStyle} data-control="" data-ripple-review="" role="group" aria-label={COPY.rippleReview}>
-      <button type="button" className="quiet-button" onClick={() => onResolve(patch.id, 'accepted')}>
-        {COPY.keep}
-      </button>
-      <button type="button" className="quiet-button" onClick={() => onResolve(patch.id, 'rejected')}>
-        {COPY.revert}
-      </button>
-    </span>
-  );
-}
-
-export function LivingParagraph({ doc, hostRef, pending, morphs, wash, steering, onPremise, onResolve }: LivingParagraphProps) {
-  return (
-    <KineticProse hostRef={hostRef} changes={[doc, pending, morphs, steering?.spanId]}>
-      {doc.rootIds.map((id, index) => {
+    <KineticProse hostRef={hostRef} changes={[doc, roots, pending, morphs, steering?.spanId]}>
+      {roots.map((id, index) => {
         const patch = pending.get(id);
         const order = wash.get(id);
         const premise = doc.spans[id].alternatives.length > 0;
@@ -54,22 +38,24 @@ export function LivingParagraph({ doc, hostRef, pending, morphs, wash, steering,
           'sentence',
           premise ? 'is-premise' : '',
           order === undefined ? '' : 'is-washed',
+          shifted.has(id) ? 'is-shifted' : '',
           steering?.spanId === id ? 'is-steering' : '',
         ].join(' ');
         return (
           <Fragment key={id}>
             {index > 0 && ' '}
+            {patch && <ShiftMark patch={patch} rippleStyle={rippleStyle} onResolve={onResolve} />}
             <span
+              data-sentence={id}
               className={className}
               style={rippleStyle}
-              title={patch?.reason ?? (premise ? COPY.steerPremise : undefined)}
+              title={premise ? COPY.steerPremise : undefined}
               tabIndex={premise ? 0 : undefined}
               onClick={premise ? openSteer : undefined}
               onKeyDown={premise ? steerByKey : undefined}
             >
               <SpanProse doc={doc} spanId={id} pending={pending} morphs={morphs} />
             </span>
-            {patch && <RippleActions patch={patch} rippleStyle={rippleStyle} onResolve={onResolve} />}
             {steering?.spanId === id && steering.capsule}
           </Fragment>
         );
