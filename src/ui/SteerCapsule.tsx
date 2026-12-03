@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { SpanNode } from '../core/types.ts';
 import { COPY } from './copy.ts';
-import { PremiseDial } from './PremiseDial.tsx';
+import { PremiseDial, type DialProps } from './PremiseDial.tsx';
 
 interface SteerCapsuleProps {
   span: SpanNode;
   committed: number;
+  dial?: ComponentType<DialProps>;
   onPreview: (stop: number | null) => void;
   onDial: (stop: number) => void;
   onObject: (text: string) => void;
@@ -16,7 +17,7 @@ type SteerMode = 'dial' | 'object';
 
 const RIPPLE_REVIEW = '[data-ripple-review]';
 
-export function SteerCapsule({ span, committed, onPreview, onDial, onObject, onClose }: SteerCapsuleProps) {
+export function SteerCapsule({ span, committed, dial: Dial = PremiseDial, onPreview, onDial, onObject, onClose }: SteerCapsuleProps) {
   const hasDial = span.alternatives.length > 0;
   const [mode, setMode] = useState<SteerMode>(hasDial ? 'dial' : 'object');
   const [objection, setObjection] = useState('');
@@ -54,7 +55,7 @@ export function SteerCapsule({ span, committed, onPreview, onDial, onObject, onC
   return (
     <span ref={capsule} className="steer" data-control="">
       {mode === 'dial' ? (
-        <PremiseDial
+        <Dial
           stops={[COPY.asWritten, ...span.alternatives.map((a) => a.label)]}
           committed={committed}
           onPreview={onPreview}

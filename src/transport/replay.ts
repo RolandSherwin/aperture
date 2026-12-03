@@ -3,13 +3,13 @@ import { assertSpanRange, requireSpan } from '../core/span.ts';
 import type { ApertureDocument, RippleProposal, SpanId, SpanNode } from '../core/types.ts';
 import {
   alternativePosition,
-  elaborate,
-  fallbackExpansion,
+  fallbackContinuation,
   fallbackPremise,
   fallbackRipple,
   fallbackRippleReason,
   objectionPosition,
   phraseKey,
+  weave,
 } from './fallback.ts';
 import type { ApertureTransport, RippleSteering } from './types.ts';
 
@@ -59,7 +59,7 @@ export class ReplayTransport implements ApertureTransport {
     assertSpanRange(span, start, end);
     const phrase = span.text.slice(start, end);
     const curated = this.recording.expansions[phraseKey(phrase)];
-    return curated === undefined ? fallbackExpansion(phrase) : elaborate(phrase, curated);
+    return weave(phrase, curated ?? fallbackContinuation(phrase), span.text.slice(end));
   }
 
   async rewritePremise(doc: ApertureDocument, spanId: SpanId, objection: string): Promise<string> {

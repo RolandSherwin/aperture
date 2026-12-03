@@ -75,8 +75,3 @@ export interface ApertureDocument extends ApertureState {
   rootIds: SpanId[];
   history: ApertureSnapshot[];
 }
-
-export interface DiffToken {
-  kind: 'same' | 'removed' | 'added';
-  text: string;
-}

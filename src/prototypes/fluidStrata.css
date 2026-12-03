@@ -1,0 +1,116 @@
+.is-strata {
+  --stratum-floor: rgba(0, 0, 0, 0.3);
+  --stratum-floor-deep: rgba(0, 0, 0, 0.42);
+  --stratum-lip: rgba(255, 255, 255, 0.05);
+  --stratum-shade: rgba(0, 0, 0, 0.6);
+  --stratum-edge: rgba(150, 190, 255, 0.6);
+  --stratum-glow: rgba(150, 190, 255, 0.16);
+  --strata-ms: 520ms;
+}
+
+html[data-theme='light'] .is-strata {
+  --stratum-floor: rgba(20, 20, 24, 0.05);
+  --stratum-floor-deep: rgba(20, 20, 24, 0.09);
+  --stratum-lip: rgba(255, 255, 255, 0.8);
+  --stratum-shade: rgba(20, 20, 24, 0.16);
+  --stratum-edge: rgba(46, 98, 200, 0.55);
+  --stratum-glow: rgba(46, 98, 200, 0.1);
+}
+
+.is-strata .unfolded {
+  padding: 1px 5px;
+  margin: 0 1px;
+  border-radius: 7px;
+  background-color: var(--stratum-floor);
+  box-shadow: inset 0 1px 3px var(--stratum-shade), inset 0 0 0 1px var(--hairline), 0 1px 0 var(--stratum-lip);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  animation: stratum-part var(--strata-ms) var(--ease-out) both;
+}
+
+.is-strata .unfolded .unfolded {
+  background-color: var(--stratum-floor-deep);
+  box-shadow: inset 0 2px 5px var(--stratum-shade), inset 0 0 0 1px var(--hairline-strong), 0 1px 0 var(--stratum-lip);
+}
+
+.is-strata .unfolded .unfolded .unfolded {
+  box-shadow: inset 0 3px 8px var(--stratum-shade), inset 0 0 0 1px var(--stratum-glow), 0 1px 0 var(--stratum-lip);
+}
+
+@keyframes stratum-part {
+  from {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 0 transparent, inset 0 0 0 0 transparent, 0 0 0 0 transparent;
+  }
+}
+
+.is-strata .sentence.is-shifted {
+  padding-left: 6px;
+  box-shadow: inset 2px 0 0 var(--stratum-edge);
+  background-image: linear-gradient(90deg, var(--stratum-glow), transparent 40%);
+  transition-property: background-color, box-shadow;
+}
+
+.is-strata .shift-dot {
+  background: var(--stratum-edge);
+  box-shadow: 0 0 8px var(--stratum-glow);
+}
+
+.is-strata .prompt {
+  transition: opacity var(--strata-ms) var(--ease-out);
+}
+
+.is-strata[data-collapsed] .prompt {
+  opacity: 0;
+}
+
+.is-strata .paragraph {
+  transition: text-shadow var(--strata-ms) var(--ease-out);
+}
+
+.is-strata[data-collapsed] .paragraph {
+  text-align: center;
+  text-shadow: 0 0 22px var(--stratum-glow);
+}
+
+.depth-breath {
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: 28px auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, var(--stratum-edge), transparent 72%);
+  box-shadow: 0 0 0 1px var(--hairline-strong), 0 0 16px var(--stratum-glow);
+  cursor: pointer;
+  animation: depth-breath 3.6s ease-in-out infinite;
+  transition-property: width, height;
+  transition-duration: var(--strata-ms);
+  transition-timing-function: var(--ease-spring);
+}
+
+.depth-breath[data-collapsed] {
+  width: 22px;
+  height: 22px;
+  animation-duration: 2.4s;
+}
+
+.depth-breath:focus-visible {
+  outline: 1px solid var(--stratum-edge);
+  outline-offset: 3px;
+}
+
+@keyframes depth-breath {
+  50% {
+    transform: scale(1.18);
+    box-shadow: 0 0 0 1px var(--hairline-strong), 0 0 30px var(--stratum-edge);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-strata .unfolded,
+  .depth-breath {
+    animation: none;
+  }
+}

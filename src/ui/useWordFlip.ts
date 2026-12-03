@@ -19,11 +19,6 @@ interface Choreography {
   ghost: Phase;
 }
 
-interface Seen {
-  rect: DOMRect;
-  struck: boolean;
-}
-
 const WORD = '[data-word]';
 const KEYED = '[data-word-key]';
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
@@ -95,11 +90,11 @@ function settle(element: HTMLElement, after: number, done: () => void): () => vo
   return cancel;
 }
 
-function measure(host: HTMLElement | null): Map<string, Seen> {
-  const seen = new Map<string, Seen>();
+function measure(host: HTMLElement | null): Map<string, DOMRect> {
+  const seen = new Map<string, DOMRect>();
   host?.querySelectorAll<HTMLElement>(KEYED).forEach((element) => {
     const key = element.dataset.wordKey;
-    if (key) seen.set(key, { rect: element.getBoundingClientRect(), struck: element.closest('del') !== null });
+    if (key) seen.set(key, element.getBoundingClientRect());
   });
   return seen;
 }
@@ -108,22 +103,22 @@ function centre(rect: DOMRect): { x: number; y: number } {
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
 }
 
-function editOrigin(alignment: WordAlignment, last: DOMRect[], first: Map<string, Seen>) {
+function editOrigin(alignment: WordAlignment, last: DOMRect[], first: Map<string, DOMRect>) {
   const entering = alignment.words.findIndex((word) => word.motion === 'entering');
   if (entering >= 0) return centre(last[entering]);
   const exiting = alignment.exiting.map((word) => first.get(word.key)).find((seen) => seen !== undefined);
-  return exiting ? centre(exiting.rect) : null;
+  return exiting ? centre(exiting) : null;
 }
 
-function spawnGhosts(layer: HTMLElement, alignment: WordAlignment, first: Map<string, Seen>, ghost: Phase): void {
+function spawnGhosts(layer: HTMLElement, alignment: WordAlignment, first: Map<string, DOMRect>, ghost: Phase): void {
   const ground = layer.getBoundingClientRect();
   const ghosts = alignment.exiting.flatMap((word) => {
     const seen = first.get(word.key);
     if (!seen) return [];
     const element = document.createElement('span');
-    element.className = seen.struck ? 'ghost is-struck' : 'ghost';
+    element.className = 'ghost';
     element.textContent = word.text;
-    Object.assign(element.style, { left: `${seen.rect.left - ground.left}px`, top: `${seen.rect.top - ground.top}px` }, ghost.from);
+    Object.assign(element.style, { left: `${seen.left - ground.left}px`, top: `${seen.top - ground.top}px` }, ghost.from);
     layer.append(element);
     return [element];
   });
@@ -137,7 +132,7 @@ function spawnGhosts(layer: HTMLElement, alignment: WordAlignment, first: Map<st
   );
 }
 
-function choreograph(host: HTMLElement, layer: HTMLElement, first: Map<string, Seen>, elements: HTMLElement[], alignment: WordAlignment) {
+function choreograph(host: HTMLElement, layer: HTMLElement, first: Map<string, DOMRect>, elements: HTMLElement[], alignment: WordAlignment) {
   const motion = window.matchMedia(REDUCED_MOTION).matches ? CHOREOGRAPHY.reduced : CHOREOGRAPHY.full;
   const last = elements.map((element) => element.getBoundingClientRect());
   const origin = editOrigin(alignment, last, first);
@@ -145,8 +140,8 @@ function choreograph(host: HTMLElement, layer: HTMLElement, first: Map<string, S
     ? alignment.words.flatMap((word, index) => {
         const seen = first.get(word.key);
         if (word.motion !== 'staying' || !seen) return [];
-        const dx = seen.rect.left - last[index].left;
-        const dy = seen.rect.top - last[index].top;
+        const dx = seen.left - last[index].left;
+        const dy = seen.top - last[index].top;
         if (Math.abs(dx) < STILL_PX && Math.abs(dy) < STILL_PX) return [];
         const at = centre(last[index]);
         const distance = origin ? Math.hypot(at.x - origin.x, at.y - origin.y) : 0;

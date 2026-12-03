@@ -1,7 +1,7 @@
 import { useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { COPY } from './copy.ts';
 
-interface PremiseDialProps {
+export interface DialProps {
   stops: string[];
   committed: number;
   onPreview: (stop: number | null) => void;
@@ -17,12 +17,17 @@ const STEP_KEYS: Record<string, (stop: number, last: number) => number> = {
   End: (_, last) => last,
 };
 
+export function steppedStop(key: string, stop: number, last: number): number | null {
+  const toward = STEP_KEYS[key];
+  return toward ? Math.min(last, Math.max(0, toward(stop, last))) : null;
+}
+
 function fractionAt(event: PointerEvent<HTMLSpanElement>): number {
   const box = event.currentTarget.getBoundingClientRect();
   return Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
 }
 
-export function PremiseDial({ stops, committed, onPreview, onCommit }: PremiseDialProps) {
+export function PremiseDial({ stops, committed, onPreview, onCommit }: DialProps) {
   const [scrub, setScrub] = useState<number | null>(null);
   const last = stops.length - 1;
   const nearest = (fraction: number) => Math.round(fraction * last);
@@ -59,10 +64,9 @@ export function PremiseDial({ stops, committed, onPreview, onCommit }: PremiseDi
   };
 
   const step = (event: KeyboardEvent<HTMLSpanElement>) => {
-    const toward = STEP_KEYS[event.key];
-    if (!toward) return;
+    const stop = steppedStop(event.key, committed, last);
+    if (stop === null) return;
     event.preventDefault();
-    const stop = Math.min(last, Math.max(0, toward(committed, last)));
     if (stop !== committed) onCommit(stop);
   };
 

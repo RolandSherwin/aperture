@@ -1,5 +1,3 @@
-import type { DiffToken } from './types.ts';
-
 export type WordEdit =
   | { kind: 'same'; from: number; to: number }
   | { kind: 'removed'; from: number }
@@ -31,23 +29,4 @@ export function editScript(a: readonly string[], b: readonly string[]): WordEdit
   while (i < m) edits.push({ kind: 'removed', from: i++ });
   while (j < n) edits.push({ kind: 'added', to: j++ });
   return edits;
-}
-
-export function diffWords(before: string, after: string): DiffToken[] {
-  const a = before.split(/(\s+)/).filter((t) => t.length > 0);
-  const b = after.split(/(\s+)/).filter((t) => t.length > 0);
-  const raw: DiffToken[] = editScript(a, b).map((edit) =>
-    edit.kind === 'added' ? { kind: 'added', text: b[edit.to] } : { kind: edit.kind, text: a[edit.from] },
-  );
-
-  const merged: DiffToken[] = [];
-  for (const token of raw) {
-    const prev = merged[merged.length - 1];
-    if (prev && prev.kind === token.kind) {
-      prev.text += token.text;
-    } else {
-      merged.push({ ...token });
-    }
-  }
-  return merged;
 }

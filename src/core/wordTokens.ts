@@ -27,8 +27,10 @@ export interface WordAlignment {
   nextId: number;
 }
 
+const PIECE = /[.,;:!?]+(?=\s|$)|(?:(?![.,;:!?]+(?:\s|$))\S)+|\s+/g;
+
 export function splitWords(text: string): WordPiece[] {
-  return [...text.matchAll(/\S+|\s+/g)].map((match) => ({
+  return [...text.matchAll(PIECE)].map((match) => ({
     kind: /\S/.test(match[0]) ? 'word' : 'space',
     text: match[0],
     start: match.index,
