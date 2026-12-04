@@ -66,13 +66,16 @@ function expansionDepth(spans: Record<string, SpanNode>, spanId: string): number
 
 function commentCount(path: string): number {
   const text = ts.sys.readFile(path) ?? '';
-  const variant = path.endsWith('.tsx') ? ts.LanguageVariant.JSX : ts.LanguageVariant.Standard;
-  const scanner = ts.createScanner(ts.ScriptTarget.ES2022, false, variant, text);
-  let found = 0;
-  for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
-    if (kind === ts.SyntaxKind.SingleLineCommentTrivia || kind === ts.SyntaxKind.MultiLineCommentTrivia) found++;
-  }
-  return found;
+  const kind = path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.ES2022, true, kind);
+  const found = new Set<number>();
+  const visit = (node: ts.Node): void => {
+    const ranges = [...(ts.getLeadingCommentRanges(text, node.getFullStart()) ?? []), ...(ts.getTrailingCommentRanges(text, node.getEnd()) ?? [])];
+    for (const range of ranges) found.add(range.pos);
+    for (const child of node.getChildren(source)) visit(child);
+  };
+  visit(source);
+  return found.size;
 }
 
 function paragraphWords(doc: ApertureDocument, morph: Record<string, string> = {}): string[] {
