@@ -1,11 +1,15 @@
 import { ChevronsDown, ChevronsUp, CornerUpRight, GitFork, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { COPY } from './copy.ts';
 import { playDetentTick } from './detentTick.ts';
 import {
+  aimAt,
+  HITSTOP_MS,
   RADIAL_GEOMETRY,
   RADIAL_SECTORS,
+  releasedAction,
   resolveRadialAction,
+  RESTING_AIM,
   sameAction,
   SECTOR_DEPTHS,
   SECTOR_HEADING,
@@ -102,11 +106,13 @@ function clampedReach(dx: number, dy: number): [number, number] {
 export function RadialDial({ x, y, held: heldAtOpen, onCommit, onClose }: RadialDialProps) {
   const [held, setHeld] = useState(heldAtOpen);
   const [reach, setReach] = useState<[number, number]>([0, 0]);
+  const [struck, setStruck] = useState<RadialAction | null>(null);
   const heldRef = useRef(held);
-  const live = useRef<RadialAction | null>(null);
+  const aim = useRef(RESTING_AIM);
+  const striking = useRef(false);
   const dial = useRef<HTMLDivElement>(null);
   heldRef.current = held;
-  const action = resolveRadialAction(reach[0], reach[1]);
+  const action = struck ?? resolveRadialAction(reach[0], reach[1]);
   const [nx, ny] = clampedReach(reach[0], reach[1]);
 
   useEffect(() => {
@@ -114,17 +120,31 @@ export function RadialDial({ x, y, held: heldAtOpen, onCommit, onClose }: Radial
   }, [heldAtOpen]);
 
   useEffect(() => {
+    if (!struck) return;
+    const timer = window.setTimeout(() => onCommit(struck), HITSTOP_MS);
+    return () => window.clearTimeout(timer);
+  }, [struck, onCommit]);
+
+  const strike = useCallback((chosen: RadialAction) => {
+    if (striking.current) return;
+    striking.current = true;
+    setStruck(chosen);
+  }, []);
+
+  useEffect(() => {
     const move = (event: PointerEvent) => {
+      if (striking.current) return;
       const dx = event.clientX - x;
       const dy = event.clientY - y;
       const next = resolveRadialAction(dx, dy);
-      if (next && !sameAction(next, live.current)) playDetentTick();
-      live.current = next;
+      if (next && !sameAction(next, aim.current.action)) playDetentTick();
+      aim.current = aimAt(aim.current, next, event.timeStamp);
       setReach([dx, dy]);
     };
     const release = (event: KeyboardEvent) => {
-      if (event.key !== 'Control' || !heldRef.current) return;
-      if (live.current) onCommit(live.current);
+      if (event.key !== 'Control' || !heldRef.current || striking.current) return;
+      const chosen = releasedAction(aim.current, event.timeStamp);
+      if (chosen) strike(chosen);
       else setHeld(false);
     };
     const press = (event: KeyboardEvent) => {
@@ -151,19 +171,19 @@ export function RadialDial({ x, y, held: heldAtOpen, onCommit, onClose }: Radial
       window.removeEventListener('contextmenu', quiet);
       window.removeEventListener('blur', onClose);
     };
-  }, [x, y, onCommit, onClose]);
+  }, [x, y, strike, onClose]);
 
   const choose = (chosen: RadialAction) => (event: ReactKeyboardEvent<SVGPathElement>) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
-    onCommit(chosen);
+    strike(chosen);
   };
 
   const size = outer * 2;
   return (
     <div
       ref={dial}
-      className="radial"
+      className={struck ? 'radial is-hitstop' : 'radial'}
       role="group"
       aria-label={COPY.radialLabel}
       data-control=""
@@ -189,7 +209,7 @@ export function RadialDial({ x, y, held: heldAtOpen, onCommit, onClose }: Radial
             role="button"
             tabIndex={0}
             aria-label={actionLabel(option)}
-            onClick={() => onCommit(option)}
+            onClick={() => strike(option)}
             onKeyDown={choose(option)}
           />
         ))}

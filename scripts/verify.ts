@@ -13,12 +13,13 @@ import type { ApertureDocument, SpanNode } from '../src/core/types.ts';
 import { createDagArchitectureDocument, DAG_ARCHITECTURE_RECORDING } from '../src/data/dagArchitectureTrace.ts';
 import { fallbackRipple, alternativePosition } from '../src/transport/fallback.ts';
 import { ReplayTransport, rippleKey } from '../src/transport/replay.ts';
-import { LIVE_API, LiveTransport, probeLive, type LiveRoute, type LiveTier } from '../src/transport/live.ts';
+import { LIVE_API, LiveBridgeError, LiveTransport, probeLive, type LiveRoute, type LiveTier } from '../src/transport/live.ts';
 import { alignWords, splitWords, type KeyedWord, type WordAlignment } from '../src/core/wordTokens.ts';
 import { densityOf, DIGEST_SENTENCES, paragraphRoots, STATEMENT_WORD_LIMIT } from '../src/core/density.ts';
 import { applyZoom, towardDensity, wholeSpan, zoomMove } from '../src/ui/zoom.ts';
 import { advanceFork, foldSideBranch, launchFork, revertSideBranch, settleFork, type ForkBoard } from '../src/core/forkResearch.ts';
-import { resolveRadialAction, type RadialSector } from '../src/ui/radialSectors.ts';
+import { aimAt, COYOTE_MS, releasedAction, resolveRadialAction, RESTING_AIM, type RadialSector } from '../src/ui/radialSectors.ts';
+import { LIVE_TIMEOUT_MS, OpHalted, OpQueue, requireChange, VacuousMutation, type Op, type OpClock, type OpHalt } from '../src/core/opQueue.ts';
 
 function assertOk(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`Assertion failed: ${message}`);
@@ -108,7 +109,7 @@ function assertAlignment(before: KeyedWord[], after: string[], alignment: WordAl
 
 const BRACKETS = /[()[\]{}]/;
 const BROKEN_PUNCTUATION = /,\s*[,.;:]|\s[,.;:]/;
-const TOTAL = 16;
+const TOTAL = 20;
 const BRIDGE_BUDGET_MS = 100;
 const SENTENCE_END = /[.!?](?=\s|$)/g;
 
@@ -135,6 +136,65 @@ interface BridgeModule {
 
 interface ProvidersModule {
   stubProvider(): BridgeProvider;
+}
+
+interface ManualClock {
+  clock: OpClock;
+  advance(ms: number): void;
+}
+
+function manualClock(): ManualClock {
+  let now = 0;
+  let next = 0;
+  const timers = new Map<number, { at: number; run: () => void }>();
+  return {
+    clock: {
+      now: () => now,
+      schedule: (run, ms) => {
+        const id = ++next;
+        timers.set(id, { at: now + ms, run });
+        return () => timers.delete(id);
+      },
+    },
+    advance(ms) {
+      now += ms;
+      for (const [id, timer] of [...timers]) {
+        if (timer.at <= now) {
+          timers.delete(id);
+          timer.run();
+        }
+      }
+    },
+  };
+}
+
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve(value: T): void;
+}
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
+async function haltOf(run: Promise<unknown>): Promise<OpHalt | 'landed' | unknown> {
+  try {
+    await run;
+    return 'landed';
+  } catch (error) {
+    return error instanceof OpHalted ? error.halt : error;
+  }
+}
+
+function vacuous(fn: () => unknown): boolean {
+  try {
+    fn();
+    return false;
+  } catch (error) {
+    return error instanceof VacuousMutation;
+  }
 }
 
 function serverModule<T>(name: string): Promise<T> {
@@ -692,6 +752,92 @@ async function main(): Promise<void> {
   console.log(
     `PASS [16/${TOTAL}] Live bridge serves health, generate, expand, condense, steer and fork over loopback, refuses bad input and bracketed LLM prose, in ${bridgeMs.toFixed(1)}ms`,
   );
+
+  const expandNorth = resolveRadialAction(0, -40);
+  const deepNorth = resolveRadialAction(0, -100);
+  assertDeepEqual([expandNorth, deepNorth], [{ sector: 'expand', depth: 1 }, { sector: 'expand', depth: 2 }], 'North flicks resolve to Clarify and Deep dive');
+  const drifted = aimAt(aimAt(RESTING_AIM, expandNorth, 1000), resolveRadialAction(0, -5), 1010);
+  assertDeepEqual(releasedAction(drifted, 1010 + 120), { sector: 'expand', depth: 1 }, 'Release 120ms after drifting into the deadzone commits the last sector');
+  assertEqual(releasedAction(drifted, 1010 + 121), null, 'Release 121ms after drifting into the deadzone respects the deadzone');
+  const outerDrift = aimAt(aimAt(aimAt(RESTING_AIM, deepNorth, 0), null, 40), null, 90);
+  assertDeepEqual(releasedAction(outerDrift, 150), { sector: 'expand', depth: 2 }, 'Coyote time keeps the outer ring, measured from leaving it, not from the last idle move');
+  assertEqual(releasedAction(aimAt(RESTING_AIM, null, 0), 10), null, 'A dial never aimed commits nothing');
+  assertEqual(COYOTE_MS, 120, 'Coyote window is 120ms');
+  console.log(`PASS [17/${TOTAL}] Coyote time commits the last sector within 120ms of drifting into the deadzone and drops it after`);
+
+  const seen: Op[][] = [];
+  const queue = new OpQueue((ops) => seen.push(ops), manualClock().clock);
+  const s1 = [{ spanId: 'n-thesis', start: 0, end: 12 }];
+  const older = queue.begin({ kind: 'expand', target: s1 });
+  const olderReply = deferred<string>();
+  const olderRun = haltOf(queue.run(older, () => olderReply.promise));
+  const newer = queue.begin({ kind: 'condense', target: s1 });
+  const newerReply = deferred<string>();
+  const landed: string[] = [];
+  const newerRun = queue.run(newer, () => newerReply.promise).then((value) => landed.push(value));
+  const elsewhere = queue.begin({ kind: 'redirect', target: [{ spanId: 'n-layers', start: 0, end: 4 }] });
+  const elsewhereRun = queue.run(elsewhere, async () => 'elsewhere').then((value) => landed.push(value));
+  assertOk(older.seq < newer.seq && newer.seq < elsewhere.seq, 'opSeq is strictly increasing');
+  assertDeepEqual(queue.active().map((op) => op.kind), ['condense', 'redirect'], 'The newer op on the same span supersedes the older one');
+  newerReply.resolve('newer');
+  await newerRun;
+  olderReply.resolve('stale');
+  assertEqual(await olderRun, 'superseded', 'A stale reply arriving after the newer one is refused');
+  await elsewhereRun;
+  assertDeepEqual(landed.sort(), ['elsewhere', 'newer'], 'Only the newer intent and the unrelated span land; the stale reply never does');
+  const pending = queue.begin({ kind: 'fork', target: [{ spanId: 'n-goals', start: 0, end: 4 }] });
+  let pendingWorked = false;
+  queue.begin({ kind: 'generate', target: 'paragraph' });
+  assertEqual(
+    await haltOf(queue.run(pending, async () => void (pendingWorked = true))),
+    'superseded',
+    'A paragraph-wide op supersedes queued span ops before they start',
+  );
+  assertOk(!pendingWorked, 'A superseded op never calls the transport');
+  console.log(`PASS [18/${TOTAL}] Linearizability: monotonic opSeq and per-span abort refuse stale replies that land after newer intent`);
+
+  const timed = manualClock();
+  const changes: Op[][] = [];
+  const guarded = new OpQueue((ops) => changes.push(ops), timed.clock);
+  let shown: ApertureDocument = baseline;
+  const land = (run: Promise<ApertureDocument>) => haltOf(run.then((next) => void (shown = next)));
+  const hanging = () => new Promise<ApertureDocument>(() => {});
+  const cancelled = [
+    land(guarded.run(guarded.begin({ kind: 'expand', target: s1 }), hanging)),
+    land(guarded.run(guarded.begin({ kind: 'fork', target: [{ spanId: 'n-layers', start: 0, end: 4 }] }), hanging)),
+  ];
+  assertEqual(guarded.cancel().length, 2, 'Esc halts every in-flight op at once');
+  assertDeepEqual(await Promise.all(cancelled), ['cancelled', 'cancelled'], 'Cancelled ops settle immediately instead of waiting on the bridge');
+  const failing = guarded.begin({ kind: 'condense', target: s1 });
+  const failed = await land(guarded.run(failing, async () => Promise.reject(new LiveBridgeError('bridge down'))));
+  assertOk(failed instanceof LiveBridgeError, 'A bridge error surfaces as LiveBridgeError so the UI offers Switch to Demo');
+  const slow = land(guarded.run(guarded.begin({ kind: 'redirect', target: s1 }), hanging));
+  timed.advance(LIVE_TIMEOUT_MS - 1);
+  assertEqual(guarded.active().length, 1, 'An op is still live 1ms before the 25s liveness timeout');
+  timed.advance(1);
+  assertEqual(guarded.active().length, 0, 'The 25s liveness timeout releases the op');
+  assertEqual(await slow, 'timeout', 'The hard 25s timeout halts a hanging op');
+  assertOk(shown === baseline, 'Cancel, error and timeout leave the exact prior document');
+  assertDeepEqual(changes.at(-1), [], 'No pending flag is left behind after cancel, error and timeout');
+  console.log(`PASS [19/${TOTAL}] Deadlock freedom and graceful degradation: Esc, a bridge error and the 25s timeout roll back cleanly`);
+
+  const dagPhrase = 'causal DAG';
+  const dagAt = thesisText.indexOf(dagPhrase);
+  const expandedThesis = expandSpanRange(baseline, 'n-thesis', dagAt, dagAt + dagPhrase.length, await transport.expandRange(baseline, 'n-thesis', dagAt, dagAt + dagPhrase.length));
+  assertOk(requireChange(baseline, expandedThesis, 'expand') === expandedThesis, 'A real expansion passes the guard');
+  assertDeepEqual(
+    [
+      vacuous(() => requireChange(baseline, baseline, 'identity')),
+      vacuous(() => requireChange(baseline, expandSpanRange(baseline, 'n-thesis', dagAt, dagAt + dagPhrase.length, dagPhrase), 'echoed expansion')),
+      vacuous(() => requireChange(baseline, condenseSpanRange(baseline, 'n-thesis', 0, thesisText.length), 'condense of unexpanded text')),
+    ],
+    [true, true, true],
+    'The guard rejects an identical document, an expansion that echoes its phrase and a condense with nothing to fold',
+  );
+  const rippled = applyRipple(baseline, { causeSpanId: 'n-layers', label: 'scrub', dialValue: 1, proposals: dialProposals });
+  assertOk(!vacuous(() => requireChange(baseline, rippled, 'steer')), 'A steer that proposes rewrites passes the guard');
+  assertOk(vacuous(() => requireChange(rippled, rippled, 'steer again')), 'Re-applying the same steer is rejected');
+  console.log(`PASS [20/${TOTAL}] Non-vacuous guard rejects empty and no-op mutations and passes real expansions and steers`);
 
   const elapsedMs = (performance.now() - startedAt).toFixed(1);
   console.log(`ALL ${TOTAL} CHECKS PASSED in ${elapsedMs}ms`);

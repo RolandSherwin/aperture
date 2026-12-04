@@ -46,3 +46,26 @@ export function resolveRadialAction(dx: number, dy: number): RadialAction | null
 export function sameAction(a: RadialAction | null, b: RadialAction | null): boolean {
   return a?.sector === b?.sector && a?.depth === b?.depth;
 }
+
+export const COYOTE_MS = 120;
+
+export const HITSTOP_MS = 45;
+
+export interface RadialAim {
+  action: RadialAction | null;
+  last: RadialAction | null;
+  lastAt: number;
+}
+
+export const RESTING_AIM: RadialAim = { action: null, last: null, lastAt: -Infinity };
+
+export function aimAt(aim: RadialAim, action: RadialAction | null, now: number): RadialAim {
+  if (action) return { action, last: action, lastAt: now };
+  if (aim.action) return { action: null, last: aim.action, lastAt: now };
+  return { ...aim, action: null };
+}
+
+export function releasedAction(aim: RadialAim, now: number): RadialAction | null {
+  if (aim.action) return aim.action;
+  return aim.last && now - aim.lastAt <= COYOTE_MS ? aim.last : null;
+}
