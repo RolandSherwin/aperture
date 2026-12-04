@@ -166,7 +166,7 @@ export function ApertureStage() {
           />
         </div>
       </main>
-      {trigger && (
+      {trigger && !target && (
         <DialTrigger rect={trigger.rect} onHold={hold} onRelease={release} onSummon={() => summon(trigger.ranges, 'zoom')} />
       )}
       <QuietFooter
