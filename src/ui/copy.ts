@@ -1,6 +1,8 @@
-import type { Density } from '../core/density.ts';
+import type { ForkStage } from '../core/forkResearch.ts';
+import type { SideBranchSourceKind } from '../core/types.ts';
+import type { RadialSector } from './radialSectors.ts';
 
-export type DialMode = 'zoom' | 'steer' | 'direct';
+export type DialMode = 'steer' | 'direct';
 
 export const COPY = {
   keep: 'Keep',
@@ -14,28 +16,51 @@ export const COPY = {
   lightTheme: 'Light',
   darkTheme: 'Dark',
   asWritten: 'As written',
-  modes: { zoom: 'Zoom', steer: 'Steer', direct: 'Direct' } satisfies Record<DialMode, string>,
+  modes: { steer: 'Steer', direct: 'Direct' } satisfies Record<DialMode, string>,
   modeGroup: 'Dial mode',
-  zoomStops: ['Tighten', 'As is', 'Unfold'],
-  zoomLabel: 'Zoom dial: clockwise unfolds, counter-clockwise tightens',
   steerLabel: 'Premise dial',
-  densityLabel: 'Paragraph density',
-  densities: {
-    statement: 'Single statement',
-    compact: 'Compact',
-    full: 'Full essay',
-    expanded: 'Expanded',
-  } satisfies Record<Density, string>,
   objectionPlaceholder: 'Object in your own words…',
   objectionLabel: 'Your objection to this premise',
   directionPlaceholder: 'Direct this sentence in your own words…',
   directionLabel: 'Your direction for this sentence',
-  summonDial: 'Summon the dial',
-  steerPremise: 'Steer this premise',
   nothingToUnfold: 'Nothing here is left to unfold',
   rippleReview: 'Ripple review',
   documentControls: 'Document',
   downstream: 'downstream',
-  consoleIdle: 'Hover a premise to trace what it governs',
-  cue: 'Hover any sentence to summon its dial · [ and ] breathe the whole paragraph',
+  cue: 'Hold Ctrl anywhere to open the radial dial',
+  radialLabel: 'Radial dial',
+  radialSectors: {
+    expand: 'Expand',
+    redirect: 'Redirect',
+    condense: 'Condense',
+    fork: 'Fork',
+  } satisfies Record<RadialSector, string>,
+  radialActions: {
+    expand: ['Clarify', 'Deep dive'],
+    redirect: ['Redirect'],
+    condense: ['Tighten', 'Single statement'],
+    fork: ['Fork & research'],
+  } satisfies Record<RadialSector, readonly string[]>,
+  radialHeld: 'Flick, then release Ctrl',
+  radialPinned: 'Choose a sector',
+  forkStages: {
+    forking: 'Forking main context…',
+    checking: 'Checking benchmarks & docs…',
+    folding: 'Folding verified insight…',
+  } satisfies Record<ForkStage, string>,
+  forkReceipt: 'Folded from a side branch: peek at its research',
+  sideBranch: 'Side branch',
+  sideBranchAsked: 'Asked',
+  sideBranchThread: 'Isolated thread',
+  sideBranchSources: 'Checked',
+  sideBranchKept: 'tokens kept out of the main context',
+  sideBranchFolded: 'Folded',
+  sourceKinds: {
+    docs: 'Docs',
+    benchmark: 'Benchmark',
+    paper: 'Paper',
+    tool: 'Tool',
+  } satisfies Record<SideBranchSourceKind, string>,
+  revertFold: 'Revert fold',
+  closeDrawer: 'Close',
 } as const;

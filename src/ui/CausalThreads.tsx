@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { computeTransitiveRipple } from '../core/dag.ts';
 import type { ApertureDocument, SpanId } from '../core/types.ts';
 import { COPY } from './copy.ts';
@@ -16,7 +16,6 @@ interface Thread {
   side: 'left' | 'right';
 }
 
-const SENTENCE = '[data-sentence]';
 const GUTTER_PX = 10;
 const BOW_PX = 28;
 
@@ -32,31 +31,9 @@ function arc(fromY: number, toY: number, depth: number, side: Thread['side'], wi
   return `M ${edge} ${fromY} C ${bow} ${fromY}, ${bow} ${toY}, ${edge} ${toY}`;
 }
 
-function useHoveredPremise(view: ThreadView): SpanId | null {
-  const [hovered, setHovered] = useState<SpanId | null>(null);
-  useEffect(() => {
-    const host = view.hostRef.current;
-    if (!host) return;
-    const over = (event: PointerEvent) => {
-      const sentence = event.target instanceof Element ? event.target.closest<HTMLElement>(SENTENCE) : null;
-      const id = sentence?.dataset.sentence ?? null;
-      setHovered(id && view.doc.spans[id]?.alternatives.length ? id : null);
-    };
-    const leave = () => setHovered(null);
-    host.addEventListener('pointerover', over);
-    host.addEventListener('pointerleave', leave);
-    return () => {
-      host.removeEventListener('pointerover', over);
-      host.removeEventListener('pointerleave', leave);
-    };
-  }, [view.hostRef, view.doc]);
-  return hovered;
-}
-
 export function CausalThreads(view: ThreadView) {
   const svg = useRef<SVGSVGElement>(null);
-  const hovered = useHoveredPremise(view);
-  const cause = view.steerId ?? hovered;
+  const cause = view.steerId;
   const [threads, setThreads] = useState<Thread[]>([]);
 
   useLayoutEffect(() => {
@@ -99,10 +76,12 @@ export function CausalThreads(view: ThreadView) {
           </g>
         ))}
       </svg>
-      <p className="console-strip" data-live={cause ? '' : undefined} aria-live="polite">
-        <span className="console-led" />
-        {tag ? `${tag} · ${threads.length} ${COPY.downstream}` : COPY.consoleIdle}
-      </p>
+      {tag && (
+        <p className="console-strip" aria-live="polite">
+          <span className="console-led" />
+          {`${tag} · ${threads.length} ${COPY.downstream}`}
+        </p>
+      )}
     </>
   );
 }

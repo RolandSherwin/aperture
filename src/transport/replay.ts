@@ -1,6 +1,6 @@
 import { computeTransitiveRipple } from '../core/dag.ts';
 import { assertSpanRange, requireSpan } from '../core/span.ts';
-import type { ApertureDocument, DigestDensity, RippleProposal, SpanId, SpanNode } from '../core/types.ts';
+import type { ApertureDocument, DigestDensity, RippleProposal, SideBranchReport, SpanId, SpanNode } from '../core/types.ts';
 import {
   alternativePosition,
   fallbackContinuation,
@@ -19,10 +19,13 @@ export interface RecordedRipple {
   after: string;
 }
 
+export type RecordedFork = Omit<SideBranchReport, 'spanId'>;
+
 export interface ReplayRecording {
   ripples: Record<string, RecordedRipple[]>;
   expansions: Record<string, string>;
   digests: Record<DigestDensity, string>;
+  forks: Record<SpanId, RecordedFork>;
 }
 
 interface TextRange {
@@ -114,6 +117,14 @@ export class ReplayTransport implements ApertureTransport {
     this.calls += 1;
     const span = requireSpan(doc.spans, spanId);
     return fallbackPremise(span, requireObjection(span, objection));
+  }
+
+  async forkResearch(doc: ApertureDocument, spanId: SpanId): Promise<SideBranchReport> {
+    this.calls += 1;
+    const span = requireSpan(doc.spans, spanId);
+    const recorded = this.recording.forks[span.id];
+    if (!recorded) throw new Error(`No side branch is recorded for ${span.id}`);
+    return { ...recorded, spanId: span.id };
   }
 
   async proposeRipple(

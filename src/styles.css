@@ -157,23 +157,15 @@ input {
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
   outline: none;
-  transition-property: background-color;
+  transition-property: background-color, box-shadow;
   transition-duration: var(--morph-ms);
   transition-timing-function: var(--ease-out);
   transition-delay: calc(var(--ripple-order) * var(--ripple-step));
 }
 
-.sentence.is-premise {
-  cursor: pointer;
-  text-decoration-line: underline;
-  text-decoration-style: dotted;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 6px;
-  text-decoration-color: var(--hairline-strong);
-}
-
-.sentence.is-premise.is-steering {
-  text-decoration-color: var(--ink-3);
+.sentence.is-beamed {
+  background-color: var(--hover);
+  box-shadow: 0 0 0 1px var(--hairline-strong);
 }
 
 .sentence.is-washed {
@@ -183,11 +175,21 @@ input {
   animation-delay: calc(var(--ripple-order) * var(--ripple-step));
 }
 
-.paragraph[data-pulse='a'] .sentence.is-washed {
+.paragraph[data-pulse='a'] .sentence.is-beamed {
+  background-color: var(--hover);
+  box-shadow: 0 0 0 1px var(--hairline-strong);
+}
+
+.sentence.is-washed {
   animation-name: shimmer-a;
 }
 
-.paragraph[data-pulse='b'] .sentence.is-washed {
+.paragraph[data-pulse='b'] .sentence.is-beamed {
+  background-color: var(--hover);
+  box-shadow: 0 0 0 1px var(--hairline-strong);
+}
+
+.sentence.is-washed {
   animation-name: shimmer-b;
 }
 
@@ -357,55 +359,6 @@ input {
   gap: 0;
 }
 
-.density-handle {
-  display: flex;
-  justify-content: flex-end;
-  margin: -12px 0 10px;
-}
-
-.dial-trigger {
-  appearance: none;
-  position: fixed;
-  z-index: 10;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--glass);
-  box-shadow: 0 0 0 1px var(--hairline-strong), var(--shadow);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  opacity: 0.6;
-  cursor: pointer;
-  user-select: none;
-  animation: bar-in var(--bar-ms) var(--ease-out);
-  transition-property: opacity, transform;
-  transition-duration: var(--press-ms);
-  transition-timing-function: var(--ease-out);
-}
-
-.dial-trigger::after {
-  content: '';
-  position: absolute;
-  top: 4px;
-  left: 50%;
-  width: 2px;
-  height: 6px;
-  border-radius: 1px;
-  translate: -50% 0;
-  background: var(--console-accent);
-  box-shadow: 0 0 6px var(--console-glow);
-}
-
-.dial-trigger:hover,
-.dial-trigger:focus-visible {
-  opacity: 1;
-  outline: none;
-}
-
-.dial-trigger:active {
-  transform: rotate(30deg) scale(0.97);
-}
-
 .objection-input {
   width: 300px;
   max-width: 60vw;
@@ -521,10 +474,6 @@ input {
   .unfolded:hover {
     background-color: var(--hover);
   }
-
-  .sentence.is-premise:hover {
-    text-decoration-color: var(--ink-3);
-  }
 }
 
 .quiet-button:focus-visible {
@@ -557,17 +506,20 @@ input {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .paragraph[data-pulse] .sentence.is-washed {
+  .paragraph[data-pulse] .sentence.is-beamed {
+  background-color: var(--hover);
+  box-shadow: 0 0 0 1px var(--hairline-strong);
+}
+
+.sentence.is-washed {
     animation-name: none;
   }
 
-  .steer,
-  .dial-trigger {
+  .steer {
     animation-name: rise;
   }
 
-  .quiet-button,
-  .dial-trigger {
+  .quiet-button {
     transition-property: color, background-color, opacity;
   }
 

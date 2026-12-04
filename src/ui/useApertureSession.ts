@@ -1,8 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
+import { foldSideBranch, revertSideBranch } from '../core/forkResearch.ts';
 import { undoDocument } from '../core/history.ts';
 import { applyRipple, dialAlternative, resolveAllPatches, resolvePatch } from '../core/ripple.ts';
 import type { Density } from '../core/density.ts';
-import type { ApertureDocument, SpanId } from '../core/types.ts';
+import type { ApertureDocument, SideBranchReport, SpanId } from '../core/types.ts';
 import type { ApertureTransport } from '../transport/types.ts';
 import type { SpanRange } from './paragraphModel.ts';
 import { applyZoom, towardDensity, zoomMove, type ZoomDirection } from './zoom.ts';
@@ -16,27 +17,40 @@ export function useApertureSession(createDocument: () => ApertureDocument, trans
   const [session, setSession] = useState<Session>(() => ({ doc: createDocument(), marks: [] }));
   const [notice, setNotice] = useState<string | null>(null);
   const sessionRef = useRef(session);
-  sessionRef.current = session;
-  const busy = useRef(false);
+  const queue = useRef<Promise<void>>(Promise.resolve());
 
-  const act = useCallback(async (step: (current: ApertureDocument) => Promise<ApertureDocument>) => {
-    if (busy.current) return;
-    busy.current = true;
-    const before = sessionRef.current.doc;
-    try {
-      const next = await step(before);
-      setSession((s) => (s.doc === before && next !== before ? { doc: next, marks: [...s.marks, before.history.length] } : s));
-      setNotice(null);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : String(error));
-    } finally {
-      busy.current = false;
-    }
+  const store = useCallback((next: Session) => {
+    sessionRef.current = next;
+    setSession(next);
   }, []);
 
+  const act = useCallback(
+    (step: (current: ApertureDocument) => Promise<ApertureDocument>) => {
+      const run = async () => {
+        const before = sessionRef.current;
+        try {
+          const next = await step(before.doc);
+          if (sessionRef.current === before && next !== before.doc) {
+            store({ doc: next, marks: [...before.marks, before.doc.history.length] });
+          }
+          setNotice(null);
+        } catch (error) {
+          setNotice(error instanceof Error ? error.message : String(error));
+        }
+      };
+      queue.current = queue.current.then(run);
+      return queue.current;
+    },
+    [store],
+  );
+
   const zoom = useCallback(
-    (ranges: SpanRange[], direction: ZoomDirection) =>
-      act((current) => applyZoom(current, zoomMove(current, ranges, direction), transport)),
+    (ranges: SpanRange[], direction: ZoomDirection, steps = 1) =>
+      act(async (current) => {
+        let next = current;
+        for (let step = 0; step < steps; step++) next = await applyZoom(next, zoomMove(next, ranges, direction), transport);
+        return next;
+      }),
     [act, transport],
   );
 
@@ -79,21 +93,25 @@ export function useApertureSession(createDocument: () => ApertureDocument, trans
     [act],
   );
 
+  const fold = useCallback((report: SideBranchReport) => act(async (current) => foldSideBranch(current, report)), [act]);
+
+  const unfold = useCallback((foldId: string) => act(async (current) => revertSideBranch(current, foldId)), [act]);
+
   const undo = useCallback(() => {
-    setSession((s) => {
-      const mark = s.marks.at(-1);
-      if (mark === undefined) return s;
+    const s = sessionRef.current;
+    const mark = s.marks.at(-1);
+    if (mark !== undefined) {
       let restored = s.doc;
       while (restored.history.length > mark) restored = undoDocument(restored);
-      return { doc: restored, marks: s.marks.slice(0, -1) };
-    });
+      store({ doc: restored, marks: s.marks.slice(0, -1) });
+    }
     setNotice(null);
-  }, []);
+  }, [store]);
 
   const reset = useCallback(() => {
-    setSession({ doc: createDocument(), marks: [] });
+    store({ doc: createDocument(), marks: [] });
     setNotice(null);
-  }, [createDocument]);
+  }, [createDocument, store]);
 
   const current = useCallback(() => sessionRef.current.doc, []);
 
@@ -101,6 +119,7 @@ export function useApertureSession(createDocument: () => ApertureDocument, trans
     doc: session.doc,
     canUndo: session.marks.length > 0,
     notice,
+    notify: setNotice,
     current,
     zoom,
     densify,
@@ -108,6 +127,8 @@ export function useApertureSession(createDocument: () => ApertureDocument, trans
     direct,
     resolve,
     resolveAll,
+    fold,
+    unfold,
     undo,
     reset,
   };
