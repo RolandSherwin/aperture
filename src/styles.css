@@ -47,6 +47,7 @@ html[data-theme='light'] {
   --glide-ms: 280;
   --ripple-step: 40ms;
   --shimmer-ms: 520ms;
+  --asking-ms: 1400ms;
   --reading-width: 640px;
   --cue-fade-ms: 700ms;
   --chrome-layer: 6;
@@ -98,6 +99,43 @@ input {
   font-size: 15px;
   line-height: 1.55;
   color: var(--ink-3);
+}
+
+.prompt-ask {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: text;
+  transition-property: color;
+  transition-duration: var(--press-ms);
+  transition-timing-function: var(--ease-out);
+}
+
+.prompt-ask:hover,
+.prompt-ask:focus-visible {
+  outline: none;
+  color: var(--ink-2);
+}
+
+.prompt-input {
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  outline: none;
+  color: var(--ink-2);
+}
+
+.prompt-input::placeholder {
+  color: var(--ink-3);
+}
+
+.prompt.is-asking {
+  animation: prompt-breathe var(--asking-ms) ease-in-out infinite;
 }
 
 .canvas {
@@ -417,6 +455,22 @@ input {
   opacity: 0;
 }
 
+.thinking {
+  margin-right: 8px;
+  font-size: 12px;
+  color: var(--ink-3);
+  animation: rise var(--bar-ms) var(--ease-out) both;
+}
+
+.mode-toggle {
+  display: inline-flex;
+  gap: 2px;
+  margin: 0 4px;
+  padding: 0 4px;
+  border-left: 1px solid var(--hairline-strong);
+  border-right: 1px solid var(--hairline-strong);
+}
+
 .notice {
   max-width: 420px;
   margin-right: 8px;
@@ -505,6 +559,12 @@ input {
   }
 }
 
+@keyframes prompt-breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .paragraph[data-pulse] .sentence.is-beamed {
   background-color: var(--hover);
@@ -517,6 +577,10 @@ input {
 
   .steer {
     animation-name: rise;
+  }
+
+  .prompt.is-asking {
+    animation: none;
   }
 
   .quiet-button {

@@ -44,7 +44,7 @@ function standsAlone(text: string, { start, end }: TextRange): boolean {
   return !WORD_CHAR.test(text[start - 1] ?? '') && !WORD_CHAR.test(text[end] ?? '');
 }
 
-function richestPhrase(span: SpanNode, curated: readonly string[]): TextRange | null {
+export function richestPhrase(span: SpanNode, curated: readonly string[]): TextRange | null {
   const lower = span.text.toLowerCase();
   const phrases = curated
     .flatMap((key) => {
@@ -64,7 +64,18 @@ export function rippleKey(causeSpanId: SpanId, alternativeId: string): string {
   return `${causeSpanId}::${alternativeId}`;
 }
 
-function steeringPosition(cause: SpanNode, steering: RippleSteering): string {
+export function rippleEdgeIds(
+  doc: ApertureDocument,
+  causeSpanId: SpanId,
+  targetSpanId: SpanId,
+  scope: ReadonlySet<SpanId>,
+): string[] {
+  return doc.edges
+    .filter((e) => e.to === targetSpanId && (e.from === causeSpanId || scope.has(e.from)))
+    .map((e) => e.id);
+}
+
+export function steeringPosition(cause: SpanNode, steering: RippleSteering): string {
   if (steering.kind === 'objection') return objectionPosition(requireObjection(cause, steering.text));
   const alternative = cause.alternatives.find((a) => a.id === steering.alternativeId);
   if (!alternative) throw new Error(`Unknown alternative ${steering.alternativeId} on ${cause.id}`);
@@ -153,9 +164,7 @@ export class ReplayTransport implements ApertureTransport {
       return {
         targetSpanId,
         causeSpanId,
-        causeEdgeIds: doc.edges
-          .filter((e) => e.to === targetSpanId && (e.from === causeSpanId || scope.has(e.from)))
-          .map((e) => e.id),
+        causeEdgeIds: rippleEdgeIds(doc, causeSpanId, targetSpanId, scope),
         reason: rec?.reason ?? fallbackRippleReason(position),
         start: 0,
         end: target.text.length,

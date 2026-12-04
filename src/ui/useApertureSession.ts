@@ -16,6 +16,7 @@ interface Session {
 export function useApertureSession(createDocument: () => ApertureDocument, transport: ApertureTransport) {
   const [session, setSession] = useState<Session>(() => ({ doc: createDocument(), marks: [] }));
   const [notice, setNotice] = useState<string | null>(null);
+  const [inFlight, setInFlight] = useState(0);
   const sessionRef = useRef(session);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
@@ -28,6 +29,7 @@ export function useApertureSession(createDocument: () => ApertureDocument, trans
     (step: (current: ApertureDocument) => Promise<ApertureDocument>) => {
       const run = async () => {
         const before = sessionRef.current;
+        setInFlight((n) => n + 1);
         try {
           const next = await step(before.doc);
           if (sessionRef.current === before && next !== before.doc) {
@@ -36,6 +38,8 @@ export function useApertureSession(createDocument: () => ApertureDocument, trans
           setNotice(null);
         } catch (error) {
           setNotice(error instanceof Error ? error.message : String(error));
+        } finally {
+          setInFlight((n) => n - 1);
         }
       };
       queue.current = queue.current.then(run);
@@ -119,6 +123,7 @@ export function useApertureSession(createDocument: () => ApertureDocument, trans
     doc: session.doc,
     canUndo: session.marks.length > 0,
     notice,
+    busy: inFlight > 0,
     notify: setNotice,
     current,
     zoom,

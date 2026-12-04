@@ -4,6 +4,8 @@ import type { RadialSector } from './radialSectors.ts';
 
 export type DialMode = 'steer' | 'direct';
 
+export type StageMode = 'live' | 'demo';
+
 export const COPY = {
   keep: 'Keep',
   revert: 'Revert',
@@ -63,4 +65,9 @@ export const COPY = {
   } satisfies Record<SideBranchSourceKind, string>,
   revertFold: 'Revert fold',
   closeDrawer: 'Close',
+  modesLabel: 'Transport',
+  stageModes: { live: 'Live', demo: 'Demo' } satisfies Record<StageMode, string>,
+  thinking: 'Thinking…',
+  askLabel: 'Ask any question to generate a new living paragraph',
+  askPlaceholder: 'Ask anything, then press Enter…',
 } as const;

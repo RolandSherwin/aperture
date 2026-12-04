@@ -17,10 +17,20 @@ pnpm install
 pnpm dev
 ```
 
+## Live mode with a real LLM
+
+```bash
+pnpm dev:live
+```
+
+Starts the local bridge on `127.0.0.1:5182` next to Vite, which proxies `/api/aperture/*` to it. The page detects the bridge and switches the footer to `Live`; click the muted prompt line, ask any question and press Enter for a fresh living paragraph, then hold `Ctrl` to expand, condense, redirect or fork it live. Without the bridge the page stays in `Demo`.
+
+The bridge picks its provider from the environment: `APERTURE_PROVIDER` (`claude-cli`, `openai-compat` or `stub`) when set, else `openai-compat` when `APERTURE_API_URL` and `APERTURE_API_KEY` are set (with `APERTURE_MODEL`, for Ollama, OpenAI or OpenRouter), else `claude-cli` when `claude` is on `PATH`, which runs `claude -p` on your existing subscription with Haiku for expand, condense and redirect and Sonnet with web search for fork & research.
+
 ## Deterministic verification (<5s)
 
 ```bash
 pnpm verify
 ```
 
-Verifies acyclic causal DAG validation, unbounded recursive span expansion, in-place range condensation, premise dial and objection ripple scope, accept and revert with lossless undo, whole-paragraph collapse to a single statement and back, the universal dial on every sentence, radial dial sector and intensity geometry, parallel Fork & Research side branches that fold, revert and undo cleanly, and zero comments in `src/`, then type-checks and builds the production Vite bundle.
+Verifies acyclic causal DAG validation, unbounded recursive span expansion, in-place range condensation, premise dial and objection ripple scope, accept and revert with lossless undo, whole-paragraph collapse to a single statement and back, the universal dial on every sentence, radial dial sector and intensity geometry, parallel Fork & Research side branches that fold, revert and undo cleanly, every live bridge endpoint over loopback against the stub provider, and zero comments in `src/` and `server/`, then type-checks and builds the production Vite bundle.
