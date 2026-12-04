@@ -1,7 +1,27 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import { COPY } from '../ui/copy.ts';
-import { steppedStop, type DialProps } from '../ui/PremiseDial.tsx';
 import { playDetentTick } from './detentTick.ts';
+
+export interface DialProps {
+  label: string;
+  stops: readonly string[];
+  committed: number;
+  onPreview: (stop: number | null) => void;
+  onCommit: (stop: number) => void;
+}
+
+const STEP_KEYS: Record<string, (stop: number, last: number) => number> = {
+  ArrowLeft: (stop) => stop - 1,
+  ArrowDown: (stop) => stop - 1,
+  ArrowRight: (stop) => stop + 1,
+  ArrowUp: (stop) => stop + 1,
+  Home: () => 0,
+  End: (_, last) => last,
+};
+
+function steppedStop(key: string, stop: number, last: number): number | null {
+  const toward = STEP_KEYS[key];
+  return toward ? Math.min(last, Math.max(0, toward(stop, last))) : null;
+}
 
 const SWEEP_DEG = 270;
 const DRAG_PX = 140;
@@ -12,7 +32,7 @@ interface Grip {
   from: number;
 }
 
-export function DetentDial({ stops, committed, onPreview, onCommit }: DialProps) {
+export function DetentDial({ label, stops, committed, onPreview, onCommit }: DialProps) {
   const last = stops.length - 1;
   const grip = useRef<Grip | null>(null);
   const [turn, setTurn] = useState<number | null>(null);
@@ -62,7 +82,7 @@ export function DetentDial({ stops, committed, onPreview, onCommit }: DialProps)
         className={turn === null ? 'detent-knob' : 'detent-knob is-turning'}
         role="slider"
         tabIndex={0}
-        aria-label={COPY.dialLabel}
+        aria-label={label}
         aria-valuemin={0}
         aria-valuemax={last}
         aria-valuenow={committed}

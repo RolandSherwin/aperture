@@ -22,4 +22,4 @@ pnpm dev
 pnpm verify
 ```
 
-Verifies acyclic causal DAG validation, unbounded recursive span expansion, in-place range condensation, premise dial and objection ripple scope, accept and revert with lossless undo, and zero comments in `src/`, then type-checks and builds the production Vite bundle.
+Verifies acyclic causal DAG validation, unbounded recursive span expansion, in-place range condensation, premise dial and objection ripple scope, accept and revert with lossless undo, whole-paragraph collapse to a single statement and back, the universal dial on every sentence, and zero comments in `src/`, then type-checks and builds the production Vite bundle.

@@ -1,7 +1,7 @@
 import type { ApertureDocument, ApertureState } from './types.ts';
 
 export function stateOf(doc: ApertureState): ApertureState {
-  return { spans: doc.spans, edges: doc.edges, dials: doc.dials, patches: doc.patches };
+  return { spans: doc.spans, edges: doc.edges, dials: doc.dials, patches: doc.patches, digest: doc.digest };
 }
 
 export function commit(doc: ApertureDocument, label: string, next: ApertureState): ApertureDocument {

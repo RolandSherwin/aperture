@@ -34,6 +34,7 @@ export function createApertureDocument(seed: ApertureSeed): ApertureDocument {
     edges: seed.edges,
     dials: {},
     patches: [],
+    digest: null,
     history: [],
   };
 }

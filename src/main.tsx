@@ -1,10 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { PrototypeShell } from './prototypes/PrototypeShell.tsx';
+import { ApertureStage } from './ui/ApertureStage.tsx';
 import './styles.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <PrototypeShell />
+    <ApertureStage />
   </StrictMode>,
 );

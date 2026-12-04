@@ -1,10 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { undoDocument } from '../core/history.ts';
 import { applyRipple, dialAlternative, resolveAllPatches, resolvePatch } from '../core/ripple.ts';
-import { condenseSpanRange, expandSpanRange } from '../core/span.ts';
+import type { Density } from '../core/density.ts';
 import type { ApertureDocument, SpanId } from '../core/types.ts';
 import type { ApertureTransport } from '../transport/types.ts';
 import type { SpanRange } from './paragraphModel.ts';
+import { applyZoom, towardDensity, zoomMove, type ZoomDirection } from './zoom.ts';
 
 interface Session {
   doc: ApertureDocument;
@@ -33,24 +34,15 @@ export function useApertureSession(createDocument: () => ApertureDocument, trans
     }
   }, []);
 
-  const expand = useCallback(
-    (ranges: SpanRange[]) =>
-      act(async (current) => {
-        let next = current;
-        for (const { spanId, start, end } of ranges) {
-          next = expandSpanRange(next, spanId, start, end, await transport.expandRange(next, spanId, start, end));
-        }
-        return next;
-      }),
+  const zoom = useCallback(
+    (ranges: SpanRange[], direction: ZoomDirection) =>
+      act((current) => applyZoom(current, zoomMove(current, ranges, direction), transport)),
     [act, transport],
   );
 
-  const condense = useCallback(
-    (ranges: SpanRange[]) =>
-      act(async (current) =>
-        ranges.reduce((next, { spanId, start, end }) => condenseSpanRange(next, spanId, start, end), current),
-      ),
-    [act],
+  const densify = useCallback(
+    (level: Density) => act((current) => towardDensity(current, level, transport)),
+    [act, transport],
   );
 
   const dial = useCallback(
@@ -67,12 +59,12 @@ export function useApertureSession(createDocument: () => ApertureDocument, trans
     [act, transport],
   );
 
-  const object = useCallback(
+  const direct = useCallback(
     (spanId: SpanId, text: string) =>
       act(async (current) => {
         const proposals = await transport.proposeRipple(current, spanId, { kind: 'objection', text });
         const premise = await transport.rewritePremise(current, spanId, text);
-        return applyRipple(current, { causeSpanId: spanId, label: `object to ${spanId}`, dialValue: null, premise, proposals });
+        return applyRipple(current, { causeSpanId: spanId, label: `direct ${spanId}`, dialValue: null, premise, proposals });
       }),
     [act, transport],
   );
@@ -110,10 +102,10 @@ export function useApertureSession(createDocument: () => ApertureDocument, trans
     canUndo: session.marks.length > 0,
     notice,
     current,
-    expand,
-    condense,
+    zoom,
+    densify,
     dial,
-    object,
+    direct,
     resolve,
     resolveAll,
     undo,

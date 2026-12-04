@@ -1,63 +1,66 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DENSITIES, densityOf, paragraphRoots } from '../core/density.ts';
 import type { ApertureDocument, SpanId } from '../core/types.ts';
 import { createDagArchitectureDocument, DAG_ARCHITECTURE_RECORDING } from '../data/dagArchitectureTrace.ts';
 import { ReplayTransport } from '../transport/replay.ts';
-import { pointAt, readSelection } from './domSelection.ts';
+import { CausalThreads } from './CausalThreads.tsx';
+import { COPY, type DialMode } from './copy.ts';
+import { DetentDial } from './DetentDial.tsx';
+import { DialCapsule } from './DialCapsule.tsx';
+import { DialTrigger } from './DialTrigger.tsx';
 import { LivingParagraph } from './LivingParagraph.tsx';
-import { MicroBar } from './MicroBar.tsx';
-import {
-  condenseTargets,
-  dialStop,
-  enclosingExpansion,
-  leadSentence,
-  pendingPatches,
-  premiseMorphs,
-  rippleWash,
-  rootOf,
-  selectionRanges,
-  wordAt,
-  type SpanRange,
-} from './paragraphModel.ts';
-import type { DialProps } from './PremiseDial.tsx';
+import { dialStop, pendingPatches, premiseMorphs, rippleWash, rootOf, type SpanRange } from './paragraphModel.ts';
 import { QuietFooter, type Theme } from './QuietFooter.tsx';
-import { SteerCapsule } from './SteerCapsule.tsx';
 import { useApertureSession } from './useApertureSession.ts';
 import { useHeightGlide } from './useHeightGlide.ts';
+import { useHoverTarget } from './useHoverTarget.ts';
+import { useParagraphGestures } from './useParagraphGestures.ts';
 import { useParagraphSelection } from './useParagraphSelection.ts';
-import { usePinch } from './usePinch.ts';
+import { wholeSpan } from './zoom.ts';
+import './spaceshipConsole.css';
 
-export interface StageView {
-  doc: ApertureDocument;
-  hostRef: RefObject<HTMLParagraphElement | null>;
-  steerId: SpanId | null;
-  previewStop: number | null;
-}
-
-interface ApertureStageProps {
-  variant: string;
-  dial?: ComponentType<DialProps>;
-  decor?: (view: StageView) => ReactNode;
-  collapsed?: boolean;
-  onCondenseAll?: () => void;
-  onUnfold?: () => void;
+interface Dialing {
+  ranges: SpanRange[];
+  rootId: SpanId;
+  mode: DialMode;
 }
 
 const replay = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
+const still = () => {};
 
-export function ApertureStage({ variant, dial, decor, collapsed = false, onCondenseAll, onUnfold }: ApertureStageProps) {
+function inBounds(doc: ApertureDocument, ranges: SpanRange[]): boolean {
+  return ranges.every((range) => range.end <= (doc.spans[range.spanId]?.text.length ?? -1));
+}
+
+function retarget(doc: ApertureDocument, dialing: Dialing | null): Dialing | null {
+  if (!dialing) return null;
+  if (paragraphRoots(doc).includes(dialing.rootId) && inBounds(doc, dialing.ranges)) return dialing;
+  if (!doc.digest || dialing.mode !== 'zoom') return null;
+  return { ranges: [wholeSpan(doc, doc.digest.spanId)], rootId: doc.digest.spanId, mode: 'zoom' };
+}
+
+export function ApertureStage() {
   const session = useApertureSession(createDagArchitectureDocument, replay);
-  const { doc, current, undo } = session;
+  const { doc, current, undo, zoom, densify } = session;
   const [theme, setTheme] = useState<Theme>('dark');
-  const [steerId, setSteerId] = useState<SpanId | null>(null);
+  const [dialing, setDialing] = useState<Dialing | null>(null);
   const [previewStop, setPreviewStop] = useState<number | null>(null);
   const [cue, setCue] = useState(true);
   const promptRef = useRef<HTMLParagraphElement>(null);
   const hostRef = useRef<HTMLParagraphElement>(null);
   const glideRef = useRef<HTMLDivElement>(null);
   const { selected, settle } = useParagraphSelection(hostRef, promptRef, current, undo);
-  const thesis = useMemo(() => (collapsed ? leadSentence(doc) : null), [collapsed, doc]);
+  const { hovered, hold, release } = useHoverTarget(hostRef, current, doc);
+  const target = useMemo(() => retarget(doc, dialing), [doc, dialing]);
 
-  useHeightGlide(glideRef, thesis ?? doc);
+  useHeightGlide(glideRef, doc);
+  useParagraphGestures(hostRef, { current, settle, zoom, densify });
+
+  useEffect(() => {
+    if (target === dialing) return;
+    setDialing(target);
+    setPreviewStop(null);
+  }, [target, dialing]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -74,85 +77,72 @@ export function ApertureStage({ variant, dial, decor, collapsed = false, onConde
     };
   }, [cue]);
 
-  const expand = (ranges: SpanRange[]) => {
-    settle();
-    if (thesis) onUnfold?.();
-    else void session.expand(ranges);
-  };
+  const summon = useCallback(
+    (ranges: SpanRange[], mode: DialMode) => {
+      setDialing({ ranges, rootId: rootOf(current(), ranges[ranges.length - 1].spanId), mode });
+      setPreviewStop(null);
+      settle();
+    },
+    [current, settle],
+  );
 
-  const condense = (ranges: SpanRange[]) => {
-    settle();
-    if (ranges.length > 0) void session.condense(ranges);
-    else onCondenseAll?.();
-  };
-
-  const reset = () => {
-    session.reset();
-    setSteerId(null);
-    setPreviewStop(null);
-    settle();
-    onUnfold?.();
-  };
-
-  const closeSteer = useCallback(() => {
-    setSteerId(null);
+  const close = useCallback(() => {
+    setDialing(null);
     setPreviewStop(null);
   }, []);
 
-  usePinch((direction, x, y) => {
-    const host = hostRef.current;
-    if (!host) return;
-    const latest = current();
-    const picked = readSelection(host);
-    const ranges = picked ? selectionRanges(latest, picked.start, picked.end) : [];
-    const point = ranges.length === 0 ? pointAt(host, x, y) : null;
-    if (direction === 'expand') {
-      const word = point ? wordAt(latest, point) : null;
-      const targets = ranges.length > 0 ? ranges : word ? [word] : [];
-      if (targets.length > 0 || thesis) expand(targets);
-      return;
-    }
-    const enclosing = point ? enclosingExpansion(latest, point.spanId) : null;
-    const targets = ranges.length > 0 ? condenseTargets(latest, ranges) : enclosing ? [enclosing] : [];
-    if (targets.length > 0 || onCondenseAll) condense(targets);
-  });
+  const reset = () => {
+    session.reset();
+    close();
+    settle();
+  };
 
+  const steerPreviewId = target?.mode === 'steer' && previewStop !== null ? target.rootId : null;
   const pending = useMemo(() => pendingPatches(doc), [doc]);
-  const previewCause = steerId !== null && previewStop !== null && previewStop > 0 ? steerId : null;
-  const wash = useMemo(() => rippleWash(doc, previewCause), [doc, previewCause]);
-  const steered = useMemo(
-    () => premiseMorphs(doc, steerId !== null && previewStop !== null ? { spanId: steerId, stop: previewStop } : null),
-    [doc, steerId, previewStop],
+  const wash = useMemo(() => rippleWash(doc, steerPreviewId && previewStop ? steerPreviewId : null), [doc, steerPreviewId, previewStop]);
+  const morphs = useMemo(
+    () => premiseMorphs(doc, steerPreviewId && previewStop !== null ? { spanId: steerPreviewId, stop: previewStop } : null),
+    [doc, steerPreviewId, previewStop],
   );
-  const morphs = useMemo(() => (thesis ? new Map([...steered, [thesis.spanId, thesis.text]]) : steered), [steered, thesis]);
-  const shifted = useMemo(() => new Set([...steered.keys(), ...pending.keys()]), [steered, pending]);
-  const roots = useMemo(() => (thesis ? [thesis.spanId] : doc.rootIds), [doc.rootIds, thesis]);
-  const condensable = useMemo(() => (selected ? condenseTargets(doc, selected.ranges) : []), [doc, selected]);
+  const shifted = useMemo(() => new Set([...morphs.keys(), ...pending.keys()]), [morphs, pending]);
+  const roots = useMemo(() => paragraphRoots(doc), [doc]);
+  const trigger = selected ? { ranges: selected.ranges, rect: selected.rect } : hovered;
 
-  const steering = steerId
+  const steering = target
     ? {
-        spanId: steerId,
+        spanId: target.rootId,
         capsule: (
-          <SteerCapsule
-            key={steerId}
-            span={doc.spans[steerId]}
-            committed={dialStop(doc, steerId)}
-            dial={dial}
+          <DialCapsule
+            key={target.rootId}
+            span={doc.spans[target.rootId]}
+            mode={target.mode}
+            committed={dialStop(doc, target.rootId)}
+            onMode={(mode) => setDialing({ ...target, mode })}
             onPreview={setPreviewStop}
-            onDial={(stop) => void session.dial(steerId, stop)}
-            onObject={(text) => void session.object(steerId, text)}
-            onClose={closeSteer}
+            onZoom={(direction) => void zoom(target.ranges, direction)}
+            onSteer={(stop) => void session.dial(target.rootId, stop)}
+            onDirect={(text) => void session.direct(target.rootId, text)}
+            onClose={close}
           />
         ),
       }
     : null;
 
   return (
-    <div className={`stage is-${variant}`} data-collapsed={thesis ? '' : undefined}>
+    <div className="stage">
       <main className="column">
         <p ref={promptRef} className="prompt">
           {doc.prompt}
         </p>
+        <div className="density-handle" data-control="">
+          <DetentDial
+            label={COPY.densityLabel}
+            stops={DENSITIES.map((level) => COPY.densities[level])}
+            committed={DENSITIES.indexOf(densityOf(doc))}
+            onPreview={still}
+            onCommit={(stop) => void densify(DENSITIES[stop])}
+          />
+        </div>
         <div className="canvas">
           <div ref={glideRef} className="glide">
             <LivingParagraph
@@ -164,25 +154,20 @@ export function ApertureStage({ variant, dial, decor, collapsed = false, onConde
               shifted={shifted}
               wash={wash}
               steering={steering}
-              onPremise={setSteerId}
+              onSummon={(spanId, mode) => summon([wholeSpan(current(), spanId)], mode)}
               onResolve={(patchId, decision) => void session.resolve(patchId, decision)}
             />
           </div>
-          {decor?.({ doc, hostRef, steerId, previewStop })}
+          <CausalThreads
+            doc={doc}
+            hostRef={hostRef}
+            steerId={target && target.mode !== 'zoom' ? target.rootId : null}
+            previewStop={previewStop}
+          />
         </div>
       </main>
-      {selected && (
-        <MicroBar
-          rect={selected.rect}
-          ceiling={selected.ceiling}
-          canCondense={condensable.length > 0 || onCondenseAll !== undefined}
-          onExpand={() => expand(selected.ranges)}
-          onCondense={() => condense(condensable)}
-          onSteer={() => {
-            setSteerId(rootOf(doc, selected.ranges[0].spanId));
-            settle();
-          }}
-        />
+      {trigger && (
+        <DialTrigger rect={trigger.rect} onHold={hold} onRelease={release} onSummon={() => summon(trigger.ranges, 'zoom')} />
       )}
       <QuietFooter
         canUndo={session.canUndo}
