@@ -55,11 +55,19 @@ export interface InlineRipplePatch {
 
 export type RippleProposal = Omit<InlineRipplePatch, 'id' | 'state'>;
 
+export type DigestDensity = 'statement' | 'compact';
+
+export interface ParagraphDigest {
+  density: DigestDensity;
+  spanId: SpanId;
+}
+
 export interface ApertureState {
   spans: Record<SpanId, SpanNode>;
   edges: CausalEdge[];
   dials: Record<SpanId, PremiseDial>;
   patches: InlineRipplePatch[];
+  digest: ParagraphDigest | null;
 }
 
 export interface ApertureSnapshot {

@@ -1,8 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { computeTransitiveRipple } from '../core/dag.ts';
-import type { SpanId } from '../core/types.ts';
-import type { StageView } from '../ui/ApertureStage.tsx';
-import { COPY } from '../ui/copy.ts';
+import type { ApertureDocument, SpanId } from '../core/types.ts';
+import { COPY } from './copy.ts';
+
+export interface ThreadView {
+  doc: ApertureDocument;
+  hostRef: RefObject<HTMLParagraphElement | null>;
+  steerId: SpanId | null;
+  previewStop: number | null;
+}
 
 interface Thread {
   id: SpanId;
@@ -26,7 +32,7 @@ function arc(fromY: number, toY: number, depth: number, side: Thread['side'], wi
   return `M ${edge} ${fromY} C ${bow} ${fromY}, ${bow} ${toY}, ${edge} ${toY}`;
 }
 
-function useHoveredPremise(view: StageView): SpanId | null {
+function useHoveredPremise(view: ThreadView): SpanId | null {
   const [hovered, setHovered] = useState<SpanId | null>(null);
   useEffect(() => {
     const host = view.hostRef.current;
@@ -47,7 +53,7 @@ function useHoveredPremise(view: StageView): SpanId | null {
   return hovered;
 }
 
-export function CausalThreads(view: StageView) {
+export function CausalThreads(view: ThreadView) {
   const svg = useRef<SVGSVGElement>(null);
   const hovered = useHoveredPremise(view);
   const cause = view.steerId ?? hovered;

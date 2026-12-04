@@ -124,6 +124,12 @@ export const DAG_ARCHITECTURE_RECORDING: ReplayRecording = {
     ],
   },
   expansions: DAG_ARCHITECTURE_EXPANSIONS,
+  digests: {
+    statement:
+      'Every engineering layer, goal, and task shares one inspectable DAG, so agents execute and report progress directly on the architecture.',
+    compact:
+      'Engineering work, like computation, decomposes into a causal DAG, so architecture should be that same explicit graph. Build it inside-out, freezing R0 domain primitives before R1 transport contracts and R2 interface surfaces, and run every goal and task in topological order. Frontier tasks then run in parallel behind a deterministic oracle while agent progress renders live on the architecture map.',
+  },
 };
 
 export function createDagArchitectureDocument(): ApertureDocument {

@@ -314,66 +314,18 @@ input {
   cursor: default;
 }
 
-.quiet-button:focus-visible,
-.bar-button:focus-visible,
-.dial-thumb:focus-visible {
+.quiet-button:focus-visible {
   outline: 1px solid var(--hairline-strong);
   outline-offset: 1px;
   color: var(--ink);
 }
 
-.quiet-button:active:not(:disabled),
-.bar-button:active:not(:disabled) {
+.quiet-button:active:not(:disabled) {
   transform: scale(0.97);
 }
 
-.micro-bar {
-  position: fixed;
-  z-index: 10;
-  translate: -50% calc(-100% - 10px);
-  user-select: none;
-}
-
-.micro-bar.is-below {
-  translate: -50% 10px;
-}
-
-.micro-bar-glass {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--glass);
-  box-shadow: 0 0 0 1px var(--hairline), var(--shadow);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  transform-origin: var(--bar-origin-x) 100%;
-  animation: bar-in var(--bar-ms) var(--ease-out);
-}
-
-.micro-bar.is-below .micro-bar-glass {
-  transform-origin: var(--bar-origin-x) 0%;
-}
-
-.bar-button {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  padding: 5px 11px;
-  border-radius: 7px;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--ink-2);
-  cursor: pointer;
-  transition-property: color, background-color, transform;
-  transition-duration: var(--press-ms);
-  transition-timing-function: var(--ease-out);
-}
-
-.bar-button:disabled {
-  color: var(--ink-3);
-  opacity: 0.5;
-  cursor: default;
+.quiet-button[aria-pressed='true'] {
+  color: var(--ink);
 }
 
 .steer {
@@ -400,82 +352,58 @@ input {
   box-shadow: 0 0 0 1px var(--hairline-strong), var(--shadow);
 }
 
-.dial {
+.dial-modes {
   display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
+  gap: 0;
 }
 
-.dial-track {
-  position: relative;
-  display: block;
-  flex: none;
-  width: 128px;
-  height: 24px;
-  cursor: ew-resize;
-  touch-action: none;
+.density-handle {
+  display: flex;
+  justify-content: flex-end;
+  margin: -12px 0 10px;
 }
 
-.dial-rule {
-  position: absolute;
-  inset: 11px 0 auto;
-  height: 1px;
-  background: var(--hairline-strong);
-}
-
-.dial-tick {
-  position: absolute;
-  top: 9px;
-  width: 1px;
-  height: 5px;
-  translate: -0.5px 0;
-  background: var(--ink-3);
-}
-
-.dial-carriage {
-  position: absolute;
-  inset: 0;
-  display: block;
-  pointer-events: none;
-  transform: translateX(calc(var(--dial-at) * 100%));
-  transition-property: transform;
-  transition-duration: calc(var(--glide-ms) * 1ms);
-  transition-timing-function: var(--ease-spring);
-}
-
-.dial-track.is-scrubbing .dial-carriage {
-  transition-property: none;
-}
-
-.dial-thumb {
-  position: absolute;
-  top: 5px;
-  left: -7px;
-  display: block;
-  width: 14px;
-  height: 14px;
+.dial-trigger {
+  appearance: none;
+  position: fixed;
+  z-index: 10;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
-  background: var(--ink);
-  box-shadow: 0 0 0 1px var(--hairline-strong), 0 2px 6px rgba(0, 0, 0, 0.35);
-  pointer-events: auto;
-  cursor: grab;
-  transition-property: transform;
+  background: var(--glass);
+  box-shadow: 0 0 0 1px var(--hairline-strong), var(--shadow);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  opacity: 0.6;
+  cursor: pointer;
+  user-select: none;
+  animation: bar-in var(--bar-ms) var(--ease-out);
+  transition-property: opacity, transform;
   transition-duration: var(--press-ms);
   transition-timing-function: var(--ease-out);
 }
 
-.dial-track.is-scrubbing .dial-thumb {
-  cursor: grabbing;
-  transform: scale(0.97);
+.dial-trigger::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 2px;
+  height: 6px;
+  border-radius: 1px;
+  translate: -50% 0;
+  background: var(--console-accent);
+  box-shadow: 0 0 6px var(--console-glow);
 }
 
-.dial-caption {
-  min-width: 0;
-  max-width: 380px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--ink-2);
+.dial-trigger:hover,
+.dial-trigger:focus-visible {
+  opacity: 1;
+  outline: none;
+}
+
+.dial-trigger:active {
+  transform: rotate(30deg) scale(0.97);
 }
 
 .objection-input {
@@ -585,8 +513,7 @@ input {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .quiet-button:hover:not(:disabled),
-  .bar-button:hover:not(:disabled) {
+  .quiet-button:hover:not(:disabled) {
     color: var(--ink);
     background-color: var(--hover);
   }
@@ -600,8 +527,7 @@ input {
   }
 }
 
-.quiet-button:focus-visible,
-.bar-button:focus-visible {
+.quiet-button:focus-visible {
   background-color: var(--hover);
 }
 
@@ -635,21 +561,17 @@ input {
     animation-name: none;
   }
 
-  .micro-bar-glass,
-  .steer {
+  .steer,
+  .dial-trigger {
     animation-name: rise;
   }
 
-  .dial-carriage,
-  .dial-thumb,
   .quiet-button,
-  .bar-button {
-    transition-property: color, background-color;
+  .dial-trigger {
+    transition-property: color, background-color, opacity;
   }
 
-  .quiet-button:active:not(:disabled),
-  .bar-button:active:not(:disabled),
-  .dial-track.is-scrubbing .dial-thumb {
+  .quiet-button:active:not(:disabled) {
     transform: none;
   }
 }

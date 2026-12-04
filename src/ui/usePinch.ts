@@ -1,11 +1,10 @@
 import { useEffect, useRef } from 'react';
-
-export type PinchDirection = 'expand' | 'condense';
+import type { ZoomDirection } from './zoom.ts';
 
 const PINCH_THRESHOLD = 24;
 const GESTURE_IDLE_MS = 220;
 
-export function usePinch(onPinch: (direction: PinchDirection, x: number, y: number) => void): void {
+export function usePinch(onPinch: (direction: ZoomDirection, x: number, y: number) => void): void {
   const latest = useRef(onPinch);
   latest.current = onPinch;
 

@@ -14,6 +14,8 @@ import { createDagArchitectureDocument, DAG_ARCHITECTURE_RECORDING } from '../sr
 import { fallbackRipple, alternativePosition } from '../src/transport/fallback.ts';
 import { ReplayTransport, rippleKey } from '../src/transport/replay.ts';
 import { alignWords, splitWords, type KeyedWord, type WordAlignment } from '../src/core/wordTokens.ts';
+import { densityOf, DIGEST_SENTENCES, paragraphRoots, STATEMENT_WORD_LIMIT } from '../src/core/density.ts';
+import { applyZoom, towardDensity, wholeSpan, zoomMove } from '../src/ui/zoom.ts';
 
 function assertOk(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`Assertion failed: ${message}`);
@@ -61,7 +63,7 @@ function commentCount(path: string): number {
 }
 
 function paragraphWords(doc: ApertureDocument, morph: Record<string, string> = {}): string[] {
-  const text = doc.rootIds.map((id) => morph[id] ?? renderSpan(doc.spans, id)).join(' ');
+  const text = paragraphRoots(doc).map((id) => morph[id] ?? renderSpan(doc.spans, id)).join(' ');
   return splitWords(text).filter((piece) => piece.kind === 'word').map((piece) => piece.text);
 }
 
@@ -89,7 +91,8 @@ function assertAlignment(before: KeyedWord[], after: string[], alignment: WordAl
 
 const BRACKETS = /[()[\]{}]/;
 const BROKEN_PUNCTUATION = /,\s*[,.;:]|\s[,.;:]/;
-const TOTAL = 11;
+const TOTAL = 13;
+const SENTENCE_END = /[.!?](?=\s|$)/g;
 
 function assertForbidsBrackets(prompt: LlmPrompt, label: string): void {
   assertOk(/never insert parenthetical asides/i.test(prompt.system), `${label} must forbid parenthetical asides`);
@@ -387,10 +390,79 @@ async function main(): Promise<void> {
   }
   console.log(`PASS [10/${TOTAL}] Zero bracket or broken-punctuation artifacts across ${woven} arbitrary expansions and objection rewrites`);
 
+  const ladder = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
+  const renderedParagraph = (doc: ApertureDocument) => paragraphRoots(doc).map((id) => renderSpan(doc.spans, id)).join(' ');
+  const statementDoc = await towardDensity(baseline, 'statement', ladder);
+  const statement = renderedParagraph(statementDoc);
+  assertEqual(densityOf(statementDoc), 'statement', 'Collapse must land on the single statement');
+  assertEqual(statement.match(SENTENCE_END)?.length, 1, `Single statement must be one sentence: ${statement}`);
+  assertOk(statement.split(/\s+/).length <= STATEMENT_WORD_LIMIT, `Single statement exceeds ${STATEMENT_WORD_LIMIT} words: ${statement}`);
+  const compactDoc = await towardDensity(baseline, 'compact', ladder);
+  const compactSentences = renderedParagraph(compactDoc).match(SENTENCE_END)?.length ?? 0;
+  assertOk(compactSentences > 1 && compactSentences <= DIGEST_SENTENCES.compact, `Compact must hold 2-${DIGEST_SENTENCES.compact} sentences`);
+  assertOk(paragraphWords(compactDoc).length < baseWords.length, 'Compact must be shorter than the full essay');
+  const collapse = alignWords(keyed(initial), paragraphWords(statementDoc), initial.nextId);
+  assertAlignment(keyed(initial), paragraphWords(statementDoc), collapse, 'collapse');
+  assertOk(collapse.words.some((w) => w.motion === 'staying') && collapse.exiting.length > 0, 'Collapse glides shared words and ghosts the rest');
+  const reopened = await towardDensity(statementDoc, 'full', ladder);
+  assertDeepEqual(paragraphWords(reopened), baseWords, 'Breathing back open restores the full essay word for word');
+  const breathe = alignWords(keyed(collapse), paragraphWords(reopened), collapse.nextId);
+  assertAlignment(keyed(collapse), paragraphWords(reopened), breathe, 'breathe open');
+  const digestTurn = zoomMove(statementDoc, [wholeSpan(statementDoc, statementDoc.digest!.spanId)], 'expand');
+  assertDeepEqual(digestTurn, { kind: 'density', level: 'compact' }, 'Turning the dial on the statement opens the paragraph one stop');
+  const expandedDoc2 = await towardDensity(statementDoc, 'expanded', ladder);
+  assertEqual(densityOf(expandedDoc2), 'expanded', 'The ladder must reach Expanded');
+  assertOk(expandedDoc2.rootIds.every((id) => expandedDoc2.spans[id].anchors.length > 0), 'Expanded unfolds every sentence');
+  const expandedText = renderedParagraph(expandedDoc2);
+  assertOk(!BRACKETS.test(expandedText) && !BROKEN_PUNCTUATION.test(expandedText), `Expanded paragraph has artifacts: ${expandedText}`);
+  const recollapsed = await towardDensity(expandedDoc2, 'statement', ladder);
+  assertEqual(Object.keys(recollapsed.spans).length, spanIds.length + 1, 'Collapsing from Expanded leaves no stale expansion spans');
+  let unwound: ApertureDocument = recollapsed;
+  while (unwound.history.length > 0) unwound = undoDocument(unwound);
+  assertEqual(JSON.stringify(unwound), JSON.stringify(baseline), 'Undo across the whole density ladder restores byte-identical state');
+  console.log(`PASS [11/${TOTAL}] Paragraph collapses to one ${statement.split(/\s+/).length}-word statement, glides back open through every density, and undoes losslessly`);
+
+  const dialer = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
+  const direction = 'Name the cost each step adds.';
+  for (const id of baseline.rootIds) {
+    const asWritten = baseline.spans[id].text;
+    const sentence = wholeSpan(baseline, id);
+    const unfold = zoomMove(baseline, [sentence], 'expand');
+    assertEqual(unfold.kind, 'deepen', `Clockwise on ${id} unfolds a phrase inside it`);
+    const unfolded = await applyZoom(baseline, unfold, dialer);
+    const unfoldedText = renderSpan(unfolded.spans, id);
+    assertOk(unfoldedText.length > asWritten.length, `Clockwise must enrich ${id}`);
+    assertOk(!BRACKETS.test(unfoldedText) && !BROKEN_PUNCTUATION.test(unfoldedText), `Unfolding ${id} leaves artifacts: ${unfoldedText}`);
+    const grown = alignWords(keyed(initial), paragraphWords(unfolded), initial.nextId);
+    assertAlignment(keyed(initial), paragraphWords(unfolded), grown, `unfold ${id}`);
+    assertEqual(grown.exiting.length, 0, `Unfolding ${id} keeps every word`);
+    const tightened = await applyZoom(unfolded, zoomMove(unfolded, [sentence], 'condense'), dialer);
+    assertEqual(renderSpan(tightened.spans, id), asWritten, `Counter-clockwise folds ${id} back as written`);
+    const condensed = await applyZoom(tightened, zoomMove(tightened, [sentence], 'condense'), dialer);
+    assertEqual(densityOf(condensed), 'compact', `Counter-clockwise past as-written condenses the paragraph from ${id}`);
+
+    const rewrite = await dialer.rewritePremise(baseline, id, direction);
+    const ripple = await dialer.proposeRipple(baseline, id, { kind: 'objection', text: direction });
+    const directed = applyRipple(baseline, { causeSpanId: id, label: 'direct', dialValue: null, premise: rewrite, proposals: ripple });
+    assertOk(rewrite.includes('name the cost each step adds') && !BRACKETS.test(rewrite), `Direction must rewrite ${id} cleanly: ${rewrite}`);
+    assertEqual(directed.dials[id].premise, rewrite, `Directing ${id} morphs it in place`);
+    assertDeepEqual(
+      directed.patches.map((p) => p.targetSpanId).sort(),
+      [...computeTransitiveRipple(baseline.edges, id).affectedSpanIds].sort(),
+      `Directing ${id} ripples exactly to its dependents`,
+    );
+    const morphed = paragraphWords(baseline, { [id]: rewrite });
+    assertAlignment(keyed(initial), morphed, alignWords(keyed(initial), morphed, initial.nextId), `direct ${id}`);
+  }
+  console.log(`PASS [12/${TOTAL}] Every sentence, premise or not, unfolds, tightens, condenses the paragraph and takes a custom direction with valid word keys`);
+
   const files = ts.sys.readDirectory('src', ['.ts', '.tsx']);
   const commented = files.filter((f) => commentCount(f) > 0);
   assertEqual(commented.length, 0, `Comments found in ${commented.join(', ')}`);
-  console.log(`PASS [11/${TOTAL}] Zero comments across ${files.length} files in src/ (tsc and vite build run next)`);
+  const pickerLeftovers = files.filter((f) => /prototypes\/|ProtoPicker|PrototypeShell/.test(ts.sys.readFile(f) ?? ''));
+  assertOk(!ts.sys.directoryExists('src/prototypes'), 'src/prototypes must be gone');
+  assertDeepEqual(pickerLeftovers, [], 'No file may import the prototype picker');
+  console.log(`PASS [13/${TOTAL}] Zero comments and zero prototype picker imports across ${files.length} files in src/ (tsc and vite build run next)`);
 
   const elapsedMs = (performance.now() - startedAt).toFixed(1);
   console.log(`ALL ${TOTAL} CHECKS PASSED in ${elapsedMs}ms`);

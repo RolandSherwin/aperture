@@ -19,7 +19,7 @@ function pieces(props: SpanProseProps, span: SpanNode, from: number, to: number)
     if (anchor.start < cursor || anchor.end > to) continue;
     if (anchor.start > cursor) out.push(segment(anchor.start));
     out.push(
-      <span key={anchor.childId} className="unfolded">
+      <span key={anchor.childId} className="unfolded" data-unfolded={anchor.childId}>
         <SpanProse {...props} spanId={anchor.childId} />
       </span>,
     );
