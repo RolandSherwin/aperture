@@ -16,6 +16,8 @@ import { ReplayTransport, rippleKey } from '../src/transport/replay.ts';
 import { alignWords, splitWords, type KeyedWord, type WordAlignment } from '../src/core/wordTokens.ts';
 import { densityOf, DIGEST_SENTENCES, paragraphRoots, STATEMENT_WORD_LIMIT } from '../src/core/density.ts';
 import { applyZoom, towardDensity, wholeSpan, zoomMove } from '../src/ui/zoom.ts';
+import { advanceFork, foldSideBranch, launchFork, revertSideBranch, settleFork, type ForkBoard } from '../src/core/forkResearch.ts';
+import { resolveRadialAction, type RadialSector } from '../src/ui/radialSectors.ts';
 
 function assertOk(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`Assertion failed: ${message}`);
@@ -42,6 +44,17 @@ function assertThrows(fn: () => unknown, pattern: RegExp): void {
     return;
   }
   throw new Error(`Expected function to throw error matching ${pattern}`);
+}
+
+async function assertRejects(promise: Promise<unknown>, pattern: RegExp): Promise<void> {
+  try {
+    await promise;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!pattern.test(msg)) throw new Error(`Expected rejection matching ${pattern}, got: ${msg}`);
+    return;
+  }
+  throw new Error(`Expected promise to reject with ${pattern}`);
 }
 
 function expansionDepth(spans: Record<string, SpanNode>, spanId: string): number {
@@ -91,7 +104,7 @@ function assertAlignment(before: KeyedWord[], after: string[], alignment: WordAl
 
 const BRACKETS = /[()[\]{}]/;
 const BROKEN_PUNCTUATION = /,\s*[,.;:]|\s[,.;:]/;
-const TOTAL = 13;
+const TOTAL = 15;
 const SENTENCE_END = /[.!?](?=\s|$)/g;
 
 function assertForbidsBrackets(prompt: LlmPrompt, label: string): void {
@@ -456,13 +469,125 @@ async function main(): Promise<void> {
   }
   console.log(`PASS [12/${TOTAL}] Every sentence, premise or not, unfolds, tightens, condenses the paragraph and takes a custom direction with valid word keys`);
 
+  const flicks: Array<[number, number, string | null]> = [
+    [0, 0, null],
+    [0, -19, null],
+    [13, 14, null],
+    [0, -20, 'expand:1'],
+    [0, -75, 'expand:1'],
+    [0, -76, 'expand:2'],
+    [0, 140, 'condense:2'],
+    [0, 40, 'condense:1'],
+    [30, 0, 'redirect:1'],
+    [200, 0, 'redirect:1'],
+    [-40, 0, 'fork:1'],
+    [-200, 0, 'fork:1'],
+    [30, -29, 'redirect:1'],
+    [29, -30, 'expand:1'],
+  ];
+  for (const [dx, dy, expected] of flicks) {
+    const action = resolveRadialAction(dx, dy);
+    assertEqual(action && `${action.sector}:${action.depth}`, expected, `Flick (${dx}, ${dy})`);
+  }
+  const compass: RadialSector[] = ['redirect', 'condense', 'fork', 'expand'];
+  for (let degrees = 0; degrees < 360; degrees++) {
+    if (degrees % 45 === 0 && degrees % 90 !== 0) continue;
+    const nearest = compass[Math.round(degrees / 90) % 4];
+    let deepest = 0;
+    for (let reach = 21; reach <= 161; reach += 4) {
+      const radians = (degrees * Math.PI) / 180;
+      const action = resolveRadialAction(reach * Math.cos(radians), reach * Math.sin(radians));
+      assertEqual(action?.sector, nearest, `${degrees}deg at ${reach}px lands in the nearest cardinal sector`);
+      assertOk(action !== null && action.depth >= deepest, `${degrees}deg: dragging outward never dials shallower`);
+      deepest = action.depth;
+    }
+    assertEqual(deepest, nearest === 'expand' || nearest === 'condense' ? 2 : 1, `${degrees}deg outer ring depth`);
+  }
+  console.log(`PASS [13/${TOTAL}] Radial flicks map North/South/East/West with a deadzone and an outer ring for Expand and Condense only`);
+
+  const researcher = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
+  for (const rootId of baseline.rootIds) {
+    const report = await researcher.forkResearch(baseline, rootId);
+    const sentences = report.finding.match(SENTENCE_END)?.length ?? 0;
+    assertOk(sentences >= 1 && sentences <= 2, `${rootId} side branch must find 1-2 sentences: ${report.finding}`);
+    assertOk(!BRACKETS.test(report.finding), `${rootId} side branch finding has brackets: ${report.finding}`);
+    assertOk(report.sources.length > 0 && report.transcript.length > 0 && report.tokensKept > 0, `${rootId} side branch must log its work`);
+  }
+  const statementOnly = await towardDensity(baseline, 'statement', researcher);
+  await assertRejects(researcher.forkResearch(statementOnly, statementOnly.digest!.spanId), /No side branch is recorded/);
+
+  const layersPhrase = 'inside-out layering';
+  const layersAt = layersText.indexOf(layersPhrase);
+  const unfoldedLayers = expandSpanRange(
+    baseline,
+    'n-layers',
+    layersAt,
+    layersAt + layersPhrase.length,
+    await researcher.expandRange(baseline, 'n-layers', layersAt, layersAt + layersPhrase.length),
+  );
+  const layersBefore = renderSpan(unfoldedLayers.spans, 'n-layers');
+  let board: ForkBoard = {};
+  board = launchFork(board, 'n-layers');
+  board = launchFork(board, 'n-parallel');
+  assertDeepEqual(board, { 'n-layers': 'forking', 'n-parallel': 'forking' }, 'Two side branches run at once');
+  assertThrows(() => launchFork(board, 'n-layers'), /already researching n-layers/);
+  board = advanceFork(board, 'n-parallel');
+  assertDeepEqual(board, { 'n-layers': 'forking', 'n-parallel': 'checking' }, 'Side branches advance independently');
+  board = advanceFork(advanceFork(board, 'n-parallel'), 'n-layers');
+  assertThrows(() => advanceFork(board, 'n-parallel'), /already folding/);
+  const [layersReport, parallelReport] = await Promise.all([
+    researcher.forkResearch(unfoldedLayers, 'n-layers'),
+    researcher.forkResearch(unfoldedLayers, 'n-parallel'),
+  ]);
+  let forked = foldSideBranch(unfoldedLayers, parallelReport);
+  board = settleFork(board, 'n-parallel');
+  forked = foldSideBranch(forked, layersReport);
+  board = settleFork(board, 'n-layers');
+  assertDeepEqual(board, {}, 'Folding settles every side branch');
+  const layersAfter = renderSpan(forked.spans, 'n-layers');
+  const parallelAfter = renderSpan(forked.spans, 'n-parallel');
+  assertEqual(
+    layersAfter,
+    `${layersBefore} Hexagonal and onion architectures make the same bet, keeping the domain core free of framework and I/O code so outer adapters can change without touching it.`,
+    'The layers finding folds in after the sentence and keeps its unfolded phrase',
+  );
+  assertEqual(
+    parallelAfter,
+    `${baseline.spans['n-parallel'].text} Git worktrees give each concurrent task its own checkout over one shared object store, so isolation costs a directory rather than a full clone.`,
+    'The concurrency finding folds in after its sentence',
+  );
+  for (const id of baseline.rootIds.filter((id) => id !== 'n-layers' && id !== 'n-parallel')) {
+    assertDeepEqual(forked.spans[id], baseline.spans[id], `Forking leaves ${id} untouched`);
+  }
+  const forkedParagraph = paragraphRoots(forked).map((id) => renderSpan(forked.spans, id)).join(' ');
+  assertOk(!BRACKETS.test(forkedParagraph) && !BROKEN_PUNCTUATION.test(forkedParagraph), `Folded paragraph has artifacts: ${forkedParagraph}`);
+  const sideThread = forked.folds.flatMap((fold) => [fold.report.question, ...fold.report.transcript, ...fold.report.sources.map((s) => s.label)]);
+  assertDeepEqual(sideThread.filter((line) => forkedParagraph.includes(line)), [], 'Side-branch research stays out of the main paragraph');
+  assertEqual(
+    forked.folds.reduce((sum, fold) => sum + fold.report.tokensKept, 0),
+    14230 + 12955,
+    'Each fold records the tokens its side branch kept out of the main context',
+  );
+  const foldGlide = alignWords(keyed(initial), paragraphWords(forked), initial.nextId);
+  assertEqual(foldGlide.exiting.length, 0, 'Folding a finding keeps every word in place');
+
+  const layersFold = forked.folds.find((fold) => fold.report.spanId === 'n-layers')!;
+  const revertedFold = revertSideBranch(forked, layersFold.id);
+  assertEqual(renderSpan(revertedFold.spans, 'n-layers'), layersBefore, 'Revert fold restores the sentence and its unfolded phrase');
+  assertEqual(renderSpan(revertedFold.spans, 'n-parallel'), parallelAfter, 'Reverting one fold leaves the parallel fold in place');
+  assertThrows(() => revertSideBranch(revertedFold, layersFold.id), /is reverted, not folded/);
+  let unforked: ApertureDocument = revertedFold;
+  while (unforked.history.length > 0) unforked = undoDocument(unforked);
+  assertEqual(JSON.stringify(unforked), JSON.stringify(baseline), 'Undo across parallel folds and a revert restores byte-identical state');
+  console.log(`PASS [14/${TOTAL}] Two parallel side branches fold bracket-free findings into their own sentences, revert one at a time, and undo losslessly`);
+
   const files = ts.sys.readDirectory('src', ['.ts', '.tsx']);
   const commented = files.filter((f) => commentCount(f) > 0);
   assertEqual(commented.length, 0, `Comments found in ${commented.join(', ')}`);
   const pickerLeftovers = files.filter((f) => /prototypes\/|ProtoPicker|PrototypeShell/.test(ts.sys.readFile(f) ?? ''));
   assertOk(!ts.sys.directoryExists('src/prototypes'), 'src/prototypes must be gone');
   assertDeepEqual(pickerLeftovers, [], 'No file may import the prototype picker');
-  console.log(`PASS [13/${TOTAL}] Zero comments and zero prototype picker imports across ${files.length} files in src/ (tsc and vite build run next)`);
+  console.log(`PASS [15/${TOTAL}] Zero comments and zero prototype picker imports across ${files.length} files in src/ (tsc and vite build run next)`);
 
   const elapsedMs = (performance.now() - startedAt).toFixed(1);
   console.log(`ALL ${TOTAL} CHECKS PASSED in ${elapsedMs}ms`);

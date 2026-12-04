@@ -1,4 +1,4 @@
-import type { ApertureDocument, DigestDensity, RippleProposal, SpanId } from '../core/types.ts';
+import type { ApertureDocument, DigestDensity, RippleProposal, SideBranchReport, SpanId } from '../core/types.ts';
 
 export type RippleSteering =
   | { kind: 'alternative'; alternativeId: string }
@@ -21,4 +21,5 @@ export interface ApertureTransport {
     steering: RippleSteering,
   ): Promise<RippleProposal[]>;
   rewritePremise(doc: ApertureDocument, spanId: SpanId, objection: string): Promise<string>;
+  forkResearch(doc: ApertureDocument, spanId: SpanId): Promise<SideBranchReport>;
 }

@@ -1,42 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DENSITIES, densityOf, paragraphRoots } from '../core/density.ts';
+import { paragraphRoots } from '../core/density.ts';
+import { liveFolds } from '../core/forkResearch.ts';
 import type { ApertureDocument, SpanId } from '../core/types.ts';
 import { createDagArchitectureDocument, DAG_ARCHITECTURE_RECORDING } from '../data/dagArchitectureTrace.ts';
 import { ReplayTransport } from '../transport/replay.ts';
 import { CausalThreads } from './CausalThreads.tsx';
-import { COPY, type DialMode } from './copy.ts';
-import { DetentDial } from './DetentDial.tsx';
+import type { DialMode } from './copy.ts';
 import { DialCapsule } from './DialCapsule.tsx';
-import { DialTrigger } from './DialTrigger.tsx';
+import { ForkDrawer } from './ForkDrawer.tsx';
 import { LivingParagraph } from './LivingParagraph.tsx';
-import { dialStop, pendingPatches, premiseMorphs, rippleWash, rootOf, type SpanRange } from './paragraphModel.ts';
+import { dialStop, pendingPatches, premiseMorphs, rippleWash } from './paragraphModel.ts';
 import { QuietFooter, type Theme } from './QuietFooter.tsx';
+import { RadialDial } from './RadialDial.tsx';
+import type { RadialAction, RadialSector } from './radialSectors.ts';
 import { useApertureSession } from './useApertureSession.ts';
+import { useForkResearch } from './useForkResearch.ts';
 import { useHeightGlide } from './useHeightGlide.ts';
-import { useHoverTarget } from './useHoverTarget.ts';
 import { useParagraphGestures } from './useParagraphGestures.ts';
 import { useParagraphSelection } from './useParagraphSelection.ts';
-import { wholeSpan } from './zoom.ts';
+import { useRadialGesture, type RadialTarget } from './useRadialGesture.ts';
 import './spaceshipConsole.css';
 
 interface Dialing {
-  ranges: SpanRange[];
   rootId: SpanId;
   mode: DialMode;
 }
 
 const replay = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
-const still = () => {};
-
-function inBounds(doc: ApertureDocument, ranges: SpanRange[]): boolean {
-  return ranges.every((range) => range.end <= (doc.spans[range.spanId]?.text.length ?? -1));
-}
 
 function retarget(doc: ApertureDocument, dialing: Dialing | null): Dialing | null {
-  if (!dialing) return null;
-  if (paragraphRoots(doc).includes(dialing.rootId) && inBounds(doc, dialing.ranges)) return dialing;
-  if (!doc.digest || dialing.mode !== 'zoom') return null;
-  return { ranges: [wholeSpan(doc, doc.digest.spanId)], rootId: doc.digest.spanId, mode: 'zoom' };
+  return dialing && paragraphRoots(doc).includes(dialing.rootId) ? dialing : null;
 }
 
 export function ApertureStage() {
@@ -45,12 +38,13 @@ export function ApertureStage() {
   const [theme, setTheme] = useState<Theme>('dark');
   const [dialing, setDialing] = useState<Dialing | null>(null);
   const [previewStop, setPreviewStop] = useState<number | null>(null);
+  const [peekId, setPeekId] = useState<string | null>(null);
   const [cue, setCue] = useState(true);
-  const promptRef = useRef<HTMLParagraphElement>(null);
   const hostRef = useRef<HTMLParagraphElement>(null);
   const glideRef = useRef<HTMLDivElement>(null);
-  const { selected, settle } = useParagraphSelection(hostRef, promptRef, current, undo);
-  const { hovered, hold, release } = useHoverTarget(hostRef, current, doc);
+  const { settle } = useParagraphSelection(undo);
+  const forks = useForkResearch({ current, transport: replay, fold: session.fold, notify: session.notify });
+  const radial = useRadialGesture(hostRef, current, () => setCue(false));
   const target = useMemo(() => retarget(doc, dialing), [doc, dialing]);
 
   useHeightGlide(glideRef, doc);
@@ -66,34 +60,43 @@ export function ApertureStage() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
-  useEffect(() => {
-    if (!cue) return;
-    const dismiss = () => setCue(false);
-    document.addEventListener('pointerdown', dismiss);
-    document.addEventListener('keydown', dismiss);
-    return () => {
-      document.removeEventListener('pointerdown', dismiss);
-      document.removeEventListener('keydown', dismiss);
-    };
-  }, [cue]);
-
-  const summon = useCallback(
-    (ranges: SpanRange[], mode: DialMode) => {
-      setDialing({ ranges, rootId: rootOf(current(), ranges[ranges.length - 1].spanId), mode });
-      setPreviewStop(null);
-      settle();
-    },
-    [current, settle],
-  );
-
   const close = useCallback(() => {
     setDialing(null);
     setPreviewStop(null);
   }, []);
 
+  const redirect = useCallback(
+    (rootId: SpanId) => {
+      setDialing({ rootId, mode: current().spans[rootId].alternatives.length > 0 ? 'steer' : 'direct' });
+      setPreviewStop(null);
+    },
+    [current],
+  );
+
+  const opening = radial.opening;
+  const closeRadial = radial.close;
+  const commitRadial = useCallback(
+    (action: RadialAction) => {
+      if (!opening) return;
+      const moves = {
+        expand: ({ ranges }: RadialTarget) => void zoom(ranges, 'expand', action.depth),
+        condense: ({ ranges }: RadialTarget) => void (action.depth === 2 ? densify('statement') : zoom(ranges, 'condense')),
+        redirect: ({ sentenceId }: RadialTarget) => redirect(sentenceId),
+        fork: ({ sentenceId }: RadialTarget) => void forks.launch(sentenceId),
+      } satisfies Record<RadialSector, (target: RadialTarget) => void>;
+      closeRadial();
+      settle();
+      moves[action.sector](opening.target);
+    },
+    [opening, closeRadial, settle, zoom, densify, redirect, forks.launch],
+  );
+
   const reset = () => {
+    forks.cancelAll();
     session.reset();
     close();
+    closeRadial();
+    setPeekId(null);
     settle();
   };
 
@@ -106,7 +109,9 @@ export function ApertureStage() {
   );
   const shifted = useMemo(() => new Set([...morphs.keys(), ...pending.keys()]), [morphs, pending]);
   const roots = useMemo(() => paragraphRoots(doc), [doc]);
-  const trigger = selected ? { ranges: selected.ranges, rect: selected.rect } : hovered;
+  const folds = useMemo(() => liveFolds(doc), [doc]);
+  const peeked = doc.folds.find((fold) => fold.id === peekId && fold.state === 'folded') ?? null;
+  const closePeek = useCallback(() => setPeekId(null), []);
 
   const steering = target
     ? {
@@ -119,7 +124,6 @@ export function ApertureStage() {
             committed={dialStop(doc, target.rootId)}
             onMode={(mode) => setDialing({ ...target, mode })}
             onPreview={setPreviewStop}
-            onZoom={(direction) => void zoom(target.ranges, direction)}
             onSteer={(stop) => void session.dial(target.rootId, stop)}
             onDirect={(text) => void session.direct(target.rootId, text)}
             onClose={close}
@@ -131,18 +135,9 @@ export function ApertureStage() {
   return (
     <div className="stage">
       <main className="column">
-        <p ref={promptRef} className="prompt">
+        <p className="prompt">
           {doc.prompt}
         </p>
-        <div className="density-handle" data-control="">
-          <DetentDial
-            label={COPY.densityLabel}
-            stops={DENSITIES.map((level) => COPY.densities[level])}
-            committed={DENSITIES.indexOf(densityOf(doc))}
-            onPreview={still}
-            onCommit={(stop) => void densify(DENSITIES[stop])}
-          />
-        </div>
         <div className="canvas">
           <div ref={glideRef} className="glide">
             <LivingParagraph
@@ -153,21 +148,28 @@ export function ApertureStage() {
               morphs={morphs}
               shifted={shifted}
               wash={wash}
+              beamId={opening?.target.sentenceId ?? null}
+              forks={forks.board}
+              folds={folds}
               steering={steering}
-              onSummon={(spanId, mode) => summon([wholeSpan(current(), spanId)], mode)}
               onResolve={(patchId, decision) => void session.resolve(patchId, decision)}
+              onPeek={setPeekId}
             />
           </div>
-          <CausalThreads
-            doc={doc}
-            hostRef={hostRef}
-            steerId={target && target.mode !== 'zoom' ? target.rootId : null}
-            previewStop={previewStop}
-          />
+          <CausalThreads doc={doc} hostRef={hostRef} steerId={target?.rootId ?? null} previewStop={previewStop} />
         </div>
       </main>
-      {trigger && !target && (
-        <DialTrigger rect={trigger.rect} onHold={hold} onRelease={release} onSummon={() => summon(trigger.ranges, 'zoom')} />
+      {opening && (
+        <RadialDial x={opening.x} y={opening.y} held={opening.held} onCommit={commitRadial} onClose={closeRadial} />
+      )}
+      {peeked && (
+        <ForkDrawer
+          key={peeked.id}
+          fold={peeked}
+          span={doc.spans[peeked.report.spanId]}
+          onRevert={(foldId) => void session.unfold(foldId)}
+          onClose={closePeek}
+        />
       )}
       <QuietFooter
         canUndo={session.canUndo}

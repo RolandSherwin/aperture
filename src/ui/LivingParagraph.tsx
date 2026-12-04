@@ -1,6 +1,7 @@
-import { Fragment, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import type { ApertureDocument, InlineRipplePatch, SpanId } from '../core/types.ts';
-import { COPY, type DialMode } from './copy.ts';
+import { Fragment, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import type { ForkBoard } from '../core/forkResearch.ts';
+import type { ApertureDocument, InlineRipplePatch, SideBranchFold, SpanId } from '../core/types.ts';
+import { ForkOrbit } from './ForkOrbit.tsx';
 import { KineticProse } from './KineticProse.tsx';
 import { ShiftMark } from './ShiftMark.tsx';
 import { SpanProse } from './SpanProse.tsx';
@@ -13,48 +14,47 @@ interface LivingParagraphProps {
   morphs: Map<SpanId, string>;
   shifted: ReadonlySet<SpanId>;
   wash: Map<SpanId, number>;
+  beamId: SpanId | null;
+  forks: ForkBoard;
+  folds: Map<SpanId, SideBranchFold[]>;
   steering: { spanId: SpanId; capsule: ReactNode } | null;
-  onSummon: (spanId: SpanId, mode: DialMode) => void;
   onResolve: (patchId: string, decision: 'accepted' | 'rejected') => void;
+  onPeek: (foldId: string) => void;
 }
 
-export function LivingParagraph({ doc, roots, hostRef, pending, morphs, shifted, wash, steering, onSummon, onResolve }: LivingParagraphProps) {
+export function LivingParagraph({
+  doc,
+  roots,
+  hostRef,
+  pending,
+  morphs,
+  shifted,
+  wash,
+  beamId,
+  forks,
+  folds,
+  steering,
+  onResolve,
+  onPeek,
+}: LivingParagraphProps) {
   return (
     <KineticProse hostRef={hostRef} changes={[doc, roots, pending, morphs, steering?.spanId]}>
       {roots.map((id, index) => {
         const patch = pending.get(id);
         const order = wash.get(id);
-        const premise = doc.spans[id].alternatives.length > 0;
-        const mode: DialMode = premise ? 'steer' : 'zoom';
-        const openSteer = () => {
-          if (window.getSelection()?.isCollapsed !== false) onSummon(id, mode);
-        };
-        const summonByKey = (event: KeyboardEvent<HTMLSpanElement>) => {
-          if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
-          event.preventDefault();
-          onSummon(id, mode);
-        };
         const rippleStyle = { '--ripple-order': order ?? 0 } as CSSProperties;
         const className = [
           'sentence',
-          premise ? 'is-premise' : '',
           order === undefined ? '' : 'is-washed',
           shifted.has(id) ? 'is-shifted' : '',
-          steering?.spanId === id ? 'is-steering' : '',
+          beamId === id ? 'is-beamed' : '',
         ].join(' ');
         return (
           <Fragment key={id}>
             {index > 0 && ' '}
             {patch && <ShiftMark patch={patch} rippleStyle={rippleStyle} onResolve={onResolve} />}
-            <span
-              data-sentence={id}
-              className={className}
-              style={rippleStyle}
-              title={premise ? COPY.steerPremise : undefined}
-              tabIndex={0}
-              onClick={premise ? openSteer : undefined}
-              onKeyDown={summonByKey}
-            >
+            <ForkOrbit stage={forks[id]} folds={folds.get(id)} onPeek={onPeek} />
+            <span data-sentence={id} className={className} style={rippleStyle} tabIndex={0}>
               <SpanProse doc={doc} spanId={id} pending={pending} morphs={morphs} />
             </span>
             {steering?.spanId === id && steering.capsule}

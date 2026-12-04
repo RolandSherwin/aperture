@@ -2,6 +2,7 @@ import { createApertureDocument } from '../core/document.ts';
 import type { ApertureDocument, CausalEdge, SpanNode } from '../core/types.ts';
 import type { ReplayRecording } from '../transport/replay.ts';
 import { DAG_ARCHITECTURE_EXPANSIONS } from './dagArchitectureExpansions.ts';
+import { FORK_RESEARCH_TRACE } from './forkResearchTrace.ts';
 
 const SPANS: SpanNode[] = [
   {
@@ -124,6 +125,7 @@ export const DAG_ARCHITECTURE_RECORDING: ReplayRecording = {
     ],
   },
   expansions: DAG_ARCHITECTURE_EXPANSIONS,
+  forks: FORK_RESEARCH_TRACE,
   digests: {
     statement:
       'Every engineering layer, goal, and task shares one inspectable DAG, so agents execute and report progress directly on the architecture.',

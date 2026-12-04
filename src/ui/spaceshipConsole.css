@@ -2,22 +2,17 @@
   --console-accent: #ff7a1f;
   --console-thread: rgba(255, 122, 31, 0.5);
   --console-glow: rgba(255, 122, 31, 0.35);
-  --console-grid: rgba(255, 255, 255, 0.022);
   --console-knob-hi: #3b3e45;
   --console-knob-lo: #141518;
   --console-knob-rim: rgba(255, 255, 255, 0.12);
   --console-ignite-ms: 560ms;
   --console-spark-ms: 1300ms;
   --console-mono: ui-monospace, 'SF Mono', Menlo, monospace;
-  background-image: linear-gradient(var(--console-grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--console-grid) 1px, transparent 1px);
-  background-size: 24px 24px;
 }
 
 html[data-theme='light'] .stage {
   --console-accent: #e2580b;
   --console-thread: rgba(226, 88, 11, 0.5);
-  --console-grid: rgba(20, 20, 24, 0.035);
   --console-knob-hi: #fbfbfa;
   --console-knob-lo: #d9d8d4;
   --console-knob-rim: rgba(20, 20, 24, 0.12);
@@ -87,28 +82,16 @@ html[data-theme='light'] .stage {
   font: 11px/1 var(--console-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--ink-3);
+  color: var(--ink-2);
+  animation: rise var(--bar-ms) var(--ease-out) both;
 }
 
 .console-led {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--ink-3);
-  transition: background-color var(--morph-ms) var(--ease-out), box-shadow var(--morph-ms) var(--ease-out);
-}
-
-.console-strip[data-live] {
-  color: var(--ink-2);
-}
-
-.console-strip[data-live] .console-led {
   background: var(--console-accent);
   box-shadow: 0 0 8px var(--console-glow);
-}
-
-.stage .sentence.is-premise {
-  text-decoration-color: var(--console-thread);
 }
 
 .stage .shift-dot {

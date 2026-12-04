@@ -1,0 +1,216 @@
+.stage {
+  --orbit-amber: #e5a44d;
+  --orbit-glow: rgba(229, 164, 77, 0.55);
+  --orbit-pulse-ms: 1100ms;
+  --drawer-width: 340px;
+  --drawer-in-ms: 220ms;
+  --branch-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+.fork-orbit {
+  position: absolute;
+  left: -26px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 1.75em;
+  font-size: 20px;
+  user-select: none;
+}
+
+.shift-mark + .fork-orbit {
+  left: -42px;
+}
+
+.orbit-dot {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--orbit-amber);
+  box-shadow: 0 0 0 1px var(--orbit-glow), 0 0 8px var(--orbit-glow);
+}
+
+.fork-orbit.is-running .orbit-dot {
+  animation: orbit-pulse var(--orbit-pulse-ms) ease-in-out infinite;
+}
+
+.orbit-status {
+  position: absolute;
+  right: calc(100% + 6px);
+  font: 10px/1 var(--branch-mono);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: var(--ink-3);
+  animation: rise var(--bar-ms) var(--ease-out) both;
+}
+
+.orbit-receipt {
+  appearance: none;
+  opacity: 0.75;
+  cursor: pointer;
+  animation: rise var(--shimmer-ms) var(--ease-out) both;
+  transition-property: opacity, transform;
+  transition-duration: var(--press-ms);
+  transition-timing-function: var(--ease-out);
+}
+
+.orbit-receipt:hover,
+.orbit-receipt:focus-visible {
+  opacity: 1;
+  transform: scale(1.4);
+  outline: none;
+}
+
+.fork-drawer {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  bottom: 64px;
+  z-index: calc(var(--chrome-layer) + 2);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: min(var(--drawer-width), calc(100vw - 32px));
+  padding: 14px 16px;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: var(--glass);
+  box-shadow: 0 0 0 1px var(--hairline), var(--shadow);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  animation: drawer-in var(--drawer-in-ms) var(--ease-out) both;
+}
+
+.fork-drawer-head,
+.fork-drawer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fork-drawer-foot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.fork-drawer-foot .quiet-button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.fork-drawer-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 10px/1 var(--branch-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.fork-drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fork-drawer-label {
+  margin: 0;
+  font: 10px/1 var(--branch-mono);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.fork-drawer-question,
+.fork-drawer-finding {
+  margin: 0;
+  color: var(--ink);
+}
+
+.fork-drawer-thread,
+.fork-drawer-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0 0 0 16px;
+}
+
+.fork-drawer-sources {
+  padding: 0;
+  list-style: none;
+}
+
+.fork-drawer-kind {
+  margin-right: 8px;
+  font: 10px/1 var(--branch-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--orbit-amber);
+}
+
+.fork-drawer-tokens {
+  font: 11px/1.4 var(--branch-mono);
+  color: var(--ink-3);
+}
+
+.fork-drawer-tokens strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+@keyframes orbit-pulse {
+  50% {
+    transform: scale(1.6);
+    box-shadow: 0 0 0 4px transparent, 0 0 14px var(--orbit-glow);
+  }
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    translate: 12px 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .fork-orbit {
+    left: -22px;
+  }
+
+  .orbit-status {
+    display: none;
+  }
+
+  .fork-drawer {
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    width: auto;
+    max-height: 60vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fork-orbit.is-running .orbit-dot {
+    animation: none;
+  }
+
+  .fork-drawer {
+    animation-name: rise;
+  }
+}

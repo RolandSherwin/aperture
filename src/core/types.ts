@@ -62,11 +62,37 @@ export interface ParagraphDigest {
   spanId: SpanId;
 }
 
+export type SideBranchSourceKind = 'docs' | 'benchmark' | 'paper' | 'tool';
+
+export interface SideBranchSource {
+  kind: SideBranchSourceKind;
+  label: string;
+}
+
+export interface SideBranchReport {
+  spanId: SpanId;
+  question: string;
+  transcript: string[];
+  sources: SideBranchSource[];
+  tokensKept: number;
+  finding: string;
+}
+
+export type SideBranchState = 'folded' | 'reverted';
+
+export interface SideBranchFold {
+  id: string;
+  report: SideBranchReport;
+  insertion: string;
+  state: SideBranchState;
+}
+
 export interface ApertureState {
   spans: Record<SpanId, SpanNode>;
   edges: CausalEdge[];
   dials: Record<SpanId, PremiseDial>;
   patches: InlineRipplePatch[];
+  folds: SideBranchFold[];
   digest: ParagraphDigest | null;
 }
 
