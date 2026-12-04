@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { paragraphRoots } from '../core/density.ts';
 import { liveFolds } from '../core/forkResearch.ts';
 import type { ApertureDocument, SpanId } from '../core/types.ts';
-import { createDagArchitectureDocument, DAG_ARCHITECTURE_RECORDING } from '../data/dagArchitectureTrace.ts';
-import { ReplayTransport } from '../transport/replay.ts';
+import { createDagArchitectureDocument } from '../data/dagArchitectureTrace.ts';
 import { CausalThreads } from './CausalThreads.tsx';
-import type { DialMode } from './copy.ts';
+import type { DialMode, StageMode } from './copy.ts';
 import { DialCapsule } from './DialCapsule.tsx';
 import { ForkDrawer } from './ForkDrawer.tsx';
 import { LivingParagraph } from './LivingParagraph.tsx';
+import { PromptLine } from './PromptLine.tsx';
 import { dialStop, pendingPatches, premiseMorphs, rippleWash } from './paragraphModel.ts';
 import { QuietFooter, type Theme } from './QuietFooter.tsx';
 import { RadialDial } from './RadialDial.tsx';
@@ -19,6 +19,7 @@ import { useHeightGlide } from './useHeightGlide.ts';
 import { useParagraphGestures } from './useParagraphGestures.ts';
 import { useParagraphSelection } from './useParagraphSelection.ts';
 import { useRadialGesture, type RadialTarget } from './useRadialGesture.ts';
+import { useStageMode } from './useStageMode.ts';
 import './spaceshipConsole.css';
 
 interface Dialing {
@@ -26,14 +27,16 @@ interface Dialing {
   mode: DialMode;
 }
 
-const replay = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
-
 function retarget(doc: ApertureDocument, dialing: Dialing | null): Dialing | null {
   return dialing && paragraphRoots(doc).includes(dialing.rootId) ? dialing : null;
 }
 
 export function ApertureStage() {
-  const session = useApertureSession(createDagArchitectureDocument, replay);
+  const [initial] = useState(createDagArchitectureDocument);
+  const origin = useRef(initial);
+  const createDocument = useCallback(() => origin.current, []);
+  const { mode, setMode, asking, generate, transport } = useStageMode();
+  const session = useApertureSession(createDocument, transport);
   const { doc, current, undo, zoom, densify } = session;
   const [theme, setTheme] = useState<Theme>('dark');
   const [dialing, setDialing] = useState<Dialing | null>(null);
@@ -43,7 +46,7 @@ export function ApertureStage() {
   const hostRef = useRef<HTMLParagraphElement>(null);
   const glideRef = useRef<HTMLDivElement>(null);
   const { settle } = useParagraphSelection(undo);
-  const forks = useForkResearch({ current, transport: replay, fold: session.fold, notify: session.notify });
+  const forks = useForkResearch({ current, transport, fold: session.fold, notify: session.notify });
   const radial = useRadialGesture(hostRef, current, () => setCue(false));
   const target = useMemo(() => retarget(doc, dialing), [doc, dialing]);
 
@@ -100,6 +103,20 @@ export function ApertureStage() {
     settle();
   };
 
+  const restart = (doc: ApertureDocument) => {
+    origin.current = doc;
+    reset();
+  };
+
+  const switchMode = (next: StageMode) => {
+    if (next === mode) return;
+    setMode(next);
+    if (next === 'demo') restart(createDagArchitectureDocument());
+  };
+
+  const ask = (question: string) =>
+    generate(question).then(restart, (error: unknown) => session.notify(error instanceof Error ? error.message : String(error)));
+
   const steerPreviewId = target?.mode === 'steer' && previewStop !== null ? target.rootId : null;
   const pending = useMemo(() => pendingPatches(doc), [doc]);
   const wash = useMemo(() => rippleWash(doc, steerPreviewId && previewStop ? steerPreviewId : null), [doc, steerPreviewId, previewStop]);
@@ -133,11 +150,9 @@ export function ApertureStage() {
     : null;
 
   return (
-    <div className="stage">
+    <div className={peeked ? 'stage has-drawer' : 'stage'}>
       <main className="column">
-        <p className="prompt">
-          {doc.prompt}
-        </p>
+        <PromptLine prompt={doc.prompt} asking={asking} editable={mode === 'live'} onAsk={(question) => void ask(question)} />
         <div className="canvas">
           <div ref={glideRef} className="glide">
             <LivingParagraph
@@ -175,11 +190,14 @@ export function ApertureStage() {
         canUndo={session.canUndo}
         theme={theme}
         notice={session.notice}
+        busy={session.busy}
+        mode={mode}
         pendingCount={pending.size}
         cue={cue}
         onUndo={undo}
         onReset={reset}
         onTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onMode={switchMode}
         onResolveAll={(decision) => void session.resolveAll(decision)}
       />
     </div>

@@ -13,6 +13,7 @@ import type { ApertureDocument, SpanNode } from '../src/core/types.ts';
 import { createDagArchitectureDocument, DAG_ARCHITECTURE_RECORDING } from '../src/data/dagArchitectureTrace.ts';
 import { fallbackRipple, alternativePosition } from '../src/transport/fallback.ts';
 import { ReplayTransport, rippleKey } from '../src/transport/replay.ts';
+import { LIVE_API, LiveTransport, probeLive, type LiveRoute, type LiveTier } from '../src/transport/live.ts';
 import { alignWords, splitWords, type KeyedWord, type WordAlignment } from '../src/core/wordTokens.ts';
 import { densityOf, DIGEST_SENTENCES, paragraphRoots, STATEMENT_WORD_LIMIT } from '../src/core/density.ts';
 import { applyZoom, towardDensity, wholeSpan, zoomMove } from '../src/ui/zoom.ts';
@@ -107,13 +108,43 @@ function assertAlignment(before: KeyedWord[], after: string[], alignment: WordAl
 
 const BRACKETS = /[()[\]{}]/;
 const BROKEN_PUNCTUATION = /,\s*[,.;:]|\s[,.;:]/;
-const TOTAL = 15;
+const TOTAL = 16;
+const BRIDGE_BUDGET_MS = 100;
 const SENTENCE_END = /[.!?](?=\s|$)/g;
 
 function assertForbidsBrackets(prompt: LlmPrompt, label: string): void {
   assertOk(/never insert parenthetical asides/i.test(prompt.system), `${label} must forbid parenthetical asides`);
   assertOk(prompt.system.includes('( )') && prompt.system.includes('[ ]'), `${label} must name the forbidden bracket characters`);
   assertOk(/never append a definition/i.test(prompt.system), `${label} must forbid appending a definition`);
+}
+
+interface BridgeProvider {
+  name: string;
+  models: Record<LiveTier, string>;
+  complete(systemPrompt: string, userPrompt: string, opts: { tier: LiveTier; task: LiveRoute }): Promise<string>;
+}
+
+interface RunningBridge {
+  url: string;
+  close(): Promise<void>;
+}
+
+interface BridgeModule {
+  startBridge(provider: BridgeProvider, port: number): Promise<RunningBridge>;
+}
+
+interface ProvidersModule {
+  stubProvider(): BridgeProvider;
+}
+
+function serverModule<T>(name: string): Promise<T> {
+  return import(new URL(`../server/${name}.ts`, import.meta.url).href) as Promise<T>;
+}
+
+async function bridgeStatus(base: string, path: string, init: RequestInit): Promise<number> {
+  const response = await fetch(`${base}${LIVE_API}/${path}`, init);
+  await response.body?.cancel();
+  return response.status;
 }
 
 const startedAt = performance.now();
@@ -584,13 +615,83 @@ async function main(): Promise<void> {
   assertEqual(JSON.stringify(unforked), JSON.stringify(baseline), 'Undo across parallel folds and a revert restores byte-identical state');
   console.log(`PASS [14/${TOTAL}] Two parallel side branches fold bracket-free findings into their own sentences, revert one at a time, and undo losslessly`);
 
-  const files = ts.sys.readDirectory('src', ['.ts', '.tsx']);
+  const files = [...ts.sys.readDirectory('src', ['.ts', '.tsx']), ...ts.sys.readDirectory('server', ['.ts'])];
   const commented = files.filter((f) => commentCount(f) > 0);
   assertEqual(commented.length, 0, `Comments found in ${commented.join(', ')}`);
   const pickerLeftovers = files.filter((f) => /prototypes\/|ProtoPicker|PrototypeShell/.test(ts.sys.readFile(f) ?? ''));
   assertOk(!ts.sys.directoryExists('src/prototypes'), 'src/prototypes must be gone');
   assertDeepEqual(pickerLeftovers, [], 'No file may import the prototype picker');
-  console.log(`PASS [15/${TOTAL}] Zero comments and zero prototype picker imports across ${files.length} files in src/ (tsc and vite build run next)`);
+  console.log(`PASS [15/${TOTAL}] Zero comments and zero prototype picker imports across ${files.length} files in src/ and server/ (tsc and vite build run next)`);
+
+  const bridgeStartedAt = performance.now();
+  const [{ startBridge }, { stubProvider }] = await Promise.all([
+    serverModule<BridgeModule>('bridge'),
+    serverModule<ProvidersModule>('providers'),
+  ]);
+  const stubBridge = await startBridge(stubProvider(), 0);
+  const bracketed: BridgeProvider = {
+    name: 'bracketed',
+    models: { fast: 'bracketed', deep: 'bracketed' },
+    complete: async () => 'A finding (with an aside) the paragraph must never show.',
+  };
+  const brokenBridge = await startBridge(bracketed, 0);
+  try {
+    const health = await probeLive(stubBridge.url);
+    assertEqual(health?.provider, 'stub', 'GET /health names the stub provider');
+    const live = new LiveTransport(stubBridge.url);
+    const question = 'Why do causal paragraphs help readers?';
+    const generated = await live.generate(question);
+    assertEqual(generated.prompt, question, 'The generated document keeps the question as its prompt line');
+    assertOk(generated.rootIds.length >= 4 && generated.rootIds.length <= 6, 'POST /generate yields 4 to 6 sentences');
+    assertOk(generated.edges.every((e) => generated.rootIds.indexOf(e.from) < generated.rootIds.indexOf(e.to)), 'Generated edges run forward');
+    const sentenceTwo = generated.spans['s-2'].text;
+    const phraseAt = sentenceTwo.indexOf('premise');
+    const expansion = await live.expandRange(generated, 's-2', phraseAt, phraseAt + 'premise'.length);
+    assertOk(expansion.startsWith('premise') && !BRACKETS.test(expansion), `POST /expand flows on from the phrase: ${expansion}`);
+    const expanded = expandSpanRange(generated, 's-2', phraseAt, phraseAt + 'premise'.length, expansion);
+    const deepened = await live.deepenSpan(expanded, 's-1');
+    assertOk(deepened && !BRACKETS.test(deepened.expansion), 'deepenSpan unfolds a fresh phrase over POST /expand');
+    assertEqual(
+      await live.condenseParagraph(generated, 'statement'),
+      'One premise picks the evidence, and the conclusion stands or falls with it.',
+      'The single statement comes back with the generated paragraph',
+    );
+    const compact = await live.condenseParagraph(expanded, 'compact');
+    assertOk(compact.length > 0 && !BRACKETS.test(compact), 'POST /condense returns a bracket-free digest');
+    const objection = 'premises can be revised';
+    const proposals = await live.proposeRipple(generated, 's-1', { kind: 'objection', text: objection });
+    assertDeepEqual(proposals.map((p) => p.targetSpanId).sort(), ['s-2', 's-3', 's-4'], 'POST /steer rewrites every transitive dependent');
+    const premise = await live.rewritePremise(generated, 's-1', objection);
+    const steered = applyRipple(generated, { causeSpanId: 's-1', label: 'direct s-1', dialValue: null, premise, proposals });
+    const steeredText = steered.rootIds.map((id) => renderSpan(steered.spans, id)).join(' ');
+    assertOk(!BRACKETS.test(steeredText), `Steered paragraph stays bracket-free: ${steeredText}`);
+    const report = await live.forkResearch(generated, 's-3');
+    assertOk(report.tokensKept > 0 && report.sources.length > 0 && report.transcript.length > 0, 'POST /fork returns steps, sources and kept tokens');
+    const forked = foldSideBranch(generated, report);
+    assertOk(renderSpan(forked.spans, 's-3').endsWith(report.finding), 'The fork finding folds into its sentence');
+    assertDeepEqual(
+      [
+        await bridgeStatus(stubBridge.url, 'generate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }),
+        await bridgeStatus(stubBridge.url, 'generate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: 'nope' }),
+        await bridgeStatus(stubBridge.url, 'generate', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{"prompt":"x"}' }),
+        await bridgeStatus(stubBridge.url, 'health', { headers: { origin: 'https://example.com' } }),
+        await bridgeStatus(stubBridge.url, 'unknown', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }),
+      ],
+      [400, 400, 415, 403, 404],
+      'The bridge refuses a missing field, broken JSON, a non-JSON body, a foreign origin and an unknown route',
+    );
+    const broken = new LiveTransport(brokenBridge.url);
+    await assertRejects(broken.expandRange(generated, 's-1', 0, 5), /brackets in expansion/);
+    await assertRejects(broken.generate(question), /not JSON/);
+    await assertRejects(broken.forkResearch(generated, 's-1'), /not JSON/);
+  } finally {
+    await Promise.all([stubBridge.close(), brokenBridge.close()]);
+  }
+  const bridgeMs = performance.now() - bridgeStartedAt;
+  assertOk(bridgeMs < BRIDGE_BUDGET_MS, `Bridge round trip took ${bridgeMs.toFixed(1)}ms, over ${BRIDGE_BUDGET_MS}ms`);
+  console.log(
+    `PASS [16/${TOTAL}] Live bridge serves health, generate, expand, condense, steer and fork over loopback, refuses bad input and bracketed LLM prose, in ${bridgeMs.toFixed(1)}ms`,
+  );
 
   const elapsedMs = (performance.now() - startedAt).toFixed(1);
   console.log(`ALL ${TOTAL} CHECKS PASSED in ${elapsedMs}ms`);

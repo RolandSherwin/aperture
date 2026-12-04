@@ -3,6 +3,7 @@
   --orbit-glow: rgba(229, 164, 77, 0.55);
   --orbit-pulse-ms: 1100ms;
   --drawer-width: 340px;
+  --drawer-clearance: 40px;
   --drawer-in-ms: 220ms;
   --branch-mono: ui-monospace, 'SF Mono', Menlo, monospace;
 }
@@ -183,6 +184,18 @@
   from {
     opacity: 0;
     translate: 12px 0;
+  }
+}
+
+.column {
+  transition-property: translate;
+  transition-duration: var(--drawer-in-ms);
+  transition-timing-function: var(--ease-out);
+}
+
+@media (min-width: 1100px) {
+  .stage.has-drawer .column {
+    translate: min(0px, calc((100vw - var(--reading-width) - 48px) / 2 - var(--drawer-width) - var(--drawer-clearance))) 0;
   }
 }
 
