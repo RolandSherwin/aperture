@@ -14,6 +14,7 @@ import { QuietFooter, type Theme } from './QuietFooter.tsx';
 import { RadialDial } from './RadialDial.tsx';
 import type { RadialAction, RadialSector } from './radialSectors.ts';
 import { useApertureSession } from './useApertureSession.ts';
+import { flashWords, useOpInk } from './useOpInk.ts';
 import { useForkResearch } from './useForkResearch.ts';
 import { useHeightGlide } from './useHeightGlide.ts';
 import { useParagraphGestures } from './useParagraphGestures.ts';
@@ -46,12 +47,22 @@ export function ApertureStage() {
   const hostRef = useRef<HTMLParagraphElement>(null);
   const glideRef = useRef<HTMLDivElement>(null);
   const { settle } = useParagraphSelection(undo);
-  const forks = useForkResearch({ current, transport, fold: session.fold, notify: session.notify });
-  const radial = useRadialGesture(hostRef, current, () => setCue(false));
+  const forks = useForkResearch({ current, transport, track: session.track, fold: session.fold, notify: session.notify });
+  const radial = useRadialGesture(hostRef, current);
   const target = useMemo(() => retarget(doc, dialing), [doc, dialing]);
 
   useHeightGlide(glideRef, doc);
   useParagraphGestures(hostRef, { current, settle, zoom, densify });
+  useOpInk(hostRef, session.ops, session.landing, doc);
+
+  const cancel = session.cancel;
+  useEffect(() => {
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') cancel();
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [cancel]);
 
   useEffect(() => {
     if (target === dialing) return;
@@ -87,6 +98,8 @@ export function ApertureStage() {
         redirect: ({ sentenceId }: RadialTarget) => redirect(sentenceId),
         fork: ({ sentenceId }: RadialTarget) => void forks.launch(sentenceId),
       } satisfies Record<RadialSector, (target: RadialTarget) => void>;
+      flashWords(hostRef.current, opening.target.ranges);
+      setCue(false);
       closeRadial();
       settle();
       moves[action.sector](opening.target);
@@ -115,7 +128,9 @@ export function ApertureStage() {
   };
 
   const ask = (question: string) =>
-    generate(question).then(restart, (error: unknown) => session.notify(error instanceof Error ? error.message : String(error)));
+    session.track({ kind: 'generate', target: 'paragraph' }, (signal) => generate(question, signal)).then((generated) => {
+      if (generated) restart(generated);
+    });
 
   const steerPreviewId = target?.mode === 'steer' && previewStop !== null ? target.rootId : null;
   const pending = useMemo(() => pendingPatches(doc), [doc]);
@@ -190,7 +205,7 @@ export function ApertureStage() {
         canUndo={session.canUndo}
         theme={theme}
         notice={session.notice}
-        busy={session.busy}
+        ops={session.ops}
         mode={mode}
         pendingCount={pending.size}
         cue={cue}

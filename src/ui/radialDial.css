@@ -141,6 +141,16 @@
   pointer-events: none;
 }
 
+.radial.is-hitstop .radial-arc {
+  stroke-width: 3;
+  filter: drop-shadow(0 0 8px var(--radial-amber-glow));
+}
+
+.radial.is-hitstop .radial-wedge,
+.radial.is-hitstop .radial-label {
+  transition: none;
+}
+
 @keyframes radial-bloom {
   from {
     opacity: 0;

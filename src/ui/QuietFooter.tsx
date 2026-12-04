@@ -1,12 +1,15 @@
+import type { Op } from '../core/opQueue.ts';
 import { COPY, type StageMode } from './copy.ts';
+import { OpPill } from './OpPill.tsx';
+import type { Notice } from './useApertureSession.ts';
 
 export type Theme = 'dark' | 'light';
 
 interface QuietFooterProps {
   canUndo: boolean;
   theme: Theme;
-  notice: string | null;
-  busy: boolean;
+  notice: Notice | null;
+  ops: Op[];
   mode: StageMode | null;
   pendingCount: number;
   cue: boolean;
@@ -24,7 +27,7 @@ export function QuietFooter({
   canUndo,
   theme,
   notice,
-  busy,
+  ops,
   mode,
   pendingCount,
   cue,
@@ -37,17 +40,20 @@ export function QuietFooter({
   return (
     <>
       <p className={cue ? 'cue' : 'cue is-gone'} aria-hidden={!cue}>
-        {COPY.cue}
+        {COPY.cue.hold} <kbd className="keycap">{COPY.cue.key}</kbd> {COPY.cue.where}
       </p>
       <footer className="footer" aria-label={COPY.documentControls}>
-        {notice ? (
-          <span className="notice" role="status">
-            {notice}
-          </span>
+        {ops.length > 0 ? (
+          <OpPill ops={ops} />
         ) : (
-          busy && (
-            <span className="thinking" role="status">
-              {COPY.thinking}
+          notice && (
+            <span className="notice" role="status">
+              <span className="notice-text">{notice.text}</span>
+              {notice.degraded && mode === 'live' && (
+                <button type="button" className="notice-recover" onClick={() => onMode('demo')}>
+                  {COPY.switchToDemo}
+                </button>
+              )}
             </span>
           )
         )}

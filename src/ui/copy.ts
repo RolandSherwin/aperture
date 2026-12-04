@@ -1,4 +1,5 @@
 import type { ForkStage } from '../core/forkResearch.ts';
+import type { OpKind } from '../core/opQueue.ts';
 import type { SideBranchSourceKind } from '../core/types.ts';
 import type { RadialSector } from './radialSectors.ts';
 
@@ -29,7 +30,7 @@ export const COPY = {
   rippleReview: 'Ripple review',
   documentControls: 'Document',
   downstream: 'downstream',
-  cue: 'Hold Ctrl anywhere to open the radial dial',
+  cue: { hold: 'Hold', key: 'Ctrl', where: 'on any phrase' },
   radialLabel: 'Radial dial',
   radialSectors: {
     expand: 'Expand',
@@ -67,7 +68,18 @@ export const COPY = {
   closeDrawer: 'Close',
   modesLabel: 'Transport',
   stageModes: { live: 'Live', demo: 'Demo' } satisfies Record<StageMode, string>,
-  thinking: 'Thinking…',
+  opStages: {
+    expand: 'Expanding',
+    condense: 'Condensing',
+    redirect: 'Redirecting',
+    fork: 'Forking',
+    generate: 'Generating',
+  } satisfies Record<OpKind, string>,
+  escToCancel: 'Esc to cancel',
+  timedOut: 'The live model took over 25s, so it was stopped and your text is unchanged',
+  switchToDemo: 'Switch to Demo',
+  askCue: 'Ask anything',
+  enterKey: '↵',
   askLabel: 'Ask any question to generate a new living paragraph',
   askPlaceholder: 'Ask anything, then press Enter…',
 } as const;

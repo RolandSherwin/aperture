@@ -68,9 +68,11 @@ const HEALTH_TIMEOUT_MS = 1500;
 const SENTENCE_TAG = 'SENTENCE';
 const SENTENCE_STOP = /[.!?]$/;
 
-async function failure(response: Response): Promise<Error> {
+export class LiveBridgeError extends Error {}
+
+async function failure(response: Response): Promise<LiveBridgeError> {
   const body = (await response.json().catch(() => null)) as LiveFailure | null;
-  return new Error(body?.error ?? `${LIVE_API} answered ${response.status}`);
+  return new LiveBridgeError(body?.error ?? `${LIVE_API} answered ${response.status}`);
 }
 
 export async function probeLive(base = ''): Promise<LiveHealth | null> {
@@ -106,18 +108,22 @@ export class LiveTransport implements ApertureTransport {
     this.base = base;
   }
 
-  private async post<R extends LiveRoute>(route: R, body: LiveRoutes[R][0]): Promise<LiveRoutes[R][1]> {
+  private async post<R extends LiveRoute>(route: R, body: LiveRoutes[R][0], signal?: AbortSignal): Promise<LiveRoutes[R][1]> {
     const response = await fetch(`${this.base}${LIVE_API}/${route}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
+      signal,
+    }).catch((error: unknown) => {
+      if (signal?.aborted) throw signal.reason;
+      throw new LiveBridgeError(`${LIVE_API}/${route} is unreachable: ${error instanceof Error ? error.message : String(error)}`);
     });
     if (!response.ok) throw await failure(response);
     return (await response.json()) as LiveRoutes[R][1];
   }
 
-  async generate(prompt: string): Promise<ApertureDocument> {
-    const { sentences, edges, statement } = await this.post('generate', { prompt });
+  async generate(prompt: string, signal?: AbortSignal): Promise<ApertureDocument> {
+    const { sentences, edges, statement } = await this.post('generate', { prompt }, signal);
     this.generated += 1;
     this.known = { paragraph: sentences.join(' '), statement };
     const ids = sentences.map((_, index) => `s-${index + 1}`);

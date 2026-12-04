@@ -57,12 +57,10 @@ function focusedSentence(host: HTMLElement): HTMLElement | null {
   return focused instanceof HTMLElement && host.contains(focused) && focused.dataset.sentence ? focused : null;
 }
 
-export function useRadialGesture(hostRef: RefObject<HTMLElement | null>, current: () => ApertureDocument, onOpen: () => void) {
+export function useRadialGesture(hostRef: RefObject<HTMLElement | null>, current: () => ApertureDocument) {
   const [opening, setOpening] = useState<RadialOpening | null>(null);
   const isOpen = useRef(false);
   const pointer = useRef<Point | null>(null);
-  const announce = useRef(onOpen);
-  announce.current = onOpen;
   isOpen.current = opening !== null;
 
   const close = useCallback(() => setOpening(null), []);
@@ -75,7 +73,6 @@ export function useRadialGesture(hostRef: RefObject<HTMLElement | null>, current
     const open = (at: Point, held: boolean, target: RadialTarget | null) => {
       if (!target) return;
       setOpening({ ...at, held, target });
-      announce.current();
     };
 
     const atPointer = (held: boolean) => {

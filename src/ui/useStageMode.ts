@@ -18,10 +18,10 @@ export function useStageMode() {
     return () => void (mounted = false);
   }, []);
 
-  const generate = useCallback(async (question: string): Promise<ApertureDocument> => {
+  const generate = useCallback(async (question: string, signal: AbortSignal): Promise<ApertureDocument> => {
     setAsking(question);
     try {
-      return await live.generate(question);
+      return await live.generate(question, signal);
     } finally {
       setAsking(null);
     }

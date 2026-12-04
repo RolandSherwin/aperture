@@ -23,7 +23,10 @@ export function PromptLine({ prompt, asking, editable, onAsk }: PromptLineProps)
     return (
       <p className="prompt">
         <button type="button" className="prompt-ask" title={COPY.askLabel} onClick={() => setDraft('')}>
-          {prompt}
+          <span className="prompt-text">{prompt}</span>
+          <span className="prompt-cue" aria-hidden>
+            {COPY.askCue} <kbd className="keycap">{COPY.enterKey}</kbd>
+          </span>
         </button>
       </p>
     );
