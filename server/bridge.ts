@@ -3,25 +3,27 @@ import type { AddressInfo } from 'node:net';
 import {
   buildCondensePrompt,
   buildExpandPrompt,
-  buildForkPrompt,
   buildGeneratePrompt,
-  buildSteerPrompt,
-  GENERATED_SENTENCES,
+  buildReconcilePrompt,
+  GENERATED_PARAGRAPHS,
+  zoomReplyCount,
   type LlmPrompt,
+  type PlanParagraph,
+  type ZoomRequest,
 } from '../src/core/prompts.ts';
-import type { CausalEdgeKind, SideBranchSourceKind } from '../src/core/types.ts';
-import type { LiveEdge, LiveHealth, LiveRoute, LiveRoutes, LiveTier } from '../src/transport/live.ts';
+import type { ZoomScope } from '../src/core/zoom.ts';
+import type { LiveHealth, LiveParagraphs, LiveRoute, LiveRoutes, LiveTier } from '../src/transport/live.ts';
 import { resolveProvider, type LlmProvider } from './providers.ts';
 
 export const BRIDGE_HOST = '127.0.0.1';
 export const BRIDGE_PORT = 5182;
 const PREFIX = '/api/aperture/';
 const MAX_BODY_BYTES = 64 * 1024;
-const CHARS_PER_TOKEN = 4;
+const MAX_PLAN_PARAGRAPHS = 24;
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const BRACKETS = /[()[\]{}]/;
-const EDGE_KINDS: readonly CausalEdgeKind[] = ['premise', 'supports', 'elaborates'];
-const SOURCE_KINDS: readonly SideBranchSourceKind[] = ['docs', 'benchmark', 'paper', 'tool'];
+const ZOOM_SCOPES: readonly ZoomScope[] = ['paragraphs', 'plan'];
+const ROUTE_TIERS: Record<LiveRoute, LiveTier> = { generate: 'deep', expand: 'fast', condense: 'fast', reconcile: 'fast' };
 
 class BridgeError extends Error {
   readonly status: number;
@@ -39,33 +41,45 @@ function record(value: unknown, field: string, status: number): Fields {
   return value as Fields;
 }
 
-function requestText(body: Fields, field: string): string {
-  const value = body[field];
+function text(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) throw new BridgeError(400, `${field} must be a non-empty string`);
   return value.trim();
 }
 
-function requestCount(body: Fields, field: string): number {
+function planOf(body: Fields): PlanParagraph[] {
+  const { plan } = body;
+  if (!Array.isArray(plan) || plan.length === 0 || plan.length > MAX_PLAN_PARAGRAPHS) {
+    throw new BridgeError(400, `plan must list 1 to ${MAX_PLAN_PARAGRAPHS} paragraphs`);
+  }
+  const paragraphs = plan.map((item, index) => {
+    const paragraph = record(item, `plan[${index}]`, 400);
+    return { id: text(paragraph.id, `plan[${index}].id`), text: text(paragraph.text, `plan[${index}].text`) };
+  });
+  if (new Set(paragraphs.map((p) => p.id)).size !== paragraphs.length) throw new BridgeError(400, 'plan paragraph ids must be unique');
+  return paragraphs;
+}
+
+function idsOf(body: Fields, field: string, plan: readonly PlanParagraph[]): string[] {
   const value = body[field];
-  if (!Number.isInteger(value) || (value as number) < 1) throw new BridgeError(400, `${field} must be a positive integer`);
-  return value as number;
+  if (!Array.isArray(value) || value.length === 0) throw new BridgeError(400, `${field} must list at least one paragraph id`);
+  const ids = value.map((id, index) => text(id, `${field}[${index}]`));
+  const unknown = ids.find((id) => !plan.some((paragraph) => paragraph.id === id));
+  if (unknown !== undefined) throw new BridgeError(400, `${field} names ${unknown}, which is not in the plan`);
+  if (new Set(ids).size !== ids.length) throw new BridgeError(400, `${field} repeats a paragraph id`);
+  return ids;
+}
+
+function zoomOf(body: Fields): ZoomRequest {
+  const plan = planOf(body);
+  const scope = ZOOM_SCOPES.find((known) => known === body.scope);
+  if (!scope) throw new BridgeError(400, `scope must be one of ${ZOOM_SCOPES.join(', ')}`);
+  return { plan, targetIds: idsOf(body, 'targetIds', plan), scope };
 }
 
 function prose(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) throw new BridgeError(502, `The LLM returned no ${field}`);
   if (BRACKETS.test(value)) throw new BridgeError(502, `The LLM put brackets in ${field}`);
   return value.trim();
-}
-
-function proseList(value: unknown, field: string): string[] {
-  if (!Array.isArray(value) || value.length === 0) throw new BridgeError(502, `The LLM returned no ${field}`);
-  return value.map((item, index) => prose(item, `${field}[${index}]`));
-}
-
-function oneOf<T extends string>(value: unknown, kinds: readonly T[], field: string): T {
-  const kind = kinds.find((k) => k === value);
-  if (!kind) throw new BridgeError(502, `The LLM gave ${field} ${JSON.stringify(value)}, not one of ${kinds.join(', ')}`);
-  return kind;
 }
 
 function llmJson(reply: string, task: LiveRoute): Fields {
@@ -79,78 +93,54 @@ function llmJson(reply: string, task: LiveRoute): Fields {
   }
 }
 
-function edges(value: unknown, count: number): LiveEdge[] {
-  if (!Array.isArray(value)) throw new BridgeError(502, 'The LLM returned no edges list');
-  return value.map((item, index) => {
-    const edge = record(item, `edges[${index}]`, 502);
-    const { from, to } = edge;
-    if (!Number.isInteger(from) || !Number.isInteger(to) || (from as number) < 0 || (from as number) >= (to as number) || (to as number) >= count) {
-      throw new BridgeError(502, `The LLM gave edges[${index}] ${JSON.stringify(edge)}, not an earlier-to-later sentence pair`);
-    }
-    return { from: from as number, to: to as number, kind: oneOf(edge.kind, EDGE_KINDS, `edges[${index}].kind`) };
-  });
-}
-
-function estimatedTokens(prompt: LlmPrompt, reply: string): number {
-  return Math.ceil((prompt.system.length + prompt.user.length + reply.length) / CHARS_PER_TOKEN);
+function paragraphsOf(reply: Fields, count: { min: number; max: number }): LiveParagraphs {
+  const { paragraphs } = reply;
+  if (!Array.isArray(paragraphs)) throw new BridgeError(502, 'The LLM returned no paragraphs list');
+  if (paragraphs.length < count.min || paragraphs.length > count.max) {
+    const wanted = count.min === count.max ? `${count.min}` : `${count.min} to ${count.max}`;
+    throw new BridgeError(502, `The LLM wrote ${paragraphs.length} paragraphs, not ${wanted}`);
+  }
+  return { paragraphs: paragraphs.map((item, index) => prose(item, `paragraphs[${index}]`)) };
 }
 
 type Handler<R extends LiveRoute> = (body: Fields, provider: LlmProvider) => Promise<LiveRoutes[R][1]>;
 
-function ask(provider: LlmProvider, prompt: LlmPrompt, tier: LiveTier, task: LiveRoute): Promise<string> {
-  return provider.complete(prompt.system, prompt.user, { tier, task }).catch((error: unknown) => {
+async function askJson(provider: LlmProvider, prompt: LlmPrompt, task: LiveRoute): Promise<Fields> {
+  const reply = await provider.complete(prompt.system, prompt.user, { tier: ROUTE_TIERS[task], task }).catch((error: unknown) => {
     throw new BridgeError(502, `${provider.name} failed: ${error instanceof Error ? error.message : String(error)}`);
   });
+  return llmJson(reply, task);
+}
+
+async function zoom(body: Fields, provider: LlmProvider, task: 'expand' | 'condense'): Promise<LiveParagraphs> {
+  const request = zoomOf(body);
+  const prompt = task === 'expand' ? buildExpandPrompt(request) : buildCondensePrompt(request);
+  const count = zoomReplyCount(request);
+  return paragraphsOf(await askJson(provider, prompt, task), { min: count, max: count });
 }
 
 const HANDLERS: { [R in LiveRoute]: Handler<R> } = {
   async generate(body, provider) {
-    const reply = llmJson(await ask(provider, buildGeneratePrompt({ question: requestText(body, 'prompt') }), 'deep', 'generate'), 'generate');
-    const sentences = proseList(reply.sentences, 'sentences');
-    if (sentences.length < GENERATED_SENTENCES.min || sentences.length > GENERATED_SENTENCES.max) {
-      throw new BridgeError(502, `The LLM wrote ${sentences.length} sentences, not ${GENERATED_SENTENCES.min} to ${GENERATED_SENTENCES.max}`);
-    }
-    return { sentences, edges: edges(reply.edges, sentences.length), statement: prose(reply.statement, 'statement') };
+    const prompt = buildGeneratePrompt({ question: text(body.prompt, 'prompt') });
+    return paragraphsOf(await askJson(provider, prompt, 'generate'), GENERATED_PARAGRAPHS);
   },
-  async expand(body, provider) {
-    const prompt = buildExpandPrompt({
-      paragraph: requestText(body, 'paragraph'),
-      sentence: requestText(body, 'sentence'),
-      phrase: requestText(body, 'phrase'),
-    });
-    return { text: prose(await ask(provider, prompt, 'fast', 'expand'), 'expansion') };
-  },
-  async condense(body, provider) {
-    const prompt = buildCondensePrompt({
-      paragraph: requestText(body, 'paragraph'),
-      passage: requestText(body, 'passage'),
-      sentences: requestCount(body, 'sentences'),
-    });
-    return { text: prose(await ask(provider, prompt, 'fast', 'condense'), 'condensed text') };
-  },
-  async steer(body, provider) {
-    const prompt = buildSteerPrompt({
-      premise: requestText(body, 'premise'),
-      position: requestText(body, 'position'),
-      dependent: requestText(body, 'dependent'),
-    });
-    return { text: prose(await ask(provider, prompt, 'fast', 'steer'), 'steered text') };
-  },
-  async fork(body, provider) {
-    const prompt = buildForkPrompt({ paragraph: requestText(body, 'paragraph'), sentence: requestText(body, 'sentence') });
-    const raw = await ask(provider, prompt, 'deep', 'fork');
-    const reply = llmJson(raw, 'fork');
-    if (!Array.isArray(reply.sources)) throw new BridgeError(502, 'The LLM returned no sources list');
-    return {
-      asked: prose(reply.asked, 'asked'),
-      steps: proseList(reply.steps, 'steps'),
-      sources: reply.sources.map((item, index) => {
-        const source = record(item, `sources[${index}]`, 502);
-        return { kind: oneOf(source.kind, SOURCE_KINDS, `sources[${index}].kind`), label: prose(source.label, `sources[${index}].label`) };
-      }),
-      foldedProse: prose(reply.foldedProse, 'foldedProse'),
-      savedTokens: estimatedTokens(prompt, raw),
+  expand: (body, provider) => zoom(body, provider, 'expand'),
+  condense: (body, provider) => zoom(body, provider, 'condense'),
+  async reconcile(body, provider) {
+    const plan = planOf(body);
+    const request = {
+      plan,
+      selectedIds: idsOf(body, 'selectedIds', plan),
+      highlight: text(body.highlight, 'highlight'),
+      thought: text(body.thought, 'thought'),
     };
+    const reply = await askJson(provider, buildReconcilePrompt(request), 'reconcile');
+    const updates = Object.entries(record(reply.updates, 'The LLM updates', 502)).map(([id, value]) => {
+      if (!plan.some((paragraph) => paragraph.id === id)) throw new BridgeError(502, `The LLM updated ${id}, which is not in the plan`);
+      return [id, prose(value, `updates.${id}`)] as const;
+    });
+    if (updates.length === 0) throw new BridgeError(502, 'The LLM changed no paragraph');
+    return { updates: Object.fromEntries(updates), summary: prose(reply.summary, 'summary') };
   },
 };
 
@@ -251,5 +241,9 @@ export function startBridge(provider: LlmProvider, port = BRIDGE_PORT): Promise<
 if (import.meta.main) {
   const provider = resolveProvider(process.env);
   const bridge = await startBridge(provider);
+  process.once('SIGINT', () => {
+    provider.close();
+    process.exit(130);
+  });
   console.log(`aperture-bridge listening on ${bridge.url}${PREFIX} with ${provider.name} (${provider.models.fast} / ${provider.models.deep})`);
 }

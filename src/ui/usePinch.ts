@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
-import type { ZoomDirection } from './zoom.ts';
+import type { ZoomDirection } from '../core/zoom.ts';
 
 const PINCH_THRESHOLD = 24;
 const GESTURE_IDLE_MS = 220;
 
-export function usePinch(onPinch: (direction: ZoomDirection, x: number, y: number) => void): void {
+export function usePinch(onPinch: (direction: ZoomDirection) => void): void {
   const latest = useRef(onPinch);
   latest.current = onPinch;
 
@@ -24,7 +24,7 @@ export function usePinch(onPinch: (direction: ZoomDirection, x: number, y: numbe
       travel += event.deltaY;
       if (Math.abs(travel) < PINCH_THRESHOLD) return;
       fired = true;
-      latest.current(travel < 0 ? 'expand' : 'condense', event.clientX, event.clientY);
+      latest.current(travel < 0 ? 'in' : 'out');
     };
     window.addEventListener('wheel', handleWheel, { passive: false });
     return () => {

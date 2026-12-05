@@ -1,38 +1,38 @@
 import { useEffect, type RefObject } from 'react';
-import type { Op, OpRange, OpTarget } from '../core/opQueue.ts';
-import type { Landing } from './useApertureSession.ts';
+import type { Op, OpTarget } from '../core/opQueue.ts';
+import type { ParagraphId } from '../core/plan.ts';
+import type { Landing } from './usePlanSession.ts';
 
 export const IMPACT_MS = 60;
+export const ADJUSTED_MS = 2400;
 
-function touches(word: HTMLElement, range: OpRange): boolean {
-  const offset = Number(word.dataset.offset);
-  const length = word.textContent?.length ?? 0;
-  return word.dataset.span === range.spanId && offset < range.end && offset + length > range.start;
+function paragraphsIn(host: HTMLElement, target: OpTarget): HTMLElement[] {
+  const all = [...host.querySelectorAll<HTMLElement>('[data-paragraph]')];
+  return target === 'plan' ? all : all.filter((paragraph) => target.includes(paragraph.dataset.paragraph as ParagraphId));
 }
 
 function wordsIn(host: HTMLElement, target: OpTarget): HTMLElement[] {
-  const words = [...host.querySelectorAll<HTMLElement>('[data-word]')];
-  if (target === 'paragraph') return words;
-  return words.filter((word) => target.some((range) => touches(word, range)));
+  return paragraphsIn(host, target).flatMap((paragraph) => [...paragraph.querySelectorAll<HTMLElement>('[data-word]')]);
 }
 
-function sentencesOf(host: HTMLElement, target: OpTarget): HTMLElement[] {
-  if (target === 'paragraph') return [host];
-  const sentences = wordsIn(host, target.map(({ spanId }) => ({ spanId, start: 0, end: Infinity })))
-    .map((word) => word.closest<HTMLElement>('[data-sentence]'))
-    .filter((sentence): sentence is HTMLElement => sentence !== null);
-  return [...new Set(sentences)];
-}
-
-export function flashImpact(elements: HTMLElement[]): void {
+function flashImpact(elements: HTMLElement[]): void {
   for (const element of elements) element.dataset.impact = 'true';
   window.setTimeout(() => {
     for (const element of elements) delete element.dataset.impact;
   }, IMPACT_MS);
 }
 
-export function flashWords(host: HTMLElement | null, target: OpTarget): void {
-  if (host) flashImpact(wordsIn(host, target));
+function glow(paragraphs: HTMLElement[]): () => void {
+  paragraphs.forEach((paragraph, index) => {
+    delete paragraph.dataset.adjusted;
+    void paragraph.offsetWidth;
+    paragraph.style.setProperty('--adjust-i', String(index));
+    paragraph.dataset.adjusted = 'true';
+  });
+  const timer = window.setTimeout(() => {
+    for (const paragraph of paragraphs) delete paragraph.dataset.adjusted;
+  }, ADJUSTED_MS);
+  return () => window.clearTimeout(timer);
 }
 
 export function useOpInk(hostRef: RefObject<HTMLElement | null>, ops: Op[], landing: Landing | null, changes: unknown) {
@@ -44,8 +44,7 @@ export function useOpInk(hostRef: RefObject<HTMLElement | null>, ops: Op[], land
       word.style.removeProperty('--ink-i');
     }
     for (const op of ops) {
-      if (op.kind === 'generate') continue;
-      wordsIn(host, op.target).forEach((word, index) => {
+      wordsIn(host, op.focus ?? op.target).forEach((word, index) => {
         word.dataset.pending = op.kind;
         word.style.setProperty('--ink-i', String(index));
       });
@@ -55,7 +54,8 @@ export function useOpInk(hostRef: RefObject<HTMLElement | null>, ops: Op[], land
   useEffect(() => {
     const host = hostRef.current;
     if (!host || !landing) return;
-    const frame = window.requestAnimationFrame(() => flashImpact(sentencesOf(host, landing.target)));
-    return () => window.cancelAnimationFrame(frame);
+    const adjusted = paragraphsIn(host, landing.changedIds);
+    flashImpact(adjusted);
+    return glow(adjusted);
   }, [hostRef, landing]);
 }

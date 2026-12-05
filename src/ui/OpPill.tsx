@@ -18,12 +18,14 @@ export function OpPill({ ops }: { ops: Op[] }) {
   if (!op) return null;
   const elapsed = Math.max(0, now - op.startedAt) / 1000;
   return (
-    <span className="op-pill" role="status" data-op={op.kind}>
+    <span className="op-pill" data-op={op.kind}>
       <span className="op-pill-stage">{COPY.opStages[op.kind]}</span>
       <span className="op-pill-dot" aria-hidden>
         ·
       </span>
-      <span className="op-pill-time">{elapsed.toFixed(1)}s</span>
+      <span className="op-pill-time" aria-hidden>
+        {elapsed.toFixed(1)}s
+      </span>
       <span className="op-pill-dot" aria-hidden>
         ·
       </span>

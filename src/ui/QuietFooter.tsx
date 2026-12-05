@@ -1,7 +1,7 @@
 import type { Op } from '../core/opQueue.ts';
 import { COPY, type StageMode } from './copy.ts';
 import { OpPill } from './OpPill.tsx';
-import type { Notice } from './useApertureSession.ts';
+import type { Notice } from './usePlanSession.ts';
 
 export type Theme = 'dark' | 'light';
 
@@ -10,46 +10,26 @@ interface QuietFooterProps {
   theme: Theme;
   notice: Notice | null;
   ops: Op[];
-  mode: StageMode | null;
-  pendingCount: number;
-  cue: boolean;
+  mode: StageMode;
   onUndo: () => void;
   onReset: () => void;
   onTheme: () => void;
   onMode: (mode: StageMode) => void;
-  onResolveAll: (decision: 'accepted' | 'rejected') => void;
 }
 
-const BULK_REVIEW_FROM = 2;
 const STAGE_MODES: readonly StageMode[] = ['live', 'demo'];
 
-export function QuietFooter({
-  canUndo,
-  theme,
-  notice,
-  ops,
-  mode,
-  pendingCount,
-  cue,
-  onUndo,
-  onReset,
-  onTheme,
-  onMode,
-  onResolveAll,
-}: QuietFooterProps) {
+export function QuietFooter({ canUndo, theme, notice, ops, mode, onUndo, onReset, onTheme, onMode }: QuietFooterProps) {
   return (
-    <>
-      <p className={cue ? 'cue' : 'cue is-gone'} aria-hidden={!cue}>
-        {COPY.cue.hold} <kbd className="keycap">{COPY.cue.key}</kbd> {COPY.cue.where}
-      </p>
-      <footer className="footer" aria-label={COPY.documentControls}>
+    <footer className="footer" aria-label={COPY.documentControls}>
+      <span className="footer-status" role="status" aria-live="polite">
         {ops.length > 0 ? (
           <OpPill ops={ops} />
         ) : (
           notice && (
-            <span className="notice" role="status">
+            <span className="notice" data-tone={notice.tone}>
               <span className="notice-text">{notice.text}</span>
-              {notice.degraded && mode === 'live' && (
+              {notice.recoverable && mode === 'live' && (
                 <button type="button" className="notice-recover" onClick={() => onMode('demo')}>
                   {COPY.switchToDemo}
                 </button>
@@ -57,41 +37,23 @@ export function QuietFooter({
             </span>
           )
         )}
-        {pendingCount >= BULK_REVIEW_FROM && (
-          <span className="bulk-review" data-ripple-review="" role="group" aria-label={COPY.rippleReview}>
-            <button type="button" className="quiet-button" onClick={() => onResolveAll('accepted')}>
-              {COPY.keepAll}
-            </button>
-            <button type="button" className="quiet-button" onClick={() => onResolveAll('rejected')}>
-              {COPY.revertAll}
-            </button>
-          </span>
-        )}
-        <button type="button" className="quiet-button" onClick={onUndo} disabled={!canUndo}>
-          {COPY.undo}
-        </button>
-        <button type="button" className="quiet-button" onClick={onReset}>
-          {COPY.reset}
-        </button>
-        {mode && (
-          <span className="mode-toggle" role="group" aria-label={COPY.modesLabel}>
-            {STAGE_MODES.map((option) => (
-              <button
-                key={option}
-                type="button"
-                className="quiet-button"
-                aria-pressed={mode === option}
-                onClick={() => onMode(option)}
-              >
-                {COPY.stageModes[option]}
-              </button>
-            ))}
-          </span>
-        )}
-        <button type="button" className="quiet-button" onClick={onTheme}>
-          {theme === 'dark' ? COPY.lightTheme : COPY.darkTheme}
-        </button>
-      </footer>
-    </>
+      </span>
+      <button type="button" className="quiet-button" onClick={onUndo} disabled={!canUndo}>
+        {COPY.undo}
+      </button>
+      <button type="button" className="quiet-button" onClick={onReset}>
+        {COPY.reset}
+      </button>
+      <span className="mode-toggle" role="group" aria-label={COPY.modesLabel}>
+        {STAGE_MODES.map((option) => (
+          <button key={option} type="button" className="quiet-button" aria-pressed={mode === option} onClick={() => onMode(option)}>
+            {COPY.stageModes[option]}
+          </button>
+        ))}
+      </span>
+      <button type="button" className="quiet-button" onClick={onTheme}>
+        {theme === 'dark' ? COPY.lightTheme : COPY.darkTheme}
+      </button>
+    </footer>
   );
 }

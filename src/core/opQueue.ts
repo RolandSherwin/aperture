@@ -1,22 +1,13 @@
-import { paragraphRoots } from './density.ts';
-import { renderSpan } from './span.ts';
-import type { ApertureDocument, SpanId } from './types.ts';
+import { planTexts, type LivingPlan, type ParagraphId } from './plan.ts';
 
-export const OP_KINDS = ['expand', 'condense', 'redirect', 'fork', 'generate'] as const;
+export type OpKind = 'zoom-in' | 'zoom-out' | 'reconcile' | 'generate';
 
-export type OpKind = (typeof OP_KINDS)[number];
-
-export interface OpRange {
-  spanId: SpanId;
-  start: number;
-  end: number;
-}
-
-export type OpTarget = readonly OpRange[] | 'paragraph';
+export type OpTarget = readonly ParagraphId[] | 'plan';
 
 export interface OpIntent {
   kind: OpKind;
   target: OpTarget;
+  focus?: readonly ParagraphId[];
 }
 
 export interface Op extends OpIntent {
@@ -62,8 +53,8 @@ interface Entry {
 }
 
 function overlaps(a: OpTarget, b: OpTarget): boolean {
-  if (a === 'paragraph' || b === 'paragraph') return true;
-  return a.some((left) => b.some((right) => left.spanId === right.spanId));
+  if (a === 'plan' || b === 'plan') return true;
+  return a.some((id) => b.includes(id));
 }
 
 export class OpQueue {
@@ -131,17 +122,7 @@ export class OpQueue {
   }
 }
 
-function visibleState(doc: ApertureDocument): string {
-  return JSON.stringify({
-    prose: paragraphRoots(doc).map((id) => renderSpan(doc.spans, id)),
-    digest: doc.digest,
-    dials: doc.dials,
-    patches: doc.patches.map(({ id, state, after }) => [id, state, after]),
-    folds: doc.folds.map(({ id, state }) => [id, state]),
-  });
-}
-
-export function requireChange(before: ApertureDocument, after: ApertureDocument, label: string): ApertureDocument {
-  if (after === before || visibleState(after) === visibleState(before)) throw new VacuousMutation(label);
+export function requireChange(before: LivingPlan, after: LivingPlan, label: string): LivingPlan {
+  if (after === before || JSON.stringify(planTexts(after)) === JSON.stringify(planTexts(before))) throw new VacuousMutation(label);
   return after;
 }
