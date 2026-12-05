@@ -1,219 +1,123 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { paragraphRoots } from '../core/density.ts';
-import { liveFolds } from '../core/forkResearch.ts';
-import type { ApertureDocument, SpanId } from '../core/types.ts';
-import { createDagArchitectureDocument } from '../data/dagArchitectureTrace.ts';
-import { CausalThreads } from './CausalThreads.tsx';
-import type { DialMode, StageMode } from './copy.ts';
-import { DialCapsule } from './DialCapsule.tsx';
-import { ForkDrawer } from './ForkDrawer.tsx';
-import { LivingParagraph } from './LivingParagraph.tsx';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ZoomDirection } from '../core/zoom.ts';
+import { createCollabPlan } from '../data/collabPlan.ts';
+import { COPY, type StageMode } from './copy.ts';
+import { clearSelection, isTyping, readSelection, type PlanSelection } from './domSelection.ts';
+import { PlanProse } from './PlanProse.tsx';
 import { PromptLine } from './PromptLine.tsx';
-import { dialStop, pendingPatches, premiseMorphs, rippleWash } from './paragraphModel.ts';
 import { QuietFooter, type Theme } from './QuietFooter.tsx';
-import { RadialDial } from './RadialDial.tsx';
-import type { RadialAction, RadialSector } from './radialSectors.ts';
-import { useApertureSession } from './useApertureSession.ts';
-import { flashWords, useOpInk } from './useOpInk.ts';
-import { useForkResearch } from './useForkResearch.ts';
+import { SelectionBar } from './SelectionBar.tsx';
 import { useHeightGlide } from './useHeightGlide.ts';
-import { useParagraphGestures } from './useParagraphGestures.ts';
-import { useParagraphSelection } from './useParagraphSelection.ts';
-import { useRadialGesture, type RadialTarget } from './useRadialGesture.ts';
+import { useOpInk } from './useOpInk.ts';
+import { usePinch } from './usePinch.ts';
+import { usePlanSession } from './usePlanSession.ts';
 import { useStageMode } from './useStageMode.ts';
-import './spaceshipConsole.css';
 
-interface Dialing {
-  rootId: SpanId;
-  mode: DialMode;
-}
-
-function retarget(doc: ApertureDocument, dialing: Dialing | null): Dialing | null {
-  return dialing && paragraphRoots(doc).includes(dialing.rootId) ? dialing : null;
-}
+const PLAN_ZOOM_KEYS: Record<string, ZoomDirection> = { [COPY.zoomKeys.in]: 'in', [COPY.zoomKeys.out]: 'out' };
 
 export function ApertureStage() {
-  const [initial] = useState(createDagArchitectureDocument);
-  const origin = useRef(initial);
-  const createDocument = useCallback(() => origin.current, []);
-  const { mode, setMode, asking, generate, transport } = useStageMode();
-  const session = useApertureSession(createDocument, transport);
-  const { doc, current, undo, zoom, densify } = session;
+  const { mode, setMode, write, transport } = useStageMode();
+  const session = usePlanSession(createCollabPlan, transport);
+  const { plan, ops, landing, zoom, cancel, undo } = session;
   const [theme, setTheme] = useState<Theme>('dark');
-  const [dialing, setDialing] = useState<Dialing | null>(null);
-  const [previewStop, setPreviewStop] = useState<number | null>(null);
-  const [peekId, setPeekId] = useState<string | null>(null);
-  const [cue, setCue] = useState(true);
-  const hostRef = useRef<HTMLParagraphElement>(null);
+  const [selection, setSelection] = useState<PlanSelection | null>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
   const glideRef = useRef<HTMLDivElement>(null);
-  const { settle } = useParagraphSelection(undo);
-  const forks = useForkResearch({ current, transport, track: session.track, fold: session.fold, notify: session.notify });
-  const radial = useRadialGesture(hostRef, current);
-  const target = useMemo(() => retarget(doc, dialing), [doc, dialing]);
+  const barRef = useRef<HTMLDivElement>(null);
 
-  useHeightGlide(glideRef, doc);
-  useParagraphGestures(hostRef, { current, settle, zoom, densify });
-  useOpInk(hostRef, session.ops, session.landing, doc);
+  useHeightGlide(glideRef, plan);
+  useOpInk(hostRef, ops, landing, plan);
+  usePinch((direction) => void zoom('plan', direction));
 
-  const cancel = session.cancel;
-  useEffect(() => {
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') cancel();
-    };
-    window.addEventListener('keydown', onEscape);
-    return () => window.removeEventListener('keydown', onEscape);
-  }, [cancel]);
-
-  useEffect(() => {
-    if (target === dialing) return;
-    setDialing(target);
-    setPreviewStop(null);
-  }, [target, dialing]);
+  const dismiss = useCallback(() => {
+    clearSelection();
+    setSelection(null);
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
-  const close = useCallback(() => {
-    setDialing(null);
-    setPreviewStop(null);
+  useEffect(() => {
+    const follow = () => {
+      const host = hostRef.current;
+      const next = host && readSelection(host);
+      if (next) setSelection(next);
+      else if (!barRef.current?.contains(document.activeElement)) setSelection(null);
+    };
+    document.addEventListener('selectionchange', follow);
+    return () => document.removeEventListener('selectionchange', follow);
   }, []);
 
-  const redirect = useCallback(
-    (rootId: SpanId) => {
-      setDialing({ rootId, mode: current().spans[rootId].alternatives.length > 0 ? 'steer' : 'direct' });
-      setPreviewStop(null);
-    },
-    [current],
-  );
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        cancel();
+        dismiss();
+        return;
+      }
+      if (isTyping(event.target)) return;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        undo();
+        return;
+      }
+      const direction = PLAN_ZOOM_KEYS[event.key];
+      if (direction && !event.metaKey && !event.ctrlKey && !event.altKey) void zoom('plan', direction);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [cancel, dismiss, undo, zoom]);
 
-  const opening = radial.opening;
-  const closeRadial = radial.close;
-  const commitRadial = useCallback(
-    (action: RadialAction) => {
-      if (!opening) return;
-      const moves = {
-        expand: ({ ranges }: RadialTarget) => void zoom(ranges, 'expand', action.depth),
-        condense: ({ ranges }: RadialTarget) => void (action.depth === 2 ? densify('statement') : zoom(ranges, 'condense')),
-        redirect: ({ sentenceId }: RadialTarget) => redirect(sentenceId),
-        fork: ({ sentenceId }: RadialTarget) => void forks.launch(sentenceId),
-      } satisfies Record<RadialSector, (target: RadialTarget) => void>;
-      flashWords(hostRef.current, opening.target.ranges);
-      setCue(false);
-      closeRadial();
-      settle();
-      moves[action.sector](opening.target);
-    },
-    [opening, closeRadial, settle, zoom, densify, redirect, forks.launch],
-  );
-
-  const reset = () => {
-    forks.cancelAll();
-    session.reset();
-    close();
-    closeRadial();
-    setPeekId(null);
-    settle();
-  };
-
-  const restart = (doc: ApertureDocument) => {
-    origin.current = doc;
-    reset();
+  const ask = (question: string) => {
+    if (mode !== 'live') session.notify(COPY.askDemo);
+    else void session.generate((signal) => write(question, signal));
   };
 
   const switchMode = (next: StageMode) => {
     if (next === mode) return;
     setMode(next);
-    if (next === 'demo') restart(createDagArchitectureDocument());
+    dismiss();
+    if (next === 'demo') session.restart(createCollabPlan());
   };
 
-  const ask = (question: string) =>
-    session.track({ kind: 'generate', target: 'paragraph' }, (signal) => generate(question, signal)).then((generated) => {
-      if (generated) restart(generated);
-    });
-
-  const steerPreviewId = target?.mode === 'steer' && previewStop !== null ? target.rootId : null;
-  const pending = useMemo(() => pendingPatches(doc), [doc]);
-  const wash = useMemo(() => rippleWash(doc, steerPreviewId && previewStop ? steerPreviewId : null), [doc, steerPreviewId, previewStop]);
-  const morphs = useMemo(
-    () => premiseMorphs(doc, steerPreviewId && previewStop !== null ? { spanId: steerPreviewId, stop: previewStop } : null),
-    [doc, steerPreviewId, previewStop],
-  );
-  const shifted = useMemo(() => new Set([...morphs.keys(), ...pending.keys()]), [morphs, pending]);
-  const roots = useMemo(() => paragraphRoots(doc), [doc]);
-  const folds = useMemo(() => liveFolds(doc), [doc]);
-  const peeked = doc.folds.find((fold) => fold.id === peekId && fold.state === 'folded') ?? null;
-  const closePeek = useCallback(() => setPeekId(null), []);
-
-  const steering = target
-    ? {
-        spanId: target.rootId,
-        capsule: (
-          <DialCapsule
-            key={target.rootId}
-            span={doc.spans[target.rootId]}
-            mode={target.mode}
-            committed={dialStop(doc, target.rootId)}
-            onMode={(mode) => setDialing({ ...target, mode })}
-            onPreview={setPreviewStop}
-            onSteer={(stop) => void session.dial(target.rootId, stop)}
-            onDirect={(text) => void session.direct(target.rootId, text)}
-            onClose={close}
-          />
-        ),
-      }
-    : null;
-
   return (
-    <div className={peeked ? 'stage has-drawer' : 'stage'}>
+    <div className="stage">
       <main className="column">
-        <PromptLine prompt={doc.prompt} asking={asking} editable={mode === 'live'} onAsk={(question) => void ask(question)} />
-        <div className="canvas">
-          <div ref={glideRef} className="glide">
-            <LivingParagraph
-              doc={doc}
-              roots={roots}
-              hostRef={hostRef}
-              pending={pending}
-              morphs={morphs}
-              shifted={shifted}
-              wash={wash}
-              beamId={opening?.target.sentenceId ?? null}
-              forks={forks.board}
-              folds={folds}
-              steering={steering}
-              onResolve={(patchId, decision) => void session.resolve(patchId, decision)}
-              onPeek={setPeekId}
-            />
-          </div>
-          <CausalThreads doc={doc} hostRef={hostRef} steerId={target?.rootId ?? null} previewStop={previewStop} />
+        <PromptLine busy={ops.some((op) => op.kind === 'generate')} onAsk={ask} />
+        <h1 className="plan-title">{plan.prompt}</h1>
+        <div ref={glideRef} className="glide">
+          <PlanProse plan={plan} hostRef={hostRef} selectedIds={selection?.ids ?? []} />
         </div>
       </main>
-      {opening && (
-        <RadialDial x={opening.x} y={opening.y} held={opening.held} onCommit={commitRadial} onClose={closeRadial} />
-      )}
-      {peeked && (
-        <ForkDrawer
-          key={peeked.id}
-          fold={peeked}
-          span={doc.spans[peeked.report.spanId]}
-          onRevert={(foldId) => void session.unfold(foldId)}
-          onClose={closePeek}
+      {selection && (
+        <SelectionBar
+          selection={selection}
+          containerRef={barRef}
+          onZoom={(direction) => {
+            void zoom(selection.ids, direction);
+            dismiss();
+          }}
+          onReconcile={(thought) => {
+            void session.reconcile(selection.ids, selection.highlight, thought);
+            dismiss();
+          }}
+          onClose={dismiss}
         />
       )}
       <QuietFooter
         canUndo={session.canUndo}
         theme={theme}
         notice={session.notice}
-        ops={session.ops}
+        ops={ops}
         mode={mode}
-        pendingCount={pending.size}
-        cue={cue}
         onUndo={undo}
-        onReset={reset}
-        onTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onReset={() => {
+          dismiss();
+          session.reset();
+        }}
+        onTheme={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
         onMode={switchMode}
-        onResolveAll={(decision) => void session.resolveAll(decision)}
       />
     </div>
   );

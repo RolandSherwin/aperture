@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ApertureDocument } from '../core/types.ts';
-import { DAG_ARCHITECTURE_RECORDING } from '../data/dagArchitectureTrace.ts';
+import type { LivingPlan } from '../core/plan.ts';
+import { COLLAB_RECORDING } from '../data/collabPlan.ts';
 import { LiveTransport, probeLive } from '../transport/live.ts';
 import { ReplayTransport } from '../transport/replay.ts';
 import type { StageMode } from './copy.ts';
 
-const replay = new ReplayTransport(DAG_ARCHITECTURE_RECORDING);
+const replay = new ReplayTransport(COLLAB_RECORDING);
 const live = new LiveTransport();
 
 export function useStageMode() {
-  const [mode, setMode] = useState<StageMode | null>(null);
-  const [asking, setAsking] = useState<string | null>(null);
+  const [mode, setMode] = useState<StageMode>('demo');
 
   useEffect(() => {
     let mounted = true;
@@ -18,14 +17,7 @@ export function useStageMode() {
     return () => void (mounted = false);
   }, []);
 
-  const generate = useCallback(async (question: string, signal: AbortSignal): Promise<ApertureDocument> => {
-    setAsking(question);
-    try {
-      return await live.generate(question, signal);
-    } finally {
-      setAsking(null);
-    }
-  }, []);
+  const write = useCallback((question: string, signal: AbortSignal): Promise<LivingPlan> => live.generate(question, signal), []);
 
-  return { mode, setMode, asking, generate, transport: mode === 'live' ? live : replay };
+  return { mode, setMode, write, transport: mode === 'live' ? live : replay };
 }

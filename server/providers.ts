@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -13,6 +14,7 @@ export interface LlmProvider {
   readonly name: string;
   readonly models: Record<LiveTier, string>;
   complete(systemPrompt: string, userPrompt: string, opts: LlmOptions): Promise<string>;
+  close(): void;
 }
 
 export const PROVIDER_NAMES = ['claude-cli', 'openai-compat', 'stub'] as const;
@@ -21,53 +23,152 @@ export type ProviderName = (typeof PROVIDER_NAMES)[number];
 
 const CALL_TIMEOUT_MS = 180_000;
 const ERROR_TAIL = 300;
+const CACHE_CAPACITY = 256;
 const CLAUDE_BINARY = 'claude';
 const CLAUDE_MODELS: Record<LiveTier, string> = { fast: 'haiku', deep: 'sonnet' };
-const RESEARCH_TOOLS = 'WebSearch,WebFetch';
-const CLAUDE_TOOLS: Record<LiveRoute, string> = {
-  generate: '',
-  expand: '',
-  condense: '',
-  steer: '',
-  fork: RESEARCH_TOOLS,
-};
+const TIER_FLAGS: Record<LiveTier, readonly string[]> = { fast: ['--effort', 'low'], deep: [] };
+export const WARM_SYSTEM_PROMPT =
+  'You are a precise plan editor. Each message states its rules first and its material after; follow the rules exactly and reply with only what they ask for.';
 
-export function claudeCliProvider(): LlmProvider {
+export function claudeArgs(tier: LiveTier, systemPrompt: string): string[] {
+  return [
+    '-p',
+    '--input-format',
+    'stream-json',
+    '--output-format',
+    'stream-json',
+    '--verbose',
+    '--include-partial-messages',
+    '--model',
+    CLAUDE_MODELS[tier],
+    '--system-prompt',
+    systemPrompt,
+    '--tools',
+    '',
+    '--strict-mcp-config',
+    '--no-session-persistence',
+    '--setting-sources',
+    'local',
+    '--disable-slash-commands',
+    ...TIER_FLAGS[tier],
+  ];
+}
+
+type StreamResult = { ok: true; text: string } | { ok: false; error: string };
+
+export function streamResult(line: string): StreamResult | null {
+  let event: unknown;
+  try {
+    event = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (typeof event !== 'object' || event === null) return null;
+  const { type, subtype, is_error: isError, result } = event as Record<string, unknown>;
+  if (type !== 'result') return null;
+  if (isError === true || subtype !== 'success' || typeof result !== 'string') {
+    return { ok: false, error: typeof result === 'string' ? result : `claude -p ended with ${String(subtype)}` };
+  }
+  return { ok: true, text: result.trim() };
+}
+
+interface ClaudeRun {
+  child: ChildProcessWithoutNullStreams;
+  reply: Promise<string>;
+  exited: () => boolean;
+}
+
+function launchClaude(binary: string, args: string[]): ClaudeRun {
+  const child = spawn(binary, args, { cwd: tmpdir(), stdio: ['pipe', 'pipe', 'pipe'] });
+  let exited = false;
+  const reply = new Promise<string>((resolve, reject) => {
+    let pending = '';
+    let err = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      pending += chunk;
+      for (let newline = pending.indexOf('\n'); newline >= 0; newline = pending.indexOf('\n')) {
+        const result = streamResult(pending.slice(0, newline));
+        pending = pending.slice(newline + 1);
+        if (result?.ok) resolve(result.text);
+        else if (result) reject(new Error(`claude -p failed: ${result.error.slice(-ERROR_TAIL)}`));
+      }
+    });
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (err = (err + chunk).slice(-ERROR_TAIL)));
+    child.stdin.on('error', reject);
+    child.on('error', (error) => {
+      exited = true;
+      reject(error);
+    });
+    child.on('exit', (code, signal) => {
+      exited = true;
+      reject(new Error(`claude -p exited ${code ?? signal} before a result: ${err.trim()}`));
+    });
+  });
+  reply.catch(() => {});
+  return { child, reply, exited: () => exited };
+}
+
+async function converse(run: ClaudeRun, content: string): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`claude -p gave no result within ${CALL_TIMEOUT_MS}ms`)), CALL_TIMEOUT_MS);
+  });
+  try {
+    run.child.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`);
+    return await Promise.race([run.reply, timeout]);
+  } finally {
+    clearTimeout(timer);
+    run.child.stdin.end();
+    run.child.kill();
+  }
+}
+
+export function claudeCliProvider(binary = CLAUDE_BINARY): LlmProvider {
+  const warmArgs = claudeArgs('fast', WARM_SYSTEM_PROMPT);
+  let standby: ClaudeRun | null = launchClaude(binary, warmArgs);
+  const takeWarm = (): ClaudeRun => {
+    const ready = standby !== null && !standby.exited();
+    if (!ready) console.error('aperture-bridge: the warm claude standby was not ready, so this call cold-starts');
+    const run = ready && standby ? standby : launchClaude(binary, warmArgs);
+    standby = launchClaude(binary, warmArgs);
+    return run;
+  };
   return {
     name: 'claude-cli',
     models: CLAUDE_MODELS,
-    complete: (systemPrompt, userPrompt, { tier, task }) =>
-      new Promise((resolve, reject) => {
-        const child = spawn(
-          CLAUDE_BINARY,
-          [
-            '-p',
-            '--output-format',
-            'text',
-            '--model',
-            CLAUDE_MODELS[tier],
-            '--system-prompt',
-            systemPrompt,
-            '--tools',
-            CLAUDE_TOOLS[task],
-            '--allowedTools',
-            CLAUDE_TOOLS[task],
-            '--strict-mcp-config',
-            '--no-session-persistence',
-          ],
-          { cwd: tmpdir(), stdio: ['pipe', 'pipe', 'pipe'], timeout: CALL_TIMEOUT_MS },
-        );
-        let out = '';
-        let err = '';
-        child.stdout.setEncoding('utf8').on('data', (chunk: string) => (out += chunk));
-        child.stderr.setEncoding('utf8').on('data', (chunk: string) => (err += chunk));
-        child.on('error', reject);
-        child.on('close', (code, signal) => {
-          if (code === 0) resolve(out.trim());
-          else reject(new Error(`claude -p exited ${code ?? signal}: ${err.trim().slice(-ERROR_TAIL)}`));
-        });
-        child.stdin.end(userPrompt);
-      }),
+    complete: (systemPrompt, userPrompt, { tier }) =>
+      tier === 'fast'
+        ? converse(takeWarm(), `${systemPrompt}\n\n${userPrompt}`)
+        : converse(launchClaude(binary, claudeArgs('deep', systemPrompt)), userPrompt),
+    close: () => {
+      standby?.child.kill();
+      standby = null;
+    },
+  };
+}
+
+export function cachedProvider(inner: LlmProvider, capacity = CACHE_CAPACITY): LlmProvider {
+  const replies = new Map<string, Promise<string>>();
+  return {
+    name: inner.name,
+    models: inner.models,
+    close: () => inner.close(),
+    complete(systemPrompt, userPrompt, opts) {
+      const key = createHash('sha256').update(JSON.stringify([opts.tier, systemPrompt, userPrompt])).digest('hex');
+      const known = replies.get(key);
+      if (known) {
+        replies.delete(key);
+        replies.set(key, known);
+        return known;
+      }
+      const reply = inner.complete(systemPrompt, userPrompt, opts);
+      replies.set(key, reply);
+      if (replies.size > capacity) replies.delete(replies.keys().next().value as string);
+      reply.catch(() => {
+        if (replies.get(key) === reply) replies.delete(key);
+      });
+      return reply;
+    },
   };
 }
 
@@ -80,6 +181,7 @@ export function openAiCompatProvider(url: string, key: string, model: string): L
   return {
     name: 'openai-compat',
     models: { fast: model, deep: model },
+    close: () => {},
     async complete(systemPrompt, userPrompt) {
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -101,49 +203,64 @@ export function openAiCompatProvider(url: string, key: string, model: string): L
   };
 }
 
-const STUB_PARAGRAPH = {
-  sentences: [
-    'Every answer starts from one premise that the rest of the paragraph leans on.',
-    'That premise decides which evidence counts as relevant.',
-    'The relevant evidence then supports a single practical conclusion.',
-    'The conclusion holds only as long as the premise does.',
-  ],
-  edges: [
-    { from: 0, to: 1, kind: 'premise' },
-    { from: 1, to: 2, kind: 'supports' },
-    { from: 0, to: 3, kind: 'premise' },
-  ],
-  statement: 'One premise picks the evidence, and the conclusion stands or falls with it.',
-};
+const STUB_PLAN = [
+  'Ship the smallest version that proves the idea to one team. It should take two weeks.',
+  'Build it on the tools the team already runs. Nothing new goes into production.',
+  'Roll it out to a second team once the first uses it daily. Each step waits on real usage.',
+  'Measure weekly use and stop if it falls. A falling number means the idea is wrong.',
+];
 
-const STUB_FORK = {
-  asked: 'What evidence would confirm this sentence?',
-  steps: ['Forked with this sentence and its paragraph only.', 'Checked the claim against the reference docs.'],
-  sources: [{ kind: 'docs', label: 'Reference docs · Stub provider' }],
-  foldedProse: 'The reference docs confirm it for the stub provider.',
-};
+function planLines(userPrompt: string): Map<string, string> {
+  return new Map([...userPrompt.matchAll(/^(p-\d+): (.*)$/gm)].map(([, id, text]) => [id, text]));
+}
 
-function lastValue(userPrompt: string): string {
-  const last = userPrompt.split('\n').at(-1) ?? '';
-  return last.slice(last.indexOf(': ') + 2).trim();
+function field(userPrompt: string, label: string): string {
+  return new RegExp(`^${label}: (.*)$`, 'm').exec(userPrompt)?.[1] ?? '';
+}
+
+function targetsOf(userPrompt: string): string[] {
+  return (/in this order: (.*)$/m.exec(userPrompt)?.[1] ?? '').split(', ').filter((id) => id.length > 0);
 }
 
 function firstSentence(text: string): string {
   return /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
 }
 
+function stubReconcile(userPrompt: string): string {
+  const plan = planLines(userPrompt);
+  const ids = [...plan.keys()];
+  const selected = field(userPrompt, 'Selected paragraphs').split(', ');
+  const thought = field(userPrompt, 'Thought').replace(/[.!?]+$/, '');
+  const downstream = ids[Math.max(...selected.map((id) => ids.indexOf(id))) + 1];
+  const updates = Object.fromEntries([
+    ...selected.map((id) => [id, `${plan.get(id)} It now holds that ${thought}.`]),
+    ...(downstream ? [[downstream, `${plan.get(downstream)} This step follows the new direction.`]] : []),
+  ]);
+  return JSON.stringify({ updates, summary: 'Stub reconciled the selection and the paragraph after it.' });
+}
+
 const STUB_REPLIES: Record<LiveRoute, (userPrompt: string) => string> = {
-  generate: () => JSON.stringify(STUB_PARAGRAPH),
-  expand: (userPrompt) => `${lastValue(userPrompt)}, taken in its strict and checkable sense`,
-  condense: (userPrompt) => firstSentence(lastValue(userPrompt)),
-  steer: (userPrompt) => `${lastValue(userPrompt).replace(/[.!?]+$/, '')}, now that the position has changed.`,
-  fork: () => `\`\`\`json\n${JSON.stringify(STUB_FORK)}\n\`\`\``,
+  generate: () => JSON.stringify({ paragraphs: STUB_PLAN }),
+  expand: (userPrompt) => {
+    const plan = planLines(userPrompt);
+    return JSON.stringify({
+      paragraphs: targetsOf(userPrompt).map((id) => `${plan.get(id)} The stub spells out the mechanism behind it.`),
+    });
+  },
+  condense: (userPrompt) => {
+    const plan = planLines(userPrompt);
+    const targets = targetsOf(userPrompt);
+    const paragraphs = targets.length > 0 ? targets.map((id) => firstSentence(plan.get(id) ?? '')) : [firstSentence([...plan.values()][0])];
+    return `\`\`\`json\n${JSON.stringify({ paragraphs })}\n\`\`\``;
+  },
+  reconcile: stubReconcile,
 };
 
 export function stubProvider(): LlmProvider {
   return {
     name: 'stub',
     models: { fast: 'stub', deep: 'stub' },
+    close: () => {},
     complete: async (_systemPrompt, userPrompt, { task }) => STUB_REPLIES[task](userPrompt),
   };
 }
@@ -176,10 +293,12 @@ export function resolveProvider(env: NodeJS.ProcessEnv): LlmProvider {
   const name = chosen(env);
   switch (name) {
     case 'claude-cli':
-      return claudeCliProvider();
+      return cachedProvider(claudeCliProvider());
     case 'openai-compat':
-      return openAiCompatProvider(required(env, 'APERTURE_API_URL'), required(env, 'APERTURE_API_KEY'), required(env, 'APERTURE_MODEL'));
+      return cachedProvider(
+        openAiCompatProvider(required(env, 'APERTURE_API_URL'), required(env, 'APERTURE_API_KEY'), required(env, 'APERTURE_MODEL')),
+      );
     case 'stub':
-      return stubProvider();
+      return cachedProvider(stubProvider());
   }
 }

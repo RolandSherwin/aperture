@@ -2,57 +2,37 @@ import { useState } from 'react';
 import { COPY } from './copy.ts';
 
 interface PromptLineProps {
-  prompt: string;
-  asking: string | null;
-  editable: boolean;
+  busy: boolean;
   onAsk: (question: string) => void;
 }
 
-export function PromptLine({ prompt, asking, editable, onAsk }: PromptLineProps) {
-  const [draft, setDraft] = useState<string | null>(null);
+export function PromptLine({ busy, onAsk }: PromptLineProps) {
+  const [draft, setDraft] = useState('');
 
-  if (asking !== null) {
-    return (
-      <p className="prompt is-asking" role="status">
-        {asking}
-      </p>
-    );
-  }
-  if (!editable) return <p className="prompt">{prompt}</p>;
-  if (draft === null) {
-    return (
-      <p className="prompt">
-        <button type="button" className="prompt-ask" title={COPY.askLabel} onClick={() => setDraft('')}>
-          <span className="prompt-text">{prompt}</span>
-          <span className="prompt-cue" aria-hidden>
-            {COPY.askCue} <kbd className="keycap">{COPY.enterKey}</kbd>
-          </span>
-        </button>
-      </p>
-    );
-  }
   return (
     <form
-      className="prompt"
+      className={busy ? 'prompt is-asking' : 'prompt'}
       onSubmit={(event) => {
         event.preventDefault();
         const question = draft.trim();
-        if (question.length === 0) return;
-        setDraft(null);
+        if (question.length === 0 || busy) return;
+        setDraft('');
         onAsk(question);
       }}
     >
+      <label className="visually-hidden" htmlFor="prompt-input">
+        {COPY.askLabel}
+      </label>
       <input
+        id="prompt-input"
         className="prompt-input"
-        autoFocus
         value={draft}
         placeholder={COPY.askPlaceholder}
-        aria-label={COPY.askLabel}
+        autoComplete="off"
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') setDraft(null);
+          if (event.key === 'Escape') event.currentTarget.blur();
         }}
-        onBlur={() => setDraft(null)}
       />
     </form>
   );

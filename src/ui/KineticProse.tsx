@@ -1,12 +1,6 @@
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { splitWords, type WordPiece } from '../core/wordTokens.ts';
-import type { SpanPoint } from './paragraphModel.ts';
 import { useWordFlip } from './useWordFlip.ts';
-
-interface WordsProps {
-  text: string;
-  at?: SpanPoint;
-}
 
 function runsOf(pieces: WordPiece[]): WordPiece[][] {
   const runs: WordPiece[][] = [];
@@ -18,9 +12,9 @@ function runsOf(pieces: WordPiece[]): WordPiece[][] {
   return runs;
 }
 
-export function Words({ text, at }: WordsProps) {
+export function Words({ text }: { text: string }) {
   const word = (piece: WordPiece) => (
-    <span key={piece.start} className="word" data-word="" data-span={at?.spanId} data-offset={at && at.offset + piece.start}>
+    <span key={piece.start} className="word" data-word="">
       {piece.text}
     </span>
   );
@@ -36,20 +30,21 @@ export function Words({ text, at }: WordsProps) {
 }
 
 interface KineticProseProps {
-  hostRef: RefObject<HTMLParagraphElement | null>;
+  hostRef: RefObject<HTMLDivElement | null>;
+  label: string;
   changes: readonly unknown[];
   children: ReactNode;
 }
 
-export function KineticProse({ hostRef, changes, children }: KineticProseProps) {
+export function KineticProse({ hostRef, label, changes, children }: KineticProseProps) {
   const layerRef = useRef<HTMLDivElement>(null);
   useWordFlip(hostRef, layerRef, changes);
   return (
     <div className="kinetic">
-      <p ref={hostRef} className="paragraph">
+      <div ref={hostRef} className="plan" aria-label={label}>
         {children}
-      </p>
-      <div ref={layerRef} className="paragraph ghost-layer" aria-hidden inert />
+      </div>
+      <div ref={layerRef} className="plan ghost-layer" aria-hidden inert />
     </div>
   );
 }
