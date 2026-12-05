@@ -1,0 +1,167 @@
+.jarvis {
+  --j-ground: #0b0c0e;
+  --j-surface: #111215;
+  --j-raise: #17191d;
+  --j-ink: #eceef2;
+  --j-ink-2: #a1a7b3;
+  --j-ink-3: #636a76;
+  --j-hair: rgba(255, 255, 255, 0.07);
+  --j-hair-strong: rgba(255, 255, 255, 0.13);
+  --j-lift: rgba(255, 255, 255, 0.035);
+  --j-amber: #e5a44d;
+  --j-amber-wash: rgba(229, 164, 77, 0.12);
+  --j-emerald: #34d399;
+  --j-emerald-wash: rgba(52, 211, 153, 0.1);
+  --j-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  --j-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --j-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --j-dive-ms: 260ms;
+  --j-press-ms: 100ms;
+  --j-morph-ms: 320ms;
+  --j-column: 680px;
+  --j-margin: 268px;
+  --j-gap: 28px;
+  --j-radius: 12px;
+  min-height: 100vh;
+  background: var(--j-ground);
+  color: var(--j-ink);
+  font-family: var(--j-font);
+  font-size: 15px;
+  line-height: 1.55;
+  letter-spacing: -0.005em;
+  color-scheme: dark;
+}
+
+.jarvis main {
+  width: 100%;
+  max-width: calc(var(--j-column) + var(--j-gap) + var(--j-margin) + 48px);
+  margin: 0 auto;
+  padding: 12vh 24px 140px;
+}
+
+:where(.jarvis) :where(p, ul, ol, h3, dl, figure) {
+  margin: 0;
+}
+
+:where(.jarvis) :where(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+
+:where(.jarvis) button {
+  font: inherit;
+  color: inherit;
+}
+
+.eyebrow {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--j-amber);
+}
+
+.who {
+  margin-right: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--j-ink-3);
+}
+
+.chip,
+.icon-button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--j-lift);
+  box-shadow: inset 0 0 0 1px var(--j-hair-strong);
+  color: var(--j-ink-2);
+  cursor: pointer;
+  transition-property: color, background-color, box-shadow, transform, opacity;
+  transition-duration: var(--j-press-ms);
+  transition-timing-function: var(--j-ease);
+}
+
+.chip {
+  padding: 5px 12px;
+  white-space: nowrap;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.icon-button {
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--j-amber-wash);
+  box-shadow: inset 0 0 0 1px rgba(229, 164, 77, 0.45);
+  color: var(--j-amber);
+}
+
+.chip-primary {
+  background: var(--j-emerald-wash);
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.4);
+  color: var(--j-emerald);
+}
+
+.chip:disabled,
+.icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.chip:not(:disabled):active,
+.icon-button:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+.chip:focus-visible,
+.icon-button:focus-visible {
+  outline: 1px solid var(--j-hair-strong);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chip:not(:disabled):hover,
+  .icon-button:not(:disabled):hover {
+    color: var(--j-ink);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  }
+}
+
+.morph {
+  animation: j-morph var(--j-morph-ms) var(--j-ease) both;
+}
+
+@keyframes j-morph {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateY(3px);
+  }
+}
+
+.fold {
+  color: var(--j-emerald);
+  animation: j-morph var(--j-morph-ms) var(--j-ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jarvis *,
+  .jarvis *::before,
+  .jarvis *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

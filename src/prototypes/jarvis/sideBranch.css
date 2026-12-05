@@ -1,0 +1,127 @@
+.branch {
+  padding: 12px 14px;
+  border-radius: var(--j-radius);
+  background: var(--j-surface);
+  box-shadow: inset 0 0 0 1px var(--j-hair-strong), 0 12px 30px rgba(0, 0, 0, 0.45);
+  font-size: 12.5px;
+  line-height: 1.5;
+  animation: j-pin var(--j-dive-ms) var(--j-ease) both;
+}
+
+@keyframes j-pin {
+  from {
+    opacity: 0;
+    transform: translateX(-10px) scale(0.98);
+  }
+}
+
+.branch-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--j-ink-2);
+}
+
+.branch-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--j-amber);
+  animation: j-pulse 1.1s ease-in-out infinite;
+}
+
+.branch[data-state='folded'] .branch-dot {
+  background: var(--j-emerald);
+  animation: none;
+}
+
+@keyframes j-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
+.branch-status {
+  margin-left: auto;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--j-amber);
+}
+
+.branch[data-state='folded'] .branch-status {
+  color: var(--j-emerald);
+}
+
+.branch-question {
+  margin-bottom: 10px;
+  color: var(--j-ink);
+}
+
+.branch-stages {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.branch-stages li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--j-ink-3);
+  transition: color var(--j-morph-ms) var(--j-ease);
+}
+
+.branch-stages li[data-active] {
+  color: var(--j-amber);
+}
+
+.branch-stages li[data-done] {
+  color: var(--j-emerald);
+}
+
+.branch-tick {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.branch-sources {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+  color: var(--j-ink-2);
+  animation: j-morph var(--j-morph-ms) var(--j-ease) both;
+}
+
+.branch-sources li {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 4px;
+}
+
+.branch-kind {
+  font-size: 10.5px;
+  color: var(--j-ink-3);
+}
+
+.branch-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--j-hair);
+}
+
+.branch-kept {
+  font-size: 11px;
+  color: var(--j-ink-3);
+}
