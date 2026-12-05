@@ -678,10 +678,14 @@ async function main(): Promise<void> {
   const files = [...ts.sys.readDirectory('src', ['.ts', '.tsx']), ...ts.sys.readDirectory('server', ['.ts'])];
   const commented = files.filter((f) => commentCount(f) > 0);
   assertEqual(commented.length, 0, `Comments found in ${commented.join(', ')}`);
-  const pickerLeftovers = files.filter((f) => /prototypes\/|ProtoPicker|PrototypeShell/.test(ts.sys.readFile(f) ?? ''));
-  assertOk(!ts.sys.directoryExists('src/prototypes'), 'src/prototypes must be gone');
-  assertDeepEqual(pickerLeftovers, [], 'No file may import the prototype picker');
-  console.log(`PASS [15/${TOTAL}] Zero comments and zero prototype picker imports across ${files.length} files in src/ and server/ (tsc and vite build run next)`);
+  const isolatedPrototypes = 'src/prototypes/jarvis/';
+  const prototypeImporters = files.filter(
+    (f) => !f.startsWith(isolatedPrototypes) && /prototypes\/|ProtoPicker|PrototypeShell/.test(ts.sys.readFile(f) ?? ''),
+  );
+  assertDeepEqual(prototypeImporters, ['src/main.tsx'], 'Only src/main.tsx may import the isolated prototype shell');
+  const strayPrototypes = ts.sys.readDirectory('src/prototypes').filter((f) => !f.startsWith(isolatedPrototypes));
+  assertDeepEqual(strayPrototypes, [], 'Prototypes live only under src/prototypes/jarvis/');
+  console.log(`PASS [15/${TOTAL}] Zero comments across ${files.length} files in src/ and server/, and only src/main.tsx mounts the isolated src/prototypes/jarvis/ shell (tsc and vite build run next)`);
 
   const bridgeStartedAt = performance.now();
   const [{ startBridge }, { stubProvider }] = await Promise.all([

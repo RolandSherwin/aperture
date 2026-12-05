@@ -1,0 +1,105 @@
+.command {
+  margin: 22px 0;
+  max-width: var(--j-column);
+  padding: 14px 16px;
+  border-radius: var(--j-radius);
+  background: var(--j-surface);
+  box-shadow: inset 0 0 0 1px var(--j-hair), inset 3px 0 0 var(--j-amber);
+}
+
+.command-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 11px;
+}
+
+.command-tag {
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--j-amber);
+}
+
+.command-host {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--j-lift);
+  box-shadow: inset 0 0 0 1px var(--j-hair);
+  font-family: var(--j-mono);
+  color: var(--j-ink-2);
+}
+
+.command-line {
+  margin: 0 0 12px;
+  font-family: var(--j-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--j-ink);
+}
+
+.command-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.undo-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.undo-peek {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: max-content;
+  max-width: min(520px, 80vw);
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--j-raise);
+  box-shadow: inset 0 0 0 1px var(--j-hair-strong), 0 10px 28px rgba(0, 0, 0, 0.55);
+  font-size: 11px;
+  color: var(--j-ink-2);
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition-property: opacity, transform;
+  transition-duration: 160ms;
+  transition-timing-function: var(--j-ease);
+}
+
+.undo-peek code {
+  font-family: var(--j-mono);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--j-ink);
+}
+
+.undo-wrap:hover .undo-peek,
+.undo-wrap:focus-within .undo-peek {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.command-outcome {
+  margin-top: 10px;
+  font-family: var(--j-mono);
+  font-size: 11.5px;
+  color: var(--j-emerald);
+  animation: j-morph var(--j-morph-ms) var(--j-ease) both;
+}
+
+.command[data-run='undone'] .command-outcome {
+  color: var(--j-amber);
+}

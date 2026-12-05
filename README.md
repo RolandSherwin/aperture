@@ -17,6 +17,10 @@ pnpm install
 pnpm dev
 ```
 
+## JARVIS prototypes
+
+Open `http://127.0.0.1:5180/prototypes` (or `/?prototypes=1`) to compare three agent-reply surfaces for one deployment answer: `1 Briefing Deck`, `2 Spatial Drill-Down` and `3 Command Stream`. Switch with the bottom picker, the `1`–`3` keys or the arrows, and press `R` to replay; `?v=1..3` keeps the choice. The default `/` still renders the Aperture stage.
+
 ## Live mode with a real LLM
 
 ```bash
