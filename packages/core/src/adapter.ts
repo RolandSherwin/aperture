@@ -10,8 +10,15 @@ export interface ApertureStorage {
   subscribe(listener: () => void): ApertureUnsubscribe;
 }
 
+/** The slice of a keyboard event Aperture reads; a DOM KeyboardEvent satisfies it as is. */
 export interface ApertureKeyEvent extends ShortcutEventLike {
-  readonly target?: unknown;
+  readonly target: unknown;
+  readonly isComposing: boolean;
+  readonly repeat: boolean;
+  readonly defaultPrevented: boolean;
+  preventDefault(): void;
+  stopPropagation(): void;
+  stopImmediatePropagation(): void;
 }
 
 /** A host-owned slot beside one turn. `container` is the host's own node type (an element in a DOM host). */

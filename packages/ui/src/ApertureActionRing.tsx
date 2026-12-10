@@ -1,0 +1,142 @@
+import { useGT } from "./i18n";
+import { useRef, useState } from "react";
+
+import { ApertureActionManager } from "./ApertureActionManager";
+import { ApertureAskInput } from "./ApertureAskInput";
+import { ApertureOverflowList } from "./ApertureOverflowList";
+import { AperturePromptEditor } from "./AperturePromptEditor";
+import { ApertureRingFooter } from "./ApertureRingFooter";
+import { RING_OUTER_RADIUS, RING_PENCIL_CLEARANCE } from "@aperture/core";
+import { ApertureOpticalDefs, useApertureOpticalIds } from "./skins/ApertureOpticalDefs";
+import { resolveApertureSkin } from "./skins/registry";
+import type { ApertureSelection } from "@aperture/core";
+import type { ApertureRingAdapter } from "./types";
+import { isApertureTextField, useApertureRingController } from "./useApertureRingController";
+
+export function ApertureActionRing<Selection extends ApertureSelection>(props: {
+  adapter: ApertureRingAdapter<Selection>;
+  selection: Selection;
+  disabled?: boolean;
+  showActions?: boolean;
+  onDismiss: () => void;
+}) {
+  const gt = useGT();
+  const ring = useApertureRingController(props);
+  const optics = useApertureOpticalIds();
+  const [blooming, setBlooming] = useState(true);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const skin = resolveApertureSkin(ring.selectedSkinId);
+  const { panel, editedPetal } = ring;
+  // Claim active ring shortcuts via standard aria-keyshortcuts so host type-to-composer
+  // handlers never steal a printable action key when focus returns to the toolbar.
+  const claimedShortcuts =
+    panel.kind === "closed" && ring.showActions && !ring.disabled
+      ? [
+          ...ring.primaryPetals.map((_, index) => String(index + 1)),
+          ...ring.storage.petals.map((petal) => petal.shortcut),
+          ring.storage.config.shortcuts.editActivePetal,
+        ]
+          .filter((key): key is string => Boolean(key))
+          .map((key) =>
+            key.length === 1
+              ? key.toUpperCase()
+              : key.replace(/\+([a-z])$/u, (_, c: string) => `+${c.toUpperCase()}`),
+          )
+          .join(" ")
+      : undefined;
+  // Focus left inside a closing panel would fall to <body>, and the host reads that as the user
+  // leaving the ring; the toolbar keeps it so Escape and the action keys still reach the ring.
+  const closePanel = () => {
+    toolbarRef.current?.focus({ preventScroll: true });
+    ring.closePanel();
+  };
+
+  return (
+      <div
+        ref={toolbarRef}
+        tabIndex={-1}
+        role="toolbar"
+        aria-label={gt`Aperture actions`}
+        aria-keyshortcuts={claimedShortcuts}
+        data-blooming={blooming ? "" : undefined}
+        className="pointer-events-none flex animate-aperture-bloom items-start gap-3 outline-none text-(--aperture-ink) data-blooming:will-change-[transform,scale,opacity] motion-reduce:animate-none motion-reduce:will-change-auto"
+        style={{
+          transformOrigin: `${RING_OUTER_RADIUS}px ${RING_OUTER_RADIUS + RING_PENCIL_CLEARANCE}px`,
+        }}
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget) setBlooming(false);
+        }}
+        onPointerDown={(event) => {
+          if (!isApertureTextField(event.target)) event.preventDefault();
+        }}
+        onClickCapture={(event) => ring.noteClick(event.shiftKey)}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          toolbarRef.current?.focus({ preventScroll: true });
+          ring.dismiss();
+        }}
+      >
+        <div className="flex flex-col items-center gap-8">
+          {ring.showActions ? (
+            <div className="relative size-59" style={{ marginTop: RING_PENCIL_CLEARANCE }}>
+              {/* Paint containment keeps blur and glow repaints off the chat timeline behind
+                  the ring; the margin leaves room for fan chips and the outer arcs. */}
+              <div
+                data-aperture-skin={skin.id}
+                className="pointer-events-none absolute -inset-48 isolate [contain:layout_style_paint]"
+              >
+                <div className="absolute inset-48">
+                  <ApertureOpticalDefs ids={optics} />
+                  {skin.render({ ring, optics })}
+                </div>
+              </div>
+            </div>
+          ) : null}
+          <ApertureRingFooter
+            tooLong={ring.disabled}
+            onCite={ring.cite}
+            onAskInSideChat={ring.askInSideChat}
+            queue={
+              ring.showActions && ring.toggleQueue
+                ? { on: ring.queueing, locked: ring.queueLocked, onToggle: ring.toggleQueue }
+                : undefined
+            }
+            onReadFromHere={ring.readFromHere}
+            onMore={ring.showActions && ring.overflowPetals.length > 0 ? ring.openMore : undefined}
+            onCustomize={ring.showActions ? ring.openManager : undefined}
+          />
+        </div>
+        <div className="pointer-events-auto w-72">
+          {editedPetal ? (
+            <AperturePromptEditor
+              key={`${editedPetal.id}:${editedPetal.label}:${editedPetal.prompt}`}
+              petal={editedPetal}
+              onRunOnce={(text) => ring.runOnce(editedPetal, text)}
+              onSaveDefault={(text) => ring.saveDefault(editedPetal, text)}
+              onReset={() => ring.resetPetal(editedPetal)}
+              onClose={closePanel}
+            />
+          ) : null}
+          {panel.kind === "ask" ? (
+            <ApertureAskInput
+              mode={panel.mode}
+              onSubmit={(text) => ring.submitAsk(panel.mode, text)}
+            />
+          ) : null}
+          {panel.kind === "manager" ? (
+            <ApertureActionManager
+              ring={ring.storage}
+              selectedSkinId={ring.selectedSkinId}
+              onSelectSkin={ring.setSkinId}
+              onClose={closePanel}
+            />
+          ) : null}
+          {panel.kind === "more" ? (
+            <ApertureOverflowList petals={ring.overflowPetals} onPick={ring.pressPetal} />
+          ) : null}
+        </div>
+      </div>
+  );
+}

@@ -91,6 +91,15 @@ export interface ApertureSelection {
   readonly end: number;
   readonly context: string;
   readonly markdown?: string | undefined;
+  /** Where the selection sits in the host's viewport, so the ring can open beside it. */
+  readonly anchor?: ApertureAnchor | undefined;
+}
+
+export interface ApertureAnchor {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 export interface ApertureTurn {
