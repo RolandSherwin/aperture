@@ -749,9 +749,21 @@ describe("expandSelectionScope", () => {
     expect(expanded.text).toBe("### Eviction\n\nLRU drops cold keys.");
   });
 
-  it("keeps a body phrase as a phrase for phrase-scoped actions", () => {
+  it("keeps a body phrase as a phrase and re-anchors its offsets to the markdown", () => {
+    const at = MARKDOWN.indexOf("Redis first");
     expect(
       expandSelectionScope(MARKDOWN, { text: "Redis first", start: 30, end: 41 }, "selection"),
-    ).toEqual({ scope: "phrase", text: "Redis first", start: 30, end: 41 });
+    ).toEqual({ scope: "phrase", text: "Redis first", start: at, end: at + "Redis first".length });
+  });
+
+  it("uses the quoted context to pick the right repeat of a phrase", () => {
+    const doc = "Use the cache. It is warm.\n\nLater the cache is cold, so rebuild the cache.";
+    const second = doc.indexOf("cache is cold");
+    const scoped = expandSelectionScope(
+      doc,
+      { text: "cache", start: 0, end: 5, context: "Later the cache is cold" },
+      "selection",
+    );
+    expect(scoped.start).toBe(second);
   });
 });

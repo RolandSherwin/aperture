@@ -12,5 +12,5 @@ export default defineConfig({
       "@aperture/ui": at("./packages/ui/src/index.ts"),
     },
   },
-  test: { include: ["packages/**/*.test.{ts,tsx}", "adapters/**/*.test.{ts,tsx}"], environment: "node" },
+  test: { include: ["packages/**/*.test.{ts,tsx}", "adapters/**/*.test.{ts,tsx}", "tests/**/*.test.ts"], environment: "node" },
 });

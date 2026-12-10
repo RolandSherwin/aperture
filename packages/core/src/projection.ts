@@ -14,6 +14,7 @@ import {
   markdownBlockEnds,
   sectionSpan,
 } from "./markdownSpans.ts";
+import { reanchorQuote } from "./reanchor.ts";
 import type { AperturePetalScope, ApertureTurn } from "./types.ts";
 
 export interface ApertureBatchSlot {
@@ -232,14 +233,23 @@ export interface ApertureScopedSelection {
 
 export function expandSelectionScope(
   markdown: string | undefined,
-  selection: { readonly text: string; readonly start: number; readonly end: number },
+  selection: {
+    readonly text: string;
+    readonly start: number;
+    readonly end: number;
+    readonly context?: string | undefined;
+  },
   scope: AperturePetalScope,
 ): ApertureScopedSelection {
-  const phrase: ApertureScopedSelection = { scope: "phrase", ...selection };
+  const { text, start, end } = selection;
+  const phrase: ApertureScopedSelection = { scope: "phrase", text, start, end };
   if (!markdown) return phrase;
-  const span = locateCitedSpan(markdown, selection.text, selection.start);
+  // Quote plus surrounding context, so a repeated phrase and shifted offsets still find their place.
+  const span = reanchorQuote(markdown, { text, start, context: selection.context ?? "" });
   if (!span) return phrase;
-  if (scope !== "section" && !isHeadingSpan(markdown, span)) return phrase;
+  if (scope !== "section" && !isHeadingSpan(markdown, span)) {
+    return { ...phrase, start: span.start, end: span.end };
+  }
   const section = sectionSpan(markdown, span) ?? blockSpan(markdown, span);
   return {
     scope: "section",

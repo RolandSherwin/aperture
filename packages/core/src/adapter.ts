@@ -65,3 +65,24 @@ export const APERTURE_HOST_ADAPTER_MEMBERS = [
   "formatCitation",
   "extractCitationText",
 ] as const satisfies ReadonlyArray<keyof ApertureHostAdapter>;
+
+/** Lists what an object is missing to be an {@link ApertureHostAdapter}; empty means it conforms. */
+export function checkApertureHostAdapter(candidate: unknown): string[] {
+  if (typeof candidate !== "object" || candidate === null) return ["adapter is not an object"];
+  const record = candidate as Record<string, unknown>;
+  const problems: string[] = [];
+  for (const member of APERTURE_HOST_ADAPTER_MEMBERS) {
+    if (member === "storage") {
+      const storage = record["storage"] as Record<string, unknown> | undefined;
+      for (const method of ["get", "set", "subscribe"]) {
+        if (typeof storage?.[method] !== "function") problems.push(`storage.${method} is missing`);
+      }
+    } else if (typeof record[member] !== "function") {
+      problems.push(`${member} is missing`);
+    }
+  }
+  const extra = Object.keys(record).filter(
+    (key) => !(APERTURE_HOST_ADAPTER_MEMBERS as ReadonlyArray<string>).includes(key),
+  );
+  return [...problems, ...extra.map((key) => `${key} is not part of the contract`)];
+}
