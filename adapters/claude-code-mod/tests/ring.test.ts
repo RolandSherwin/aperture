@@ -43,7 +43,7 @@ test('a rewrite is appended-only and cache-safe, and lands as an in-place diff',
   await band.press({ key: 'action-tighten' })
 
   expect(forks.length).toBe(1)
-  expect(forks[0].effort).toBeUndefined()
+  expect(Object.keys(forks[0])).toEqual(['prompt'])
   expect(forks[0].prompt).toContain('The cache is warm.')
 
   for (const surface of SURFACES) {
