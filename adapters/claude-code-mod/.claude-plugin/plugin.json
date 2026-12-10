@@ -1,0 +1,6 @@
+{
+  "name": "aperture",
+  "version": "0.1.0",
+  "description": "Aperture action ring: rewrite the selected transcript text append-only and diff it in place",
+  "author": { "name": "Aperture" }
+}
