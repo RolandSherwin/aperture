@@ -9,6 +9,25 @@ Chat traps a plan in an append-only scroll: to go deeper you ask a follow-up, an
 
 `Undo`, `Reset`, `Live` / `Demo` and `Light` / `Dark` sit in the footer; `Esc` cancels a running operation.
 
+## Monorepo layout
+
+| Path | What it is |
+| --- | --- |
+| `packages/core` | `@aperture/core`: pure TypeScript (codec, projection, word diff, markdown spans, queue, dispatch, redirect predictor, ring geometry, shortcuts, default petals, ring storage) and the typed eight-member `ApertureHostAdapter` contract. No React, DOM, host or storage imports. |
+| `packages/ui` | `@aperture/ui`: React components, five ring skins, a Shadow DOM mount, bundled CSS and the single `useAperture(adapter)` controller. |
+| `adapters/t3-custom-frontend` | A T3 Code Custom Frontend built on the two packages. See its README for the install steps. |
+
+Host contract (`subscribeTurns`, `subscribeSelection`, `send`, `mountTurnOverlay`, `subscribeKeys`,
+`storage`, `formatCitation`, `extractCitationText`): a host implements these eight members and
+Aperture never imports from the host. Selections carry the quote, its offset and its surrounding
+context, so an edit finds its passage again after earlier edits move every offset.
+
+```bash
+npm install
+npm run verify      # unit + boundary + projection tests, typecheck and production builds (about 2s)
+npm run build:t3    # adapters/t3-custom-frontend/dist
+```
+
 ## Quick start
 
 ```bash

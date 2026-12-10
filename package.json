@@ -7,8 +7,13 @@
     "dev": "vite --port 5180",
     "bridge": "node --experimental-strip-types server/bridge.ts",
     "dev:live": "npm run bridge & npm run dev",
+    "typecheck": "node scripts/parallel.mjs \"tsc --noEmit\" \"tsc -p packages/core\" \"tsc -p packages/ui\" \"tsc -p adapters/t3-custom-frontend\"",
+    "test:unit": "vitest run",
     "build": "tsc --noEmit && vite build",
-    "verify": "node --experimental-strip-types scripts/verify.ts && npm run build"
+    "build:ui": "vite build --config packages/ui/vite.config.ts",
+    "build:t3": "vite build --config adapters/t3-custom-frontend/vite.config.ts",
+    "build:all": "node scripts/parallel.mjs \"vite build\" \"npm run build:ui\" \"npm run build:t3\"",
+    "verify": "node scripts/parallel.mjs \"node --experimental-strip-types scripts/verify.ts\" \"npm run typecheck\" \"npm run build:all\" && npm run test:unit"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",
