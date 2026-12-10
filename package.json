@@ -4,22 +4,27 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --port 5180",
-    "bridge": "node --experimental-strip-types server/bridge.ts",
-    "dev:live": "npm run bridge & npm run dev",
-    "build": "tsc --noEmit && vite build",
-    "verify": "node --experimental-strip-types scripts/verify.ts && npm run build"
+    "typecheck": "node scripts/parallel.mjs \"tsc -p packages/core\" \"tsc -p packages/ui\" \"tsc -p adapters/t3-custom-frontend\"",
+    "test:unit": "vitest run",
+    "build:ui": "vite build --config packages/ui/vite.config.ts",
+    "build:t3": "vite build --config adapters/t3-custom-frontend/vite.config.ts",
+    "build:all": "node scripts/parallel.mjs \"npm run build:ui\" \"npm run build:t3\"",
+    "verify": "npm run typecheck && npm run build:all && npm run test:unit"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "mermaid": "^11.4.0"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.4.1",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5.8.3",
-    "vite": "^6.3.5"
+    "vite": "^6.3.5",
+    "vitest": "^5.1.2"
   }
 }
