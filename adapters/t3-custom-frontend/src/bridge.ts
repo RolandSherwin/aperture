@@ -5,6 +5,7 @@ interface T3DesktopBridge {
   getLocalEnvironmentBootstraps(): ReadonlyArray<{
     readonly id: string;
     readonly httpBaseUrl: string | null;
+    readonly wsBaseUrl?: string | null;
     readonly bootstrapToken?: string;
   }>;
   getLocalEnvironmentBearerToken(): Promise<string>;
@@ -12,6 +13,7 @@ interface T3DesktopBridge {
 
 export interface T3Environment {
   readonly httpBaseUrl: string;
+  readonly wsBaseUrl: string;
   readonly token: string | null;
 }
 
@@ -30,7 +32,9 @@ export async function resolveEnvironment(): Promise<T3Environment> {
   const local = bridge.getLocalEnvironmentBootstraps().find((entry) => entry.httpBaseUrl);
   if (!local?.httpBaseUrl) throw new Error("T3 Code has no local backend running.");
   const token = await bridge.getLocalEnvironmentBearerToken().catch(() => local.bootstrapToken ?? null);
-  return { httpBaseUrl: local.httpBaseUrl.replace(/\/$/u, ""), token };
+  const httpBaseUrl = local.httpBaseUrl.replace(/\/$/u, "");
+  const wsBaseUrl = local.wsBaseUrl || httpBaseUrl.replace(/^http/u, "ws");
+  return { httpBaseUrl, wsBaseUrl, token };
 }
 
 export async function getJson(environment: T3Environment, path: string, signal?: AbortSignal): Promise<unknown> {

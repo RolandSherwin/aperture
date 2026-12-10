@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 
 import { getJson, resolveEnvironment, type T3Environment } from "./bridge";
 import { createPolledThreadFeed } from "./feed";
+import { renderMermaid } from "./mermaid";
 import { createT3Adapter, ORIGINAL_ATTR, SLOT_ATTR, TURN_ATTR } from "./t3Host";
+import { sendTurn } from "./t3Rpc";
 import { decodeShellThreads, extractBlockquoteCitation, type T3ThreadSummary } from "./t3Wire";
 
 const route = () => decodeURIComponent(window.location.hash.replace(/^#\/?thread\//u, "")) || null;
@@ -27,24 +29,19 @@ function Notice({ title, detail }: { title: string; detail?: string }) {
   );
 }
 
-/** T3 takes new turns over WebSocket RPC; this build hands the prompt over on the clipboard. */
-async function handOffPrompt(prompt: string, announce: (text: string) => void) {
-  try {
-    await navigator.clipboard.writeText(prompt);
-    announce("Edit request copied. Paste it into this thread's T3 composer and send; the edit lands here in place.");
-  } catch {
-    announce("Could not reach the clipboard. Select the request below and paste it into the T3 composer.");
-  }
-}
-
 function ThreadView({ environment, threadId }: { environment: T3Environment; threadId: string }) {
   const feed = useMemo(() => createPolledThreadFeed(environment, threadId), [environment, threadId]);
   const [turns, setTurns] = useState<ReadonlyArray<ApertureTurn>>([]);
   const [message, setMessage] = useState<string | null>(null);
   useEffect(() => feed.subscribe(setTurns), [feed]);
   useEffect(() => {
-    const adapter = createT3Adapter({ feed, send: (prompt) => void handOffPrompt(prompt, setMessage) });
-    const mount = mountAperture(adapter, { threadKey: `${environment.httpBaseUrl}:${threadId}` });
+    const adapter = createT3Adapter({ feed, send: (prompt) =>
+        void sendTurn(environment, threadId, prompt).then(
+          () => setMessage(null),
+          (failure: unknown) => setMessage(failure instanceof Error ? failure.message : String(failure)),
+        ),
+    });
+    const mount = mountAperture(adapter, { threadKey: `${environment.httpBaseUrl}:${threadId}`, renderMermaid });
     return mount.dispose;
   }, [feed, environment, threadId]);
   // An edit request and its reply fold into the turn they edit, so they get no row of their own.
