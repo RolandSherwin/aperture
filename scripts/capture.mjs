@@ -12,8 +12,10 @@ import { launchReplay } from "./replayBrowser.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const FPS = 60;
 const FRAME_MS = 1000 / FPS;
-const USAGE = "usage: node scripts/capture.mjs <trace> [--skin <id>] [--out <path>]\n" +
-  "  Films adapters/replay/traces/<trace>.json in scripted play to build/<trace>.mp4 (1920x1080, 60 fps, h264).";
+const SCHEMES = ["light", "dark"];
+const USAGE = "usage: node scripts/capture.mjs <trace> [--skin <id>] [--scheme light|dark] [--out <path>]\n" +
+  "  Films adapters/replay/traces/<trace>.json in scripted play to build/<trace>.mp4 (1920x1080, 60 fps, h264),\n" +
+  "  with the page seeing the OS colour scheme --scheme (default light).";
 
 function usage(message) {
   console.error(`capture: ${message}\n${USAGE}`);
@@ -21,19 +23,21 @@ function usage(message) {
 }
 
 function parseArgs(argv) {
-  const options = { trace: undefined, skin: undefined, out: undefined };
+  const options = { trace: undefined, skin: undefined, scheme: "light", out: undefined };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") {
       console.log(USAGE);
       process.exit(0);
     }
-    if (arg === "--skin" || arg === "--out") {
+    if (arg === "--skin" || arg === "--scheme" || arg === "--out") {
       const value = argv[++i];
-      if (!value || value.startsWith("--")) usage(`${arg} needs a value, e.g. ${arg} ${arg === "--skin" ? "halo" : "build/clip.mp4"}`);
+      const example = { "--skin": "halo", "--scheme": "dark", "--out": "build/clip.mp4" }[arg];
+      if (!value || value.startsWith("--")) usage(`${arg} needs a value, e.g. ${arg} ${example}`);
+      if (arg === "--scheme" && !SCHEMES.includes(value)) usage(`--scheme is light or dark, not "${value}"`);
       options[arg.slice(2)] = value;
     } else if (arg.startsWith("-")) {
-      usage(`unknown option ${arg}; the options are --skin and --out`);
+      usage(`unknown option ${arg}; the options are --skin, --scheme and --out`);
     } else if (options.trace) {
       usage(`one trace only (got "${options.trace}" and "${arg}")`);
     } else {
@@ -161,11 +165,17 @@ function encoder(path) {
   return { write, end, kill: () => ffmpeg.kill("SIGKILL"), exited };
 }
 
-async function capture({ trace, skin, out }) {
+async function capture({ trace, skin, scheme, out }) {
   const target = resolve(out ?? join(root, "build", `${trace}.mp4`));
   mkdirSync(dirname(target), { recursive: true });
   const temp = `${target}.partial-${process.pid}.mp4`;
-  const replay = await launchReplay({ trace, skin, play: "scripted", viewport: { width: 1920, height: 1080 } });
+  const replay = await launchReplay({
+    trace,
+    skin,
+    play: "scripted",
+    viewport: { width: 1920, height: 1080 },
+    colorScheme: scheme,
+  });
   const settle = trackRequests(replay.page);
   const video = encoder(temp);
   video.exited.catch(() => {});

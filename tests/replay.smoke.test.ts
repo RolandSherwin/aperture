@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 // @ts-expect-error: a plain ES module shared with the capture script; it carries no types.
-import { launchReplay, playToEnd } from "../scripts/replayBrowser.mjs";
+import { launchReplay, playToEnd, playUntil } from "../scripts/replayBrowser.mjs";
+
+type Scheme = "light" | "dark";
+type Locator = import("playwright-core").Locator;
 
 interface Replay {
   readonly page: import("playwright-core").Page;
@@ -9,11 +12,25 @@ interface Replay {
   readonly close: () => Promise<void>;
 }
 
+interface PlayOptions {
+  readonly skin?: string;
+  /** Runs on the paused page before the script plays to its end, e.g. to stop while the Ring is open. */
+  readonly midway?: (replay: Replay) => Promise<void>;
+}
+
 /** Plays a trace's script to its end on the controlled clock and hands the page over for checks. */
-async function played(trace: string, check: (replay: Replay) => Promise<void>) {
-  const replay: Replay = await launchReplay({ trace, play: "scripted", viewport: { width: 1280, height: 800 } });
+async function played(trace: string, scheme: Scheme, check: (replay: Replay) => Promise<void>, options: PlayOptions = {}) {
+  const replay: Replay = await launchReplay({
+    trace,
+    skin: options.skin,
+    play: "scripted",
+    viewport: { width: 1280, height: 800 },
+    colorScheme: scheme,
+  });
   try {
+    await options.midway?.(replay);
     await playToEnd(replay.page);
+    await settled(replay);
     await check(replay);
     const state = await replay.page.evaluate(() => ({ ...document.documentElement.dataset }));
     expect(state["replay"]).toBe("done");
@@ -24,35 +41,199 @@ async function played(trace: string, check: (replay: Replay) => Promise<void>) {
   }
 }
 
+const settled = (replay: Replay) => replay.page.waitForFunction(apertureSettled, undefined, { timeout: 5_000 });
+
 const visible = (replay: Replay, scope: string, text: string) =>
   replay.page.locator(scope).getByText(text).filter({ visible: true }).count();
 
+interface Contrast {
+  readonly ratio: number;
+  readonly fg: string;
+  readonly bg: string;
+  readonly text: string;
+}
+
+/**
+ * WCAG 2.x contrast of an element's text against what it is painted on, measured in the page.
+ * The background is the element's own and its ancestors' `background-color`s (crossing shadow
+ * roots to their hosts), composited over the first opaque one, else over the page's Canvas. Text
+ * inside a Mermaid node sits on the node shape's `fill`, composited over the diagram's background.
+ * The text colour is `color` (HTML) or `fill` (SVG text), its alpha scaled by ancestor opacity.
+ */
+function contrastOf(target: Element): Contrast {
+  type Rgba = readonly [number, number, number, number];
+  const parse = (value: string): Rgba => {
+    const css = value.trim();
+    const rgb = /^rgba?\((.*)\)$/.exec(css);
+    const srgb = /^color\(srgb\s+(.*)\)$/.exec(css);
+    const parts = (rgb ?? srgb)?.[1]!.split(/[\s,/]+/).filter(Boolean).map(Number);
+    if (!parts || parts.length < 3 || parts.some(Number.isNaN)) throw new Error(`cannot parse the colour "${css}"`);
+    const scale = rgb ? 1 : 255;
+    return [parts[0]! * scale, parts[1]! * scale, parts[2]! * scale, parts[3] ?? 1];
+  };
+  /** `top` alpha-composited over an opaque `base`. */
+  const over = (top: Rgba, base: Rgba): Rgba => {
+    const a = top[3];
+    return [top[0] * a + base[0] * (1 - a), top[1] * a + base[1] * (1 - a), top[2] * a + base[2] * (1 - a), 1];
+  };
+  const parentOf = (el: Element): Element | null => el.parentElement ?? (el.getRootNode() as ShadowRoot).host ?? null;
+  const canvas = (() => {
+    const probe = document.createElement("div");
+    probe.style.background = "Canvas";
+    document.body.append(probe);
+    const colour = parse(getComputedStyle(probe).backgroundColor);
+    probe.remove();
+    return colour;
+  })();
+  const backgroundOf = (el: Element): Rgba => {
+    const layers: Rgba[] = [];
+    for (let at: Element | null = el; at; at = parentOf(at)) {
+      const colour = parse(getComputedStyle(at).backgroundColor);
+      if (colour[3] > 0) layers.push(colour);
+      if (colour[3] >= 1) break;
+    }
+    let base = layers.at(-1)?.[3] === 1 ? layers.pop()! : canvas;
+    for (const layer of layers.reverse()) base = over(layer, base);
+    return base;
+  };
+
+  let bg: Rgba;
+  const node = target.closest("svg .node");
+  if (node) {
+    const shape = node.querySelector(".label-container") ?? node.querySelector("rect, polygon, path, circle, ellipse");
+    if (!shape) throw new Error(`the Mermaid node "${node.textContent}" has no shape`);
+    const style = getComputedStyle(shape);
+    const fill = parse(style.fill);
+    bg = over([fill[0], fill[1], fill[2], fill[3] * Number(style.fillOpacity)], backgroundOf(node.closest("svg")!));
+  } else {
+    bg = backgroundOf(target);
+  }
+  const style = getComputedStyle(target);
+  const ink = parse(target instanceof SVGElement ? style.fill : style.color);
+  let opacity = 1;
+  for (let at: Element | null = target; at; at = parentOf(at)) opacity *= Number(getComputedStyle(at).opacity);
+  const fg = over([ink[0], ink[1], ink[2], ink[3] * opacity], bg);
+
+  const luminance = (colour: Rgba) => {
+    const [r, g, b] = colour.slice(0, 3).map((channel) => {
+      const c = channel / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [light, dark] = [luminance(fg), luminance(bg)].sort((x, y) => y - x) as [number, number];
+  const show = (colour: Rgba) => `rgb(${colour.slice(0, 3).map(Math.round).join(", ")})`;
+  return {
+    ratio: Math.round(((light + 0.05) / (dark + 0.05)) * 100) / 100,
+    fg: show(fg),
+    bg: show(bg),
+    text: (target.textContent ?? "").trim().slice(0, 48),
+  };
+}
+
+/** The first visible text on the card that holds a diagram, outside the diagram itself. */
+function cardTextOf(diagram: Element): Element {
+  const parentOf = (el: Element): Element | null => el.parentElement ?? (el.getRootNode() as ShadowRoot).host ?? null;
+  let card: Element | null = diagram;
+  const transparent = (colour: string) => /^transparent$|[,/]\s*0\)$/.test(colour);
+  while (card && transparent(getComputedStyle(card).backgroundColor)) card = parentOf(card);
+  if (!card) throw new Error("the diagram sits on no card");
+  const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+    const owner = text.parentElement!;
+    if (!text.textContent?.trim() || diagram.contains(owner) || owner.closest("svg")) continue;
+    if (owner.getClientRects().length > 0) return owner;
+  }
+  throw new Error("the diagram's card shows no text of its own");
+}
+
+async function expectLegible(scheme: Scheme, what: string, target: Locator) {
+  const { ratio, fg, bg, text } = await target.evaluate(contrastOf);
+  expect(ratio, `${scheme}: ${what} "${text}" is ${fg} on ${bg}, contrast ${ratio}`).toBeGreaterThanOrEqual(4.5);
+}
+
+/** True once a Ring is open with a petal label laid out. Runs in the page. */
+function ringShowsLabel() {
+  for (const host of document.querySelectorAll("[data-aperture-host]")) {
+    const ring = host.shadowRoot?.querySelector("[data-aperture-ring-anchor]");
+    for (const petal of ring?.querySelectorAll("[data-aperture-petal]") ?? []) {
+      if (petal.textContent?.trim() && petal.getClientRects().length > 0) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * True once every finite animation in Aperture's shadow roots (the Ring's bloom, an overlay's
+ * morph) has finished; they run on real time, not the page clock. Runs in the page.
+ */
+function apertureSettled() {
+  return [...document.querySelectorAll("[data-aperture-host], [data-aperture-slot]")].every((host) =>
+    (host.shadowRoot?.getAnimations() ?? []).every(
+      (animation) => animation.playState !== "running" || !Number.isFinite(animation.effect?.getComputedTiming().endTime ?? Infinity),
+    ),
+  );
+}
+
+/** Stops the script while the Ring is open and checks the "Zoom in" petal label is legible. */
+const ringLabelLegible = (scheme: Scheme) => async (replay: Replay) => {
+  await playUntil(replay.page, ringShowsLabel);
+  await settled(replay);
+  const label = replay.page.locator("[data-aperture-ring-anchor]").getByText("Zoom in", { exact: true }).filter({ visible: true });
+  expect(await label.count()).toBeGreaterThan(0);
+  await expectLegible(scheme, "Ring petal label", label.first());
+};
+
 const overlay = '[data-aperture-turn="turn-2"] [data-aperture-slot]';
 const turn = '[data-aperture-turn="turn-2"]';
+const diagramSvg = `${overlay} [data-aperture-mermaid="rendered"] svg`;
 
-describe("replay page (run `npm run build:replay` first)", () => {
-  it("rewrites the selected sentence in place", async () => {
-    await played("rewrite", async (replay) => {
-      expect(await visible(replay, overlay, "Jitter spreads the misses across the window")).toBe(1);
-      expect(await visible(replay, turn, "so popular keys do not all expire in the same second")).toBe(0);
-    });
-  }, 60_000);
+describe.each<Scheme>(["light", "dark"])("replay page in the %s scheme (run `npm run build:replay` first)", (scheme) => {
+  it("rewrites the selected sentence in place, legibly, with the Ring legible on the way", async () => {
+    await played(
+      "rewrite",
+      scheme,
+      async (replay) => {
+        expect(await visible(replay, overlay, "Jitter spreads the misses across the window")).toBe(1);
+        expect(await visible(replay, turn, "so popular keys do not all expire in the same second")).toBe(0);
+        const rewritten = replay.page.locator(overlay).getByText("Jitter spreads the misses across the window");
+        await expectLegible(scheme, "rewritten overlay text", rewritten);
+        // An unselected paragraph of the same answer: the overlay still shows the whole turn.
+        expect(await visible(replay, overlay, "Invalidate on writes as well as on expiry.")).toBe(1);
+        await expectLegible(scheme, "unselected overlay text", replay.page.locator(overlay).getByText("Invalidate on writes as well as on expiry."));
+      },
+      { midway: ringLabelLegible(scheme) },
+    );
+  }, 90_000);
 
   it("applies three queued edits as one batch", async () => {
-    await played("batch", async (replay) => {
+    await played("batch", scheme, async (replay) => {
       expect(await visible(replay, overlay, "Staff pay with real cards")).toBe(1);
       expect(await visible(replay, overlay, "fix the stop thresholds before the numbers arrive")).toBe(1);
       expect(await visible(replay, overlay, "Weekend and Monday traffic shows problems a quiet Tuesday hides.")).toBe(1);
       expect(await visible(replay, turn, "Staff accounts exercise the full flow")).toBe(0);
       expect(await replay.page.locator('[role="region"]').count()).toBe(0);
+      await expectLegible(scheme, "rewritten batch sentence", replay.page.locator(overlay).getByText("Staff pay with real cards"));
     });
-  }, 60_000);
+  }, 90_000);
 
-  it("unfolds a passage into an inline Mermaid diagram", async () => {
-    await played("diagram", async (replay) => {
-      const diagram = replay.page.locator(`${overlay} [data-aperture-mermaid="rendered"] svg`);
+  it("unfolds a passage into an inline Mermaid diagram, legible on its card", async () => {
+    await played("diagram", scheme, async (replay) => {
+      const diagram = replay.page.locator(diagramSvg);
       await diagram.waitFor({ state: "visible", timeout: 15_000 });
       expect(await visible(replay, overlay, "Dead-letter queue")).toBeGreaterThan(0);
+      await expectLegible(scheme, "Mermaid node label", replay.page.locator(`${diagramSvg} .node`).getByText("Dead-letter queue"));
+      // A prose paragraph of the same answer, outside the diagram.
+      const prose = "Each job enters the queue with an attempt count of zero.";
+      expect(await visible(replay, overlay, prose)).toBe(1);
+      await expectLegible(scheme, "overlay prose beside the diagram", replay.page.locator(overlay).getByText(prose));
+      const cardText = await replay.page.locator(`${overlay} [data-aperture-mermaid="rendered"]`).evaluateHandle(cardTextOf);
+      const { ratio, fg, bg, text } = await cardText.evaluate(contrastOf);
+      expect(ratio, `${scheme}: diagram card text "${text}" is ${fg} on ${bg}, contrast ${ratio}`).toBeGreaterThanOrEqual(4.5);
     });
-  }, 60_000);
+  }, 90_000);
+
+  it("shows a legible Ring label in the lens skin", async () => {
+    await played("diagram", scheme, async () => {}, { skin: "lens", midway: ringLabelLegible(scheme) });
+  }, 90_000);
 });

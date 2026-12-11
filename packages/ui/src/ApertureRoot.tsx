@@ -118,19 +118,11 @@ function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeo
   );
 }
 
-export function ApertureRoot({
-  adapter,
-  options,
-  dark = false,
-}: {
-  adapter: ApertureDomAdapter;
-  options?: UseApertureOptions;
-  dark?: boolean;
-}) {
+export function ApertureRoot({ adapter, options }: { adapter: ApertureDomAdapter; options?: UseApertureOptions }) {
   const controller = useAperture(adapter, options);
   return (
     <ApertureHostProvider host={controller.host}>
-      <div className={`aperture-root ${dark ? "dark" : ""}`}>
+      <div className="aperture-root">
         <ApertureSurface controller={controller} adapter={adapter} />
       </div>
     </ApertureHostProvider>

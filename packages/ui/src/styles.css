@@ -1,12 +1,12 @@
 /* @aperture/ui bundled styles. Compiled with Tailwind v4 and mounted inside the Shadow DOM, so the
    host page's styles never reach in and these never leak out. */
+/* Base sits under the utilities, so the button reset below never beats a class. */
+@layer properties, theme, base, utilities;
 @import "tailwindcss/theme" layer(theme);
 @import "tailwindcss/utilities" layer(utilities);
 @source "./**/*.{ts,tsx}";
 
-@custom-variant dark (&:is(.dark, .dark *));
-
-@theme {
+@theme inline {
   --color-background: var(--aperture-page);
   --color-foreground: var(--aperture-ink);
   --color-muted-foreground: var(--aperture-ink-muted);
@@ -20,10 +20,16 @@
   --color-popover-foreground: var(--aperture-ink);
   --color-primary: var(--aperture-inverse);
   --color-primary-foreground: var(--aperture-inverse-ink);
-  --animate-aperture-bloom: aperture-bloom 220ms var(--ease-aperture) both;
-  --animate-aperture-chip: aperture-chip 200ms var(--ease-aperture) both;
-  --animate-aperture-morph: aperture-morph 360ms var(--ease-aperture) both;
-  --animate-aperture-reveal: aperture-reveal 1.2s var(--ease-aperture) both;
+  /* The smallest step: orbit and halo labels, hints and field errors. 11px is the floor. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  /* Each keyframe set ends on the element's own style, so nothing fills forwards: an animation
+     held in effect after it ends keeps its element a backdrop root, and glass inside it would blur
+     an empty layer instead of the page. */
+  --animate-aperture-bloom: aperture-bloom 220ms var(--ease-aperture) backwards;
+  --animate-aperture-chip: aperture-chip 200ms var(--ease-aperture) backwards;
+  --animate-aperture-morph: aperture-morph 360ms var(--ease-aperture) backwards;
+  --animate-aperture-reveal: aperture-reveal 1.2s var(--ease-aperture) backwards;
   --ease-aperture: cubic-bezier(0.23, 1, 0.32, 1);
   --shadow-aperture-ring:
     0 2px 6px -2px var(--aperture-shadow), 0 14px 32px -14px var(--aperture-shadow),
@@ -73,104 +79,73 @@
   }
 }
 
+/* Host colours: every colour below is mixed from these three. Unset, ink and surface are the page's
+   own CanvasText and Canvas, which resolve under the page's color-scheme (it inherits through the
+   shadow boundary), so Aperture follows the page in either scheme with no palette of its own. */
 .aperture-root {
-  --aperture-glass: rgb(255 255 255 / 0.72);
-  --aperture-glass-strong: rgb(255 255 255 / 0.84);
-  --aperture-sheen: linear-gradient(135deg, rgb(255 255 255 / 0.68), rgb(235 244 255 / 0.22));
-  --aperture-frost: blur(26px) saturate(210%) brightness(1.06);
-  --aperture-specular: rgb(255 255 255 / 0.92);
-  --aperture-edge: rgb(15 23 42 / 0.12);
-  --aperture-ink: #111318;
-  --aperture-ink-muted: rgb(17 19 24 / 0.62);
-  --aperture-active: rgb(232 243 255 / 0.9);
-  --aperture-active-ink: #0b1a2e;
-  --aperture-glow: rgb(96 175 250 / 0.42);
-  --aperture-halo-from: rgb(125 211 252 / 0.75);
-  --aperture-halo-to: rgb(165 180 252 / 0.4);
-  --aperture-shadow: rgb(15 23 42 / 0.18);
-  --aperture-diff-add: rgb(16 185 129 / 0.16);
-  --aperture-satin-from: rgb(255 255 255 / 0.96);
-  --aperture-satin-to: rgb(238 242 247 / 0.9);
-  --aperture-plate: rgb(255 255 255 / 0.88);
-  --aperture-plate-rim: rgb(203 213 225 / 0.9);
-  --aperture-hub: rgb(247 249 251 / 0.94);
-  --aperture-ice-from: rgb(206 228 252 / 0.98);
-  --aperture-ice-to: rgb(232 242 253 / 0.9);
-  --aperture-ice-rim: rgb(132 180 232 / 0.85);
-  --aperture-pearl: #ffffff;
-  --aperture-track: rgb(255 255 255 / 0.92);
-  --aperture-metal-dark: rgb(176 182 192);
-  --aperture-metal-light: rgb(247 248 250);
-  --aperture-sector-from: rgb(255 255 255 / 0.96);
-  --aperture-sector-to: rgb(238 242 247 / 0.9);
-  --aperture-bloom: rgb(96 165 250 / 0.28);
-  --aperture-orbit-frost: rgb(255 255 255 / 0.94);
-  --aperture-option: rgb(248 250 253 / 0.96);
-  --aperture-option-edge: rgb(15 23 42 / 0.14);
-  --aperture-chip-shadow:
-    0 1px 2px rgb(15 23 42 / 0.08), 0 8px 20px -4px rgb(15 23 42 / 0.13),
-    inset 0 1px 0 rgb(255 255 255 / 0.9);
-  --aperture-inverse: rgb(31 34 41 / 0.95);
-  --aperture-inverse-ink: #ffffff;
-  --aperture-signal: #ff4b1f;
-  --aperture-signal-wash: rgb(255 75 31 / 0.1);
-  --aperture-signal-glow: rgb(255 75 31 / 0.32);
-  --aperture-groove: rgb(188 193 201);
-  --aperture-bezel: rgb(208 212 218);
-  --aperture-bezel-hi: rgb(251 251 252);
-  --aperture-lens-face: rgb(234 236 240);
-  --aperture-lens: rgb(226 229 234);
-  --aperture-tick: rgb(72 77 86 / 0.72);
+  --aperture-ink: var(--aperture-host-ink, CanvasText);
+  --aperture-surface: var(--aperture-host-surface, Canvas);
+  --aperture-accent: var(--aperture-host-accent, #3b82f6);
 
-  @variant dark {
-    --aperture-glass: rgb(18 22 30 / 0.68);
-    --aperture-glass-strong: rgb(22 27 36 / 0.82);
-    --aperture-sheen: linear-gradient(135deg, rgb(255 255 255 / 0.16), rgb(148 185 255 / 0.04));
-    --aperture-frost: blur(26px) saturate(180%) brightness(0.9);
-    --aperture-specular: rgb(255 255 255 / 0.28);
-    --aperture-edge: rgb(214 228 255 / 0.24);
-    --aperture-ink: #e9edf3;
-    --aperture-ink-muted: rgb(233 237 243 / 0.62);
-    --aperture-active: rgb(241 246 252 / 0.94);
-    --aperture-active-ink: #0d0f12;
-    --aperture-glow: rgb(220 236 255 / 0.32);
-    --aperture-halo-from: rgb(255 255 255 / 0.95);
-    --aperture-halo-to: rgb(196 222 255 / 0.55);
-    --aperture-shadow: rgb(0 0 0 / 0.58);
-    --aperture-diff-add: rgb(52 211 153 / 0.2);
-    --aperture-satin-from: rgb(86 90 98 / 0.62);
-    --aperture-satin-to: rgb(46 49 56 / 0.62);
-    --aperture-plate: rgb(20 24 31 / 0.78);
-    --aperture-plate-rim: rgb(196 214 240 / 0.3);
-    --aperture-hub: rgb(7 9 13 / 0.92);
-    --aperture-ice-from: rgb(165 205 255 / 0.34);
-    --aperture-ice-to: rgb(98 122 156 / 0.22);
-    --aperture-ice-rim: rgb(190 222 255 / 0.92);
-    --aperture-pearl: rgb(226 231 239);
-    --aperture-track: rgb(255 255 255 / 0.16);
-    --aperture-metal-dark: rgb(58 62 70);
-    --aperture-metal-light: rgb(150 156 166);
-    --aperture-sector-from: rgb(34 39 48 / 0.76);
-    --aperture-sector-to: rgb(22 26 33 / 0.72);
-    --aperture-bloom: rgb(176 226 255 / 0.55);
-    --aperture-orbit-frost: rgb(26 30 38 / 0.9);
-    --aperture-option: rgb(22 26 35 / 0.94);
-    --aperture-option-edge: rgb(255 255 255 / 0.17);
-    --aperture-chip-shadow:
-      0 1px 2px rgb(0 0 0 / 0.5), 0 8px 18px -6px rgb(0 0 0 / 0.55),
-      inset 0 1px 0 rgb(255 255 255 / 0.12);
-    --aperture-inverse: rgb(244 247 251 / 0.96);
-    --aperture-inverse-ink: #0d0f12;
-    --aperture-signal: #ff5422;
-    --aperture-signal-wash: rgb(255 84 34 / 0.14);
-    --aperture-signal-glow: rgb(255 84 34 / 0.5);
-    --aperture-groove: rgb(12 13 16);
-    --aperture-bezel: rgb(36 39 45);
-    --aperture-bezel-hi: rgb(88 93 102);
-    --aperture-lens-face: rgb(26 28 33);
-    --aperture-lens: rgb(9 10 13);
-    --aperture-tick: rgb(226 231 239 / 0.7);
-  }
+  /* Light and shade. A highlight is lighter, and a shadow darker, than the surface in both schemes,
+     but which of ink and surface is the lighter swaps with the scheme, so no mix of the two alone
+     can give them. Lit mixes white into the surface: white on a light page, a raised grey on a dark
+     one. Shade mixes black in: a mid grey that stays faint on a light page, near-black on a dark one. */
+  --aperture-lit: color-mix(in srgb, var(--aperture-surface) 76%, white);
+  --aperture-shade: color-mix(in srgb, var(--aperture-surface) 60%, black);
+
+  --aperture-glass: color-mix(in srgb, var(--aperture-surface) 72%, transparent);
+  --aperture-glass-strong: color-mix(in srgb, var(--aperture-surface) 84%, transparent);
+  --aperture-sheen: linear-gradient(
+    135deg,
+    color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 33%, var(--aperture-lit)) 68%, transparent),
+    color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 92%, var(--aperture-accent)) 22%, transparent)
+  );
+  --aperture-frost: blur(26px) saturate(210%) brightness(1.06);
+  --aperture-specular: var(--aperture-lit);
+  --aperture-edge: color-mix(in srgb, var(--aperture-ink) 14%, transparent);
+  --aperture-ink-muted: color-mix(in srgb, var(--aperture-ink) 62%, transparent);
+  --aperture-active: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 84%, var(--aperture-accent)) 92%, transparent);
+  --aperture-active-ink: color-mix(in srgb, var(--aperture-ink) 88%, var(--aperture-accent));
+  --aperture-glow: color-mix(in srgb, var(--aperture-accent) 42%, transparent);
+  --aperture-halo-from: color-mix(in srgb, color-mix(in srgb, var(--aperture-accent) 60%, var(--aperture-lit)) 80%, transparent);
+  --aperture-halo-to: color-mix(in srgb, color-mix(in srgb, var(--aperture-accent) 40%, var(--aperture-lit)) 45%, transparent);
+  --aperture-shadow: color-mix(in srgb, var(--aperture-shade) 45%, transparent);
+  --aperture-diff-add: color-mix(in srgb, var(--aperture-accent) 18%, transparent);
+  --aperture-satin-from: color-mix(in srgb, var(--aperture-lit) 92%, transparent);
+  --aperture-satin-to: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 93%, var(--aperture-ink)) 88%, transparent);
+  --aperture-plate: color-mix(in srgb, var(--aperture-surface) 86%, transparent);
+  --aperture-plate-rim: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 80%, var(--aperture-ink)) 90%, transparent);
+  --aperture-hub: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 90%, var(--aperture-shade)) 94%, transparent);
+  --aperture-ice-from: color-mix(in srgb, color-mix(in srgb, var(--aperture-accent) 25%, var(--aperture-lit)) 90%, transparent);
+  --aperture-ice-to: color-mix(in srgb, color-mix(in srgb, var(--aperture-accent) 10%, var(--aperture-surface)) 90%, transparent);
+  --aperture-ice-rim: color-mix(in srgb, color-mix(in srgb, var(--aperture-accent) 60%, var(--aperture-lit)) 88%, transparent);
+  --aperture-pearl: color-mix(in srgb, var(--aperture-surface) 20%, white);
+  --aperture-track: color-mix(in srgb, var(--aperture-lit) 92%, transparent);
+  --aperture-metal-dark: color-mix(in srgb, var(--aperture-surface) 70%, var(--aperture-ink));
+  --aperture-metal-light: color-mix(in srgb, var(--aperture-surface) 40%, white);
+  --aperture-sector-from: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 60%, var(--aperture-lit)) 92%, transparent);
+  --aperture-sector-to: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 94%, var(--aperture-ink)) 88%, transparent);
+  --aperture-bloom: color-mix(in srgb, color-mix(in srgb, var(--aperture-accent) 70%, var(--aperture-lit)) 36%, transparent);
+  --aperture-orbit-frost: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 84%, var(--aperture-lit)) 92%, transparent);
+  --aperture-option: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 95%, var(--aperture-accent)) 95%, transparent);
+  --aperture-option-edge: color-mix(in srgb, var(--aperture-ink) 16%, transparent);
+  --aperture-chip-shadow:
+    0 1px 2px color-mix(in srgb, var(--aperture-shade) 24%, transparent),
+    0 8px 20px -4px color-mix(in srgb, var(--aperture-shade) 36%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--aperture-specular) 60%, transparent);
+  --aperture-inverse: color-mix(in srgb, color-mix(in srgb, var(--aperture-ink) 94%, var(--aperture-surface)) 95%, transparent);
+  --aperture-inverse-ink: var(--aperture-surface);
+  /* The one brand constant: the Lens skin's signal orange reads on any surface. */
+  --aperture-signal: #ff4b1f;
+  --aperture-signal-wash: color-mix(in srgb, var(--aperture-signal) 12%, transparent);
+  --aperture-signal-glow: color-mix(in srgb, var(--aperture-signal) 40%, transparent);
+  --aperture-groove: color-mix(in srgb, var(--aperture-surface) 35%, var(--aperture-shade));
+  --aperture-bezel: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 70%, var(--aperture-shade)) 90%, var(--aperture-ink));
+  --aperture-bezel-hi: var(--aperture-lit);
+  --aperture-lens-face: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 88%, var(--aperture-shade)) 96%, var(--aperture-ink));
+  --aperture-lens: color-mix(in srgb, var(--aperture-surface) 70%, var(--aperture-shade));
+  --aperture-tick: color-mix(in srgb, var(--aperture-ink) 56%, transparent);
 }
 
 @utility aperture-glass {
@@ -208,4 +183,15 @@
   -webkit-font-smoothing: antialiased;
 }
 .aperture-root *, .aperture-root *::before, .aperture-root *::after { box-sizing: border-box; }
-.aperture-root button { font: inherit; color: inherit; cursor: pointer; }
+@layer base {
+  .aperture-root button {
+    appearance: none;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+}

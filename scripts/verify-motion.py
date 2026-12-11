@@ -106,7 +106,7 @@ def frame_diffs(path):
          "metadata=print:key=lavfi.signalstats.YAVG:file=-",
          "-f", "null", "-"]
     ).stdout
-    return [float(v) for v in re.findall(r"lavfi\.signalstats\.YAVG=([\d.]+)", stdout)]
+    return [float(v) for v in re.findall(r"lavfi\.signalstats\.YAVG=([\d.]+(?:e[-+]?\d+)?)", stdout)]
 
 
 def isolated_flickers(diffs):

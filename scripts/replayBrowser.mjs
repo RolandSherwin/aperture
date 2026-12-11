@@ -35,9 +35,10 @@ export function findChrome() {
 /**
  * Serves the built replay page on loopback and opens it with Playwright's clock installed, so
  * nothing on the page moves until the caller advances time. Any request off loopback is blocked
- * and, with every page error and console error, recorded in `failures`.
+ * and, with every page error and console error, recorded in `failures`. `colorScheme` ("light" or
+ * "dark") is the OS scheme the page sees.
  */
-export async function launchReplay({ trace, skin, play = "scripted", viewport = { width: 1280, height: 800 } }) {
+export async function launchReplay({ trace, skin, play = "scripted", viewport = { width: 1280, height: 800 }, colorScheme = "light" }) {
   if (!existsSync(join(root, "adapters/replay/dist/index.html"))) {
     throw new Error("adapters/replay/dist is missing: run `npm run build:replay` first.");
   }
@@ -50,7 +51,7 @@ export async function launchReplay({ trace, skin, play = "scripted", viewport = 
   let browser;
   try {
     browser = await chromium.launch({ executablePath: findChrome(), headless: true });
-    const context = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: "no-preference" });
+    const context = await browser.newContext({ viewport, colorScheme, deviceScaleFactor: 1, reducedMotion: "no-preference" });
     const page = await context.newPage();
     const failures = [];
     await context.route("**/*", (route) => {
@@ -81,13 +82,37 @@ export async function launchReplay({ trace, skin, play = "scripted", viewport = 
   }
 }
 
+const replayDuration = async (page) => {
+  await page.waitForFunction(() => document.documentElement.dataset.replayDurationMs !== undefined);
+  return Number(await page.evaluate(() => document.documentElement.dataset.replayDurationMs));
+};
+const replayState = (page) => page.evaluate(() => document.documentElement.dataset.replay);
+
 /**
- * Plays the page's script to its end in `stepMs` slices of clock time. Each slice returns control
- * to the page, so selection events, renders and lazy chunks settle between steps.
+ * Plays the page's script to its end in `stepMs` slices of clock time, from wherever an earlier
+ * `playUntil` left it, then `holdMs` more. Each slice returns control to the page, so selection
+ * events, renders and lazy chunks settle between steps. Stops early if the script fails.
  */
 export async function playToEnd(page, { stepMs = 50, holdMs = 0 } = {}) {
-  await page.waitForFunction(() => document.documentElement.dataset.replayDurationMs !== undefined);
-  const duration = Number(await page.evaluate(() => document.documentElement.dataset.replayDurationMs));
-  for (let elapsed = 0; elapsed < duration + holdMs; elapsed += stepMs) await page.clock.runFor(stepMs);
+  const duration = await replayDuration(page);
+  for (let elapsed = 0; elapsed < duration && (await replayState(page)) === "playing"; elapsed += stepMs) {
+    await page.clock.runFor(stepMs);
+  }
+  for (let held = 0; held < holdMs; held += stepMs) await page.clock.runFor(stepMs);
   return duration;
+}
+
+/**
+ * Plays the script in `stepMs` slices until `predicate(arg)`, run in the page, is true, and leaves
+ * the clock there. Throws if the script ends or fails first.
+ */
+export async function playUntil(page, predicate, { stepMs = 50, arg } = {}) {
+  const duration = await replayDuration(page);
+  for (let elapsed = 0; elapsed <= duration; elapsed += stepMs) {
+    if (await page.evaluate(predicate, arg)) return;
+    const state = await replayState(page);
+    if (state !== "playing") throw new Error(`playUntil: the replay reached "${state}" before the condition held`);
+    await page.clock.runFor(stepMs);
+  }
+  throw new Error(`playUntil: the condition never held within the script's ${duration} ms`);
 }
