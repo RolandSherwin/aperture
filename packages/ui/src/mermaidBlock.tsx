@@ -41,8 +41,28 @@ export function MermaidBlock({ source, streaming }: { source: string; streaming:
     return (
       <>
         {probeElement}
-        <div ref={host} role="img" aria-label="Diagram" className="my-2 overflow-x-auto" data-aperture-mermaid="rendered" />
+        <div
+          ref={host}
+          role="img"
+          aria-label="Diagram"
+          className="my-2 animate-aperture-fade overflow-x-auto motion-reduce:animate-none"
+          data-aperture-mermaid="rendered"
+        />
       </>
+    );
+  }
+  // Streaming or still drawing: half a diagram's source reads as a glitch, so hold its place.
+  if (render && !failed) {
+    return (
+      <figure className="my-2" data-aperture-mermaid="pending">
+        {probeElement}
+        <div
+          role="img"
+          aria-label="Drawing diagram"
+          aria-busy="true"
+          className="h-36 animate-aperture-breathe rounded-lg bg-accent motion-reduce:animate-none"
+        />
+      </figure>
     );
   }
   return (
