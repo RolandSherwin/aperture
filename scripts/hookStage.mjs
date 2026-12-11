@@ -6,13 +6,14 @@
 /** The page is laid out at VIEW_WIDTH CSS px and filmed through a VIEW_WIDTH x VIEW_HEIGHT window. */
 export const VIEW_WIDTH = 800;
 export const VIEW_HEIGHT = 450;
-/** 1920 / 800: 16 px body text films 38.4 px tall in the 1080p output. */
+/** 1920 / 800: the replay page's 16 px body text films 38.4 px tall in the 1080p output, original and edited turn alike. */
 export const SCALE = 2.4;
 const OUTPUT = { width: 1920, height: 1080 };
 
 const CAMERA_OMEGA = 11; // rad/s; a critically damped spring at 11 settles a short move in about 0.7 s
-// Text filmed at 2.4x shifting one CSS px a frame differs by about 12 luma levels; verify-motion's
-// frame-jump gate is 18. The caps keep the camera under it and ease its start.
+// At 60 fps CAMERA_MAX_SPEED moves the camera at most one CSS px (2.4 output px) a frame. On the three
+// hooks the largest frame-to-frame mean luma difference verify-motion measures is 15.72 (rewrite), 16.57
+// (batch) and 14.05 (diagram), under its frame-jump gate of 18. CAMERA_MAX_ACCEL eases the camera's start.
 const CAMERA_MAX_SPEED = 60; // CSS px/s
 const CAMERA_MAX_ACCEL = 240; // CSS px/s^2
 const TOP_ROOM_PX = 60; // context kept above the passage in play
@@ -99,8 +100,9 @@ function pressScale(move, t) {
 
 /**
  * Measured in the page each frame: one quote's range (its start, end and box), the next click's
- * control, the Ring, the Queue tray, a turn's edited rendering, and the document height. Copies
- * scriptedPlay's quote walk. Self-contained, since Playwright runs it in the page.
+ * control, the Ring, the Queue tray, a turn's edited rendering, and the document height. Uses the
+ * replay host's published `__apertureReplay` for the quote range and the control. Self-contained,
+ * since Playwright runs it in the page.
  */
 function measurePage({ quote, control, turnId }) {
   const box = (r) => (r && r.width + r.height > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null);
@@ -113,33 +115,33 @@ function measurePage({ quote, control, turnId }) {
     if (!boxes.length) return null;
     return { left: Math.min(...boxes.map((b) => b.left)), top: Math.min(...boxes.map((b) => b.top)), right: Math.max(...boxes.map((b) => b.right)), bottom: Math.max(...boxes.map((b) => b.bottom)) };
   };
+  const replay = window.__apertureReplay;
   let quoted = null;
   const original = quote && document.querySelector(`[data-aperture-turn="${CSS.escape(quote.turnId)}"] [data-aperture-original]`);
   if (original && original.offsetParent !== null) {
-    const walker = document.createTreeWalker(original, NodeFilter.SHOW_TEXT);
-    const nodes = [];
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node);
-    const from = nodes.map((node) => node.data).join("").indexOf(quote.quote);
-    if (from !== -1) {
-      const to = from + quote.quote.length;
-      const range = document.createRange();
-      let offset = 0;
-      for (const node of nodes) {
-        const end = offset + node.data.length;
-        if (from >= offset && from < end) range.setStart(node, from - offset);
-        if (to > offset && to <= end) range.setEnd(node, to - offset);
-        offset = end;
-      }
+    let range = null;
+    try {
+      range = replay.quoteRange(quote.turnId, quote.quote);
+    } catch {
+      range = null; // the quote is not showing yet: a normal state between frames
+    }
+    if (range) {
       const lines = [...range.getClientRects()].filter((r) => r.width > 0);
       const first = lines[0];
       const last = lines.at(-1);
       if (first) quoted = { ...box(range.getBoundingClientRect()), start: { x: first.left, y: (first.top + first.bottom) / 2 }, end: { x: last.right, y: (last.top + last.bottom) / 2 } };
     }
   }
-  const selector = !control ? null : control.startsWith("petal:") ? `[data-aperture-petal="${CSS.escape(control.slice(6))}"]` : '[role="region"] > button:last-child';
+  let controlBox = null;
+  if (control) {
+    try {
+      controlBox = box(replay.findControl(control).getBoundingClientRect());
+    } catch {
+      controlBox = null; // the control is not showing yet: a normal state between frames
+    }
+  }
   const hosts = [...document.querySelectorAll("[data-aperture-host]")].map((host) => host.shadowRoot).filter(Boolean);
   const inHost = (sel) => hosts.map((root) => root.querySelector(sel)).find(Boolean) ?? null;
-  const controlBox = selector ? box(inHost(selector)?.getBoundingClientRect()) : null;
   const message = turnId ? (find(`[data-aperture-message="${CSS.escape(turnId)}"]`) ?? document.querySelector(`[data-aperture-turn="${CSS.escape(turnId)}"]`)) : null;
   return {
     quote: quoted,

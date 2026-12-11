@@ -1,12 +1,22 @@
 import type { ApertureSkinId, ApertureTurn } from "@aperture/core";
-import { ApertureThread, createDomHostAdapter, createMermaidRenderer, mountAperture } from "@aperture/ui";
+import { APERTURE_CSS, ApertureThread, createDomHostAdapter, createMermaidRenderer, mountAperture } from "@aperture/ui";
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import "./page.css";
 import { createReplayFeed, createReplayStorage, pickReplaySkin, ReplayGapError } from "./replayFeed";
-import { playScript } from "./scriptedPlay";
-import { pickReplayTrace, type ReplayTrace } from "./trace";
+import { findControl, playScript, quoteRange } from "./scriptedPlay";
+import { pickReplayTrace, type ReplayTarget, type ReplayTrace } from "./trace";
+
+declare global {
+  interface Window {
+    /** Published in scripted play, so the capture's hook stage measures what the script acts on. */
+    __apertureReplay?: {
+      quoteRange: (turnId: string, quote: string) => Range;
+      findControl: (target: ReplayTarget) => HTMLElement;
+    };
+  }
+}
 
 const renderMermaid = createMermaidRenderer(() => import("mermaid").then((m) => m.default));
 
@@ -34,6 +44,10 @@ function ReplayThread({ name, trace, skin, scripted }: { name: string; trace: Re
   }, [replay, name, skin]);
   useEffect(() => {
     if (!scripted) return;
+    window.__apertureReplay = {
+      quoteRange: (turnId, quote) => quoteRange(document, turnId, quote),
+      findControl: (target) => findControl(document, target),
+    };
     playScript(trace.script, (failure) => {
       console.error(failure);
       setMessage(failure.message);
@@ -62,4 +76,17 @@ function ReplayPage() {
   }
 }
 
+/**
+ * The original turns render with ApertureMarkdown in the light DOM, so they get Aperture's bundled
+ * stylesheet once here and lay out exactly like the edited copy in its slot's shadow root.
+ */
+function adoptApertureStyles() {
+  if (document.head.querySelector("style[data-aperture-page-styles]")) return;
+  const style = document.createElement("style");
+  style.dataset["aperturePageStyles"] = "";
+  style.textContent = APERTURE_CSS;
+  document.head.prepend(style);
+}
+
+adoptApertureStyles();
 createRoot(document.getElementById("root")!).render(<ReplayPage />);

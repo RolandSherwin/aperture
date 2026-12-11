@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 
 import { MermaidBlock } from "./mermaidBlock";
 import type { ApertureMarkdownProps } from "./types";
@@ -100,10 +100,82 @@ export function renderInline(text: string): ReactNode[] {
   return out;
 }
 
+const growing = new WeakMap<Element, Animation>();
+
+/**
+ * Eases a block that just grew by `grownBy` px (or shrank, if negative), so what follows it glides
+ * instead of moving in one frame. Its bottom margin is pulled from -grownBy to 0 while a clip on its
+ * bottom edge recedes from grownBy to 0, in one Web Animation: what follows moves with the edge, the
+ * new part is uncovered, and the block's own box never changes. An ease still running hands its
+ * remaining offset to the next. Nothing runs under reduced motion.
+ */
+export function easeBlockGrowth(block: HTMLElement, grownBy: number) {
+  if (block.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const left = growing.has(block) ? parseFloat(getComputedStyle(block).marginBlockEnd) || 0 : 0;
+  const offset = left - grownBy;
+  growing.get(block)?.cancel();
+  const clip = (px: number) => `inset(-1em -1em ${Math.max(px, 0)}px -1em)`;
+  const animation = block.animate(
+    [
+      { marginBlockEnd: `${offset}px`, clipPath: clip(-offset) },
+      { marginBlockEnd: "0px", clipPath: clip(0) },
+    ],
+    { duration: 220, easing: "ease-out" },
+  );
+  growing.set(block, animation);
+  const release = () => {
+    if (growing.get(block) === animation) growing.delete(block);
+  };
+  animation.onfinish = release;
+  animation.oncancel = release;
+}
+
+/**
+ * Eases each block's change in height, as a streaming paragraph wraps onto a new line, so the
+ * blocks after it glide instead of dropping a line in one frame. The ease never changes a block's
+ * own box, so the observer never sees it. Each block's first measurement is only its baseline, so
+ * text lays out at mount exactly as it renders.
+ */
+function useBlockHeightEase(container: RefObject<HTMLElement | null>) {
+  const observer = useRef<ResizeObserver | null>(null);
+  useLayoutEffect(() => {
+    const root = container.current;
+    if (!root || typeof ResizeObserver === "undefined") return;
+    if (!observer.current) {
+      const heights = new WeakMap<Element, number>();
+      observer.current = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const block = entry.target as HTMLElement;
+          if (!block.isConnected) {
+            observer.current?.unobserve(block);
+            continue;
+          }
+          const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+          const previous = heights.get(block);
+          heights.set(block, height);
+          if (previous !== undefined && previous !== height) easeBlockGrowth(block, height - previous);
+        }
+      });
+    }
+    for (const block of root.children) observer.current.observe(block);
+  });
+  useLayoutEffect(
+    () => () => {
+      observer.current?.disconnect();
+      observer.current = null;
+    },
+    [],
+  );
+}
+
 export function ApertureMarkdown({ text, streaming }: ApertureMarkdownProps) {
   const blocks = parseMarkdownBlocks(text);
+  const container = useRef<HTMLDivElement>(null);
+  useBlockHeightEase(container);
+  // No preflight reaches the shadow root, and flex children's margins never collapse, so the
+  // user agent's block margins (1em on p, pre, ul, blockquote, figure) are zeroed: the gap alone spaces blocks.
   return (
-    <div className="flex min-w-0 flex-col gap-2 text-sm/relaxed" data-aperture-markdown="">
+    <div ref={container} className="flex min-w-0 flex-col gap-3 [&>*]:m-0" data-aperture-markdown="">
       {blocks.map((block, index) => {
         switch (block.kind) {
           case "heading":

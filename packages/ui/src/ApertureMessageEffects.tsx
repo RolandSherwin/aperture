@@ -248,7 +248,7 @@ export function ApertureWordDiff({ before, after }: { before: string; after: str
     offset += part.text.length;
   }
   return (
-    <p className="text-sm/relaxed whitespace-pre-wrap" data-aperture-diff="">
+    <p className="whitespace-pre-wrap" data-aperture-diff="">
       {parts.map((part) =>
         part.kind === "same" ? (
           part.text

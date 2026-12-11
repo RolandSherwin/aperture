@@ -6,7 +6,7 @@ import {
   type ApertureMarkdownSegment,
   streamingApertureEffect,
 } from "@aperture/core";
-import { Fragment, useState } from "react";
+import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 
 import { useApertureHost } from "./ApertureHost";
 import {
@@ -16,11 +16,61 @@ import {
   ApertureWordDiff,
 } from "./ApertureMessageEffects";
 import { ApertureQueuedBadge } from "./ApertureQueuedBadge";
+import { easeBlockGrowth } from "./markdown";
 
 const noteIdBefore = (segments: ReadonlyArray<ApertureMarkdownSegment>, index: number) => {
   const previous = segments[index - 1];
   return previous?.kind === "attach" ? previous.effect.id : "start";
 };
+
+const reducedMotion = (el: Element) =>
+  el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false;
+
+/**
+ * Eases the ink back when a message stops morphing: the shimmer is a CSS animation, and once it
+ * goes the text would snap to full opacity. The morphing attribute is held for one synchronous
+ * re-render after morphing ends, so the shimmer's opacity is read while it still runs, and a
+ * Web Animation (stepped by the capture's clock like any other) carries it to 1.
+ */
+function useInkEase(frame: RefObject<HTMLElement | null>, morphing: boolean) {
+  const [shimmering, setShimmering] = useState(false);
+  const ease = useRef<Animation | null>(null);
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (morphing) {
+      ease.current?.cancel();
+      ease.current = null;
+      setShimmering(true);
+    } else if (shimmering) {
+      if (el && !reducedMotion(el)) {
+        const current = Number(getComputedStyle(el).opacity);
+        if (current < 1) {
+          ease.current = el.animate([{ opacity: current }, { opacity: 1 }], { duration: 350, easing: "ease-out" });
+        }
+      }
+      setShimmering(false);
+    }
+  }, [frame, morphing, shimmering]);
+  useLayoutEffect(() => () => ease.current?.cancel(), []);
+  return morphing || shimmering;
+}
+
+/**
+ * A note that arrives live eases open: it starts taking no room, so the text after it glides down
+ * rather than dropping by the note's height in one frame. A note already there when the turn
+ * renders (loaded from history) simply shows.
+ */
+function ArrivingNote({ arriving, children }: { arriving: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const arrived = useRef(arriving);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !arrived.current) return;
+    const gap = parseFloat(getComputedStyle(el.parentElement ?? el).rowGap) || 0;
+    easeBlockGrowth(el, el.getBoundingClientRect().height + gap);
+  }, []);
+  return <div ref={ref}>{children}</div>;
+}
 
 /**
  * One assistant turn, rendered in place: the original text with every applied edit spliced in,
@@ -50,6 +100,8 @@ export function TurnEffects({
   const { Markdown } = useApertureHost().components;
   const [viewedVersion, setViewedVersion] = useState<number | null>(null);
   const morphing = streamingApertureEffect(effects)?.mode === "replace";
+  const frame = useRef<HTMLDivElement>(null);
+  const shimmering = useInkEase(frame, morphing);
   const replacements = apertureReplacements(effects);
   const snapshots = apertureVersionSnapshots(originalText, replacements);
   const latestVersion = snapshots.length - 1;
@@ -64,13 +116,16 @@ export function TurnEffects({
     <Markdown text={body} streaming={streaming} streamId={turnId} />
   );
   const note = (effect: ApertureProjectedEffect) => (
-    <ApertureAttachedCard key={effect.id} effect={effect} onDismiss={onUndo} />
+    <ArrivingNote key={effect.id} arriving={effect.streaming}>
+      <ApertureAttachedCard effect={effect} onDismiss={onUndo} />
+    </ArrivingNote>
   );
   return (
     <div
-      className="relative min-w-0 rounded-xl px-1 py-0.5 text-foreground"
+      ref={frame}
+      className="relative -mx-1 -my-0.5 min-w-0 rounded-xl px-1 py-0.5 text-foreground"
       data-aperture-message={turnId}
-      data-aperture-morphing={morphing ? "true" : undefined}
+      data-aperture-morphing={shimmering ? "true" : undefined}
     >
       {queuedCount > 0 ? (
         <div className="absolute end-1 top-0.5">
