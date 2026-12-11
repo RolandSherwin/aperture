@@ -1,0 +1,136 @@
+import {
+  type ApertureHostAdapter,
+  type ApertureKeyEvent,
+  type ApertureSelection,
+  type ApertureStorage,
+  type ApertureTurn,
+  type ApertureTurnOverlay,
+  extractBlockquoteCitation,
+  formatBlockquoteCitation,
+  reanchorQuote,
+} from "@aperture/core";
+
+/** The live list of turns a DOM chat page shows. */
+export interface ApertureTurnFeed {
+  readonly subscribe: (listener: (turns: ReadonlyArray<ApertureTurn>) => void) => () => void;
+}
+
+export const APERTURE_TURN_ATTR = "data-aperture-turn";
+export const APERTURE_ORIGINAL_ATTR = "data-aperture-original";
+export const APERTURE_SLOT_ATTR = "data-aperture-slot";
+
+/** Web Storage-backed key store. Only the host layer is allowed to touch it. */
+export function createDomStorage(storage: Storage, prefix = ""): ApertureStorage {
+  const listeners = new Set<() => void>();
+  return {
+    get: (key) => {
+      try {
+        return storage.getItem(prefix + key);
+      } catch {
+        return null;
+      }
+    },
+    set: (key, value) => {
+      try {
+        storage.setItem(prefix + key, value);
+      } catch (error) {
+        console.warn("[aperture] storage write failed", error);
+      }
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+}
+
+/** Builds a selection from a quote the user marked inside a turn, anchored in that turn's markdown. */
+export function selectionFromQuote(input: {
+  readonly turnId: string;
+  readonly markdown: string;
+  readonly quote: string;
+  readonly context: string;
+  readonly anchor?: ApertureSelection["anchor"];
+}): ApertureSelection | null {
+  const quote = input.quote.replace(/\s+/gu, " ").trim();
+  if (!quote) return null;
+  const span = reanchorQuote(input.markdown, { text: quote, start: 0, context: input.context });
+  return {
+    targetId: input.turnId,
+    text: quote,
+    start: span?.start ?? 0,
+    end: span?.end ?? quote.length,
+    context: input.context,
+    markdown: input.markdown,
+    ...(input.anchor ? { anchor: input.anchor } : {}),
+  };
+}
+
+function overlaySlot(turnId: string, root: ParentNode): ApertureTurnOverlay<HTMLElement> | null {
+  const turn = root.querySelector<HTMLElement>(`[${APERTURE_TURN_ATTR}="${CSS.escape(turnId)}"]`);
+  const slot = turn?.querySelector<HTMLElement>(`[${APERTURE_SLOT_ATTR}]`);
+  const original = turn?.querySelector<HTMLElement>(`[${APERTURE_ORIGINAL_ATTR}]`);
+  if (!turn || !slot) return null;
+  return {
+    container: slot,
+    setOriginalHidden: (hidden) => {
+      if (original) original.hidden = hidden;
+    },
+    dispose: () => slot.replaceChildren(),
+  };
+}
+
+/** A DOM chat page host: eight members, nothing else, and no host-specific import. */
+export function createDomHostAdapter(options: {
+  readonly feed: ApertureTurnFeed;
+  readonly send: (prompt: string) => void;
+  readonly storage: ApertureStorage;
+  readonly root?: Document;
+}): ApertureHostAdapter<ApertureSelection, HTMLElement> {
+  const doc = options.root ?? document;
+  const turnsNow = { current: [] as ReadonlyArray<ApertureTurn> };
+  return {
+    subscribeTurns: (listener) => options.feed.subscribe(listener),
+    subscribeSelection: (listener) => {
+      const read = () => {
+        const selection = doc.getSelection();
+        const range = selection && !selection.isCollapsed && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+        const host = range?.commonAncestorContainer;
+        const turnEl = (host instanceof Element ? host : host?.parentElement)?.closest<HTMLElement>(`[${APERTURE_TURN_ATTR}]`);
+        const turn = turnEl ? turnsNow.current.find((entry) => entry.id === turnEl.getAttribute(APERTURE_TURN_ATTR)) : undefined;
+        if (!range || !turnEl || !turn || turn.role !== "assistant") return listener(null);
+        const rect = range.getBoundingClientRect();
+        const block = (host instanceof Element ? host : host?.parentElement)?.closest("p, li, h1, h2, h3, h4, blockquote, td");
+        listener(
+          selectionFromQuote({
+            turnId: turn.id,
+            markdown: turn.text,
+            quote: range.toString(),
+            context: block?.textContent ?? range.toString(),
+            anchor: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+          }),
+        );
+      };
+      // The selection is resolved against the latest turns, so it follows the feed while it is watched.
+      const stopFeed = options.feed.subscribe((turns) => {
+        turnsNow.current = turns;
+      });
+      doc.addEventListener("selectionchange", read);
+      return () => {
+        doc.removeEventListener("selectionchange", read);
+        stopFeed();
+      };
+    },
+    send: options.send,
+    mountTurnOverlay: (turnId) => overlaySlot(turnId, doc),
+    subscribeKeys: (handler) => {
+      const onKeyDown = (event: KeyboardEvent) => void handler(event as ApertureKeyEvent);
+      doc.addEventListener("keydown", onKeyDown, true);
+      return () => doc.removeEventListener("keydown", onKeyDown, true);
+    },
+    storage: options.storage,
+    formatCitation: (selection) => formatBlockquoteCitation(selection.text),
+    extractCitationText: extractBlockquoteCitation,
+  };
+}

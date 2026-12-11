@@ -1,4 +1,5 @@
 export * from "./adapter.ts";
+export * from "./blockquoteCitation.ts";
 export * from "./codec.ts";
 export * from "./defaultPetals.ts";
 export * from "./dispatch.ts";

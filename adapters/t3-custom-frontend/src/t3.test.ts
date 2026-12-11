@@ -6,16 +6,11 @@ import {
   parseApertureMarker,
   projectApertureTurns,
 } from "@aperture/core";
+import { createDomStorage, selectionFromQuote } from "@aperture/ui";
 import { describe, expect, it } from "vitest";
 
-import { createLocalStorage, createT3Adapter, selectionFromQuote } from "./t3Host";
-import {
-  T3WireError,
-  decodeShellThreads,
-  decodeThreadTurns,
-  extractBlockquoteCitation,
-  formatBlockquoteCitation,
-} from "./t3Wire";
+import { createT3Adapter } from "./t3Host";
+import { T3WireError, decodeShellThreads, decodeThreadTurns } from "./t3Wire";
 
 const threadSnapshot = {
   snapshotSequence: 9,
@@ -45,17 +40,10 @@ describe("T3 wire decoding", () => {
     ]);
     expect(() => decodeShellThreads({ threads: [], compactShell: true })).toThrow(T3WireError);
   });
-
-  it("quotes a passage as a blockquote and reads exactly that quote back", () => {
-    const quoted = formatBlockquoteCitation("line one\n\nline three");
-    expect(quoted).toBe("> line one\n>\n> line three\n\n");
-    expect(extractBlockquoteCitation(`<!-- marker -->\n${quoted}Shorter.`, "m2")).toBe("line one\n\nline three");
-    expect(extractBlockquoteCitation("plain message", "m2")).toBeNull();
-  });
 });
 
 describe("the T3 host adapter", () => {
-  const storage: ApertureStorage = createLocalStorage(
+  const storage: ApertureStorage = createDomStorage(
     { getItem: () => null, setItem: () => {} } as unknown as Storage,
   );
   const sent: string[] = [];

@@ -1,13 +1,13 @@
 import { type ApertureTurn } from "@aperture/core";
+import type { ApertureTurnFeed } from "@aperture/ui";
 
 import { getJson, type T3Environment } from "./bridge";
-import type { T3TurnFeed } from "./t3Host";
 import { decodeThreadTurns } from "./t3Wire";
 
 const POLL_MS = 1200;
 
 /** Follows one thread by polling its snapshot; listeners hear only real changes. */
-export function createPolledThreadFeed(environment: T3Environment, threadId: string): T3TurnFeed & { readonly error: () => string | null } {
+export function createPolledThreadFeed(environment: T3Environment, threadId: string): ApertureTurnFeed & { readonly error: () => string | null } {
   const listeners = new Set<(turns: ReadonlyArray<ApertureTurn>) => void>();
   let latest: ReadonlyArray<ApertureTurn> = [];
   let signature = "";
