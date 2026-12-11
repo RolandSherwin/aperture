@@ -1,22 +1,135 @@
-# Aperture — Context & Architecture
+# Aperture
 
-## Primitives
+Aperture is a toolkit for editing an AI answer in place: you select a passage, pick an action, and only that passage is rewritten. It ships as two packages that any chat host can mount through one adapter, plus two hosts: T3 Code and a recorded replay.
 
-1. **`Paragraph`**: `{ id, text, history }`, where `history` lists the paragraph's earlier texts.
-2. **`LivingPlan`**: an ordered list of paragraphs with its `prompt`, a `minted` counter for fresh ids, and a `history` of snapshots. Every mutation commits one snapshot, and `undoPlan` restores the previous snapshot by reference.
-3. **`ZoomStep`**: `{ targetIds, scope: 'paragraphs' | 'plan' }`. `paragraphs` rewrites each target in place; `plan` distills the whole plan into one sentence.
-4. **`Reconciliation`**: `{ plan, changedIds }`, the plan after a reaction and every paragraph it changed, selected or downstream.
+## Vision & Non-Negotiables
 
-## Layers & Boundaries
+- **What it IS:** A standalone toolkit that edits one passage of an AI answer in place and leaves the rest of the answer as it was.
+- **Who it's for:** People reading AI answers in a chat product who want to change one part without regenerating the whole reply. T3 Code is the first host.
+- **North Star:** Select a passage, pick an action, and only that passage changes.
+- **Non-Negotiables (NEVER):** A fork of a chat app (it is a standalone product). Card soup, dashboard chrome, exposed level buttons or a mockup feel. Rewriting history: turns are append-only, and an edit is a new prompt and reply that fold into the turn they edit. An import from a host: a host implements the eight-member Host adapter and nothing else. Anything private in the repo.
 
-- **Layer 0 — Pure Core (`src/core/`):** No React, DOM or network. `plan.ts` owns the model, `createPlan`, `commit`, `undoPlan`, `changedParagraphIds` and the typed `PlanError` refusals. `zoom.ts` owns `zoomParagraphs(plan, targetIds, direction, replacementTexts)`, which refuses a zoom in that shrinks or a zoom out that grows and reshapes only adjacent paragraphs, and `wholePlanZoom`, the ladder full plan, one sentence per paragraph, one sentence for the plan. `reconcile.ts` owns `reconcilePlan(plan, selectedIds, userThought, updatedParagraphsById)`. `opQueue.ts` gives every operation a monotonic `opSeq` and its own `AbortController`: a newer op on the same paragraph, or a plan-wide one, aborts the older so a stale reply never lands, `cancel` (Esc) halts all, a hard 25s timeout ends any op, and `requireChange` refuses a mutation that leaves the text unchanged. `wordTokens.ts` and `diff.ts` align words across a change for FLIP. `prompts.ts` owns the LLM contracts: `buildExpandPrompt` (mechanism, trade-off, a specific example, no synonym swaps or brackets), `buildCondensePrompt` (ruthless lossless distillation, down to one sentence for the whole plan), `buildReconcilePrompt` (strict JSON `{ updates, summary }` across the selection and every paragraph that must follow) and `buildGeneratePrompt`.
-- **Layer 1 — Transport (`src/transport/`):** `PlanTransport` has `zoom` and `reconcile`. `ReplayTransport` replays `src/data/collabPlan.ts`: a brief, full and deep take of each default paragraph, a one-sentence statement, and two recorded reactions matched by cue words; anything unrecorded raises `TransportGap` with a message that names the way out. `LiveTransport` owns the `/api/aperture/*` wire contract and also generates new plans; `probeLive` switches the page to `Live` when the bridge answers.
-- **Local Live Bridge (`server/`):** `bridge.ts` serves `GET health` and `POST generate`, `expand`, `condense` and `reconcile` on `127.0.0.1:5182`, builds every prompt from `prompts.ts`, validates requests and replies (paragraph counts, known ids, bracket-free prose) and refuses a non-loopback `Host` or `Origin`. `providers.ts` holds `claude-cli`, `openai-compat` and `stub`, all behind a content-addressed LRU cache. `claude-cli` runs `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --setting-sources local --disable-slash-commands`, adds `--effort low` for the fast tier, resolves on the first `type: "result"` line instead of waiting for the process to exit, and keeps one Haiku process pre-warmed, replenished after each use.
-- **Layer 2 — Web UI (`src/ui/`):** `ApertureStage.tsx` hosts the prompt bar (`PromptLine.tsx`), the plan (`PlanProse.tsx` over `KineticProse.tsx`), the floating `SelectionBar.tsx` and `QuietFooter.tsx`. `domSelection.ts` maps any DOM selection to the paragraphs it touches. `usePlanSession.ts` runs every move through the transport and the `opQueue`, one after another. `useOpInk.ts` shimmers the targeted words while an op runs and, when it lands, flashes the changed paragraphs for one 60ms impact frame and plays the amber left bar on each. `useWordFlip.ts` glides surviving words, blooms entering ones and dissolves exiting ones. `OpPill.tsx` ticks `Reconciling plan · 0.6s · Esc to cancel`.
+## Layers
 
-## Jobs Users Come To Do
+- **Core** (`packages/core/`, `@aperture/core`): the turn model, codec, projection, queue and ring config as pure TypeScript. It imports only its own files and uses no DOM, React, host or storage global (`packages/core/src/boundary.test.ts`).
+- **UI** (`packages/ui/`, `@aperture/ui`): React components, ring skins, the Shadow DOM mount and the shared DOM host. It calls Core, React and lucide, and nothing else (`tests/boundary.test.ts`).
+- **Adapters** (`adapters/`): one host each. They call Core and UI only through the package entry points, never a file inside a package (`tests/boundary.test.ts`).
+- **Tooling** (`scripts/`, `tests/`): builds, browser driving, video gates and the cross-layer tests. Tooling can call any layer, and no layer calls it.
 
-1. Select any word, sentence or paragraphs and zoom in for depth or out for the core claim.
-2. Zoom the whole plan out to one sentence and back with `[` / `]` or a pinch.
-3. Tell it what you think about a selection and watch the whole plan reconcile in place.
-4. Undo any step losslessly, or reset to the plan you started from.
+## Language
+
+### The answer and the edit
+
+**Turn**:
+One message in a host's conversation, with role `user`, `assistant` or `activity`. `packages/core/src/types.ts:105`
+_Avoid_: message, entry
+
+**Selection**:
+Text the user has selected inside one assistant turn: the text, its offsets, the surrounding context and an optional viewport anchor. `packages/core/src/types.ts:87`
+_Avoid_: highlight, range
+
+**Petal**:
+One action on the Ring: a label, an icon, a prompt, a mode (`replace`, `attach` or `sideChat`) and a scope (`selection` or `section`). `packages/core/src/types.ts:32`
+_Avoid_: button, command
+
+**Action**:
+How a Petal is stored in the Ring config: a built-in petal with optional overrides, or a custom one. `packages/core/src/ringStorage.ts:34`
+_Avoid_: custom petal, preset
+
+**Ring**:
+The radial menu of Petals that opens beside a Selection. `packages/ui/src/ApertureActionRing.tsx:16`
+_Avoid_: menu, toolbar, popover
+
+**Ring config**:
+The stored list of Actions, plus shortcuts and the chosen Skin. `packages/core/src/ringStorage.ts:52`
+_Avoid_: settings
+
+**Skin**:
+One of five looks for the Ring (`default`, `halo`, `lens`, `orbit`, `micro`). It changes how the Ring looks, never what it does. `packages/ui/src/skins/types.ts:12`
+_Avoid_: theme
+
+**In-place edit**:
+A user turn whose first line is an Aperture marker naming the target turn, the cited span, the mode and the op, followed by the quoted passage and the instruction. `packages/core/src/codec.ts:58`
+_Avoid_: patch, inline edit
+
+**Marker**:
+The `<!-- aperture:v2 … -->` comment that makes a user turn an In-place edit. `packages/core/src/codec.ts:36`
+_Avoid_: tag, header
+
+**Batch**:
+One user turn that carries several In-place edits, each with its own item marker, and whose reply answers each edit in its own `aperture:out` block. `packages/core/src/codec.ts:164`
+_Avoid_: bulk edit
+
+**Queue**:
+The edits staged for one conversation and not yet sent. Sending it produces a single In-place edit or one Batch. `packages/core/src/queue.ts:13`
+_Avoid_: cart, pending list
+
+**Citation**:
+The quoted passage in front of an instruction. A host can format it and read it back, and the default is a Markdown blockquote. `packages/core/src/blockquoteCitation.ts:4`
+_Avoid_: quote block
+
+**Projection**:
+The conversation as Aperture shows it: the In-place edit turns and their replies hidden, and each one attached as an Effect on the turn it targets. `packages/core/src/projection.ts:48`
+_Avoid_: view model, derived thread
+
+**Effect**:
+One In-place edit folded into its target turn: the cited span, the reply text so far, and whether it is streaming or undone. `packages/core/src/projection.ts:25`
+_Avoid_: change, diff
+
+### The host seam
+
+**Host adapter**:
+The eight members a host implements (`subscribeTurns`, `subscribeSelection`, `send`, `mountTurnOverlay`, `subscribeKeys`, `storage`, `formatCitation`, `extractCitationText`). It is the only way Aperture reaches a host. `packages/core/src/adapter.ts:36`
+_Avoid_: integration, plugin, bridge
+
+**Turn overlay**:
+A host-owned slot beside one turn, where Aperture renders the edited turn and can hide the host's own copy. `packages/core/src/adapter.ts:25`
+_Avoid_: portal
+
+**Turn feed**:
+The live list of turns a DOM chat page shows, which the DOM host subscribes to. `packages/ui/src/domHost.ts:14`
+_Avoid_: stream, store
+
+**DOM host**:
+A Host adapter for any DOM chat page, built from a Turn feed, a send function and a key store. `packages/ui/src/domHost.ts:85`
+_Avoid_: generic adapter
+
+### Replay
+
+**Replay trace**:
+A recorded conversation: its opening turns, the Exchanges recorded against it, and a timed script. `adapters/replay/src/trace.ts:37`
+_Avoid_: fixture, recording, demo data
+
+**Exchange**:
+One prompt the Ring sent while recording, with the reply chunks that came back and the time each chunk arrived. `adapters/replay/src/trace.ts:19`
+_Avoid_: pair, mock response
+
+**Scripted play**:
+A run of the trace's script (select, click a Petal or the queue's send button, deselect, end) on timers. The page root reports the run in `data-replay`. `adapters/replay/src/scriptedPlay.ts:83`
+_Avoid_: autoplay, tour
+
+**Replay gap**:
+A prompt the trace has no Exchange for. The error carries the whole prompt so it can be recorded. `adapters/replay/src/replayFeed.ts:14`
+_Avoid_: miss, unrecorded error
+
+## Relationships
+
+- A Host adapter supplies the Turns, and `useAperture` projects them together with the undone ids from host storage (`packages/ui/src/useAperture.ts:44`, `:52`).
+- Running a Petal on a Selection either stages the edit in the Queue or sends it as an In-place edit (`packages/core/src/dispatch.ts:42`, `:43`).
+- The Queue sends one In-place edit when it holds one edit and no note, and a Batch otherwise (`packages/core/src/queue.ts:51`).
+- The Projection reads each user turn for a Marker or a Batch and folds it, with its reply, into the target turn as Effects (`packages/core/src/projection.ts:112`). `ApertureThread` leaves the folded turns out of the thread (`packages/ui/src/ApertureThread.tsx:10`).
+- Applied `replace` Effects are spliced into the original Markdown of their turn (`packages/core/src/projection.ts:211`).
+- `ApertureRoot` asks the Host adapter for a Turn overlay for each edited turn and hides the host's copy of it (`packages/ui/src/ApertureRoot.tsx:17`). `TurnEffects` renders the edited turn there (`packages/ui/src/TurnEffects.tsx:29`).
+- `mountAperture` puts the Ring, the Queue tray and the edit controls in one Shadow DOM host above the page (`packages/ui/src/mount.tsx:23`).
+- The Ring config holds the Skin id (`packages/core/src/ringStorage.ts:56`), and `resolveApertureSkin` maps it to a Skin (`packages/ui/src/skins/registry.ts:47`).
+- The T3 host is the DOM host with its keys in `localStorage` under a T3 prefix (`adapters/t3-custom-frontend/src/t3Host.ts:8`). It sends turns over T3's WebSocket RPC (`adapters/t3-custom-frontend/src/t3Rpc.ts:88`).
+- The replay page builds the DOM host over a replay feed (`adapters/replay/src/main.tsx:31`). That feed answers each `send` from the trace's Exchanges and raises a Replay gap when none matches (`adapters/replay/src/replayFeed.ts:41`, `:64`).
+- `scripts/replayBrowser.mjs` serves the built replay page on loopback and opens it on a controlled clock (`scripts/replayBrowser.mjs:40`). The replay smoke test drives it (`tests/replay.smoke.test.ts:4`).
+
+## Jobs
+
+1. Select a passage of an answer in T3 Code, pick an action, and see only that passage rewritten (`npm run build:t3`, then load its output as a Custom Frontend, as `adapters/t3-custom-frontend/README.md` describes).
+2. See Aperture work in 10 seconds with no backend: `npm run demo`, then open the printed URL with `?trace=rewrite|batch|diagram`, `?skin=…` or `?play=scripted`.
+3. Film a trace: `node scripts/capture.mjs <trace>` records Scripted play to `build/<trace>.mp4`, and `scripts/verify-motion.py --no-audio` checks the clip.
+4. Prove a change before it lands: `npm run verify` (or `.octo/test`) runs the typecheck, the builds, and the unit, boundary and replay tests.
+5. Bring Aperture to another chat product by writing one Host adapter.
