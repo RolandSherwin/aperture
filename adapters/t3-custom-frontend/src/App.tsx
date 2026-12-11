@@ -1,13 +1,13 @@
-import { type ApertureTurn, projectApertureTurns } from "@aperture/core";
-import { ApertureMarkdown, mountAperture } from "@aperture/ui";
+import type { ApertureTurn } from "@aperture/core";
+import { ApertureThread, mountAperture } from "@aperture/ui";
 import { useEffect, useMemo, useState } from "react";
 
 import { getJson, resolveEnvironment, type T3Environment } from "./bridge";
 import { createPolledThreadFeed } from "./feed";
 import { renderMermaid } from "./mermaid";
-import { createT3Adapter, ORIGINAL_ATTR, SLOT_ATTR, TURN_ATTR } from "./t3Host";
+import { createT3Adapter } from "./t3Host";
 import { sendTurn } from "./t3Rpc";
-import { decodeShellThreads, extractBlockquoteCitation, type T3ThreadSummary } from "./t3Wire";
+import { decodeShellThreads, type T3ThreadSummary } from "./t3Wire";
 
 const route = () => decodeURIComponent(window.location.hash.replace(/^#\/?thread\//u, "")) || null;
 const useRoute = () => {
@@ -44,24 +44,11 @@ function ThreadView({ environment, threadId }: { environment: T3Environment; thr
     const mount = mountAperture(adapter, { threadKey: `${environment.httpBaseUrl}:${threadId}`, renderMermaid });
     return mount.dispose;
   }, [feed, environment, threadId]);
-  // An edit request and its reply fold into the turn they edit, so they get no row of their own.
-  const { hiddenTurnIds } = useMemo(
-    () => projectApertureTurns(turns, new Set(), extractBlockquoteCitation),
-    [turns],
-  );
-  const visible = turns.filter((turn) => !hiddenTurnIds.has(turn.id));
   return (
     <main className="thread">
       <a href="#/">All threads</a>
       {feed.error() ? <p role="alert">{feed.error()}</p> : null}
-      {visible.map((turn) => (
-        <article key={turn.id} className={`turn turn-${turn.role}`} {...{ [TURN_ATTR]: turn.id }}>
-          <div {...{ [ORIGINAL_ATTR]: "" }}>
-            <ApertureMarkdown text={turn.text} streaming={turn.streaming === true} streamId={turn.id} />
-          </div>
-          <div {...{ [SLOT_ATTR]: "" }} />
-        </article>
-      ))}
+      <ApertureThread turns={turns} />
       {message ? <p role="status" className="toast">{message}</p> : null}
     </main>
   );

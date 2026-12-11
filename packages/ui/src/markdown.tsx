@@ -1,11 +1,7 @@
-import { createContext, type ReactNode, use, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
+import { MermaidBlock } from "./mermaidBlock";
 import type { ApertureMarkdownProps } from "./types";
-
-/** Turns Mermaid source into an SVG string. A host or mount option supplies it; none is bundled. */
-export type ApertureMermaidRenderer = (source: string) => Promise<string>;
-
-export const MermaidContext = createContext<ApertureMermaidRenderer | null>(null);
 
 export type MarkdownBlock =
   | { readonly kind: "heading"; readonly level: number; readonly text: string }
@@ -102,37 +98,6 @@ export function renderInline(text: string): ReactNode[] {
   }
   if (last < text.length) out.push(text.slice(last));
   return out;
-}
-
-function MermaidBlock({ source, streaming }: { source: string; streaming: boolean }) {
-  const render = use(MermaidContext);
-  const [svg, setSvg] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const host = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // A half-streamed diagram rarely parses; draw it once the fence closes.
-    if (!render || streaming) return;
-    let current = true;
-    render(source).then(
-      (result) => current && (setSvg(result), setFailed(false)),
-      () => current && setFailed(true),
-    );
-    return () => {
-      current = false;
-    };
-  }, [render, source, streaming]);
-  useEffect(() => {
-    if (host.current && svg !== null) host.current.innerHTML = svg;
-  }, [svg]);
-  if (render && svg !== null && !failed) {
-    return <div ref={host} role="img" aria-label="Diagram" className="my-2 overflow-x-auto" data-aperture-mermaid="rendered" />;
-  }
-  return (
-    <figure className="my-2" data-aperture-mermaid="source">
-      <figcaption className="mb-1 text-muted-foreground text-xs">Diagram</figcaption>
-      <pre className="overflow-x-auto rounded-lg bg-accent p-2.5 text-xs">{source}</pre>
-    </figure>
-  );
 }
 
 export function ApertureMarkdown({ text, streaming }: ApertureMarkdownProps) {

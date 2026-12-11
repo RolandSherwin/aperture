@@ -5,7 +5,6 @@ import { shadowMountPoint } from "./shadow";
 import type { ApertureDomAdapter, UseApertureOptions } from "./useAperture";
 
 export interface MountApertureOptions extends UseApertureOptions {
-  readonly dark?: boolean;
   /** Where the host element goes; defaults to document.body. */
   readonly parent?: HTMLElement;
 }
@@ -21,13 +20,13 @@ export interface ApertureMount {
  * the adapter provides.
  */
 export function mountAperture(adapter: ApertureDomAdapter, options: MountApertureOptions = {}): ApertureMount {
-  const { parent = document.body, dark = false, ...rest } = options;
+  const { parent = document.body, ...rest } = options;
   const host = document.createElement("div");
   host.setAttribute("data-aperture-host", "");
   host.style.cssText = "position:fixed;inset:0;z-index:2147483000;pointer-events:none;";
   parent.append(host);
   const root = createRoot(shadowMountPoint(host));
-  root.render(<ApertureRoot adapter={adapter} options={rest} dark={dark} />);
+  root.render(<ApertureRoot adapter={adapter} options={rest} />);
   return {
     host,
     dispose: () => {

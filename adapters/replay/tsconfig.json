@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2023", "DOM", "DOM.Iterable"], "types": [], "resolveJsonModule": true },
+  "include": ["src", "../../packages/ui/src/env.d.ts"],
+  "exclude": ["src/**/*.test.ts"]
+}

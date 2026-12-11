@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "title": "A passage rewrites in place",
+  "turns": [
+    {
+      "id": "turn-1",
+      "role": "user",
+      "text": "We're putting a cache in front of the product catalog API. What should the first version look like?"
+    },
+    {
+      "id": "turn-2",
+      "role": "assistant",
+      "text": "Start with a read-through cache in front of the catalog service, keyed by product ID and locale. Reads check the cache first and fall back to the service on a miss, writing the result back with a time-to-live. The service stays the single source of truth, so the cache can be flushed at any moment without losing data.\n\nSet the time-to-live from how stale a price may be, not from how often products change. If finance accepts prices up to five minutes old, five minutes is the ceiling, and anything shorter only buys more misses. Add a little random jitter to each expiry so popular keys do not all expire in the same second.\n\nInvalidate on writes as well as on expiry. When the catalog service saves a product it publishes an event, and a small consumer deletes the matching keys. Deleting is safer than updating the entry in place, because two racing writers can leave the cache holding the older version.\n\nWatch three numbers from the first day: hit rate, p99 latency on a miss, and requests per key per minute reaching the service. A hit rate below about 80 percent usually means the key is too specific, for example because it includes a session or currency the response does not depend on."
+    }
+  ],
+  "script": [
+    {
+      "atMs": 1200,
+      "kind": "select",
+      "turnId": "turn-2",
+      "quote": "Add a little random jitter to each expiry so popular keys do not all expire in the same second."
+    },
+    {
+      "atMs": 2400,
+      "kind": "click",
+      "target": "petal:zoomIn"
+    },
+    {
+      "atMs": 2700,
+      "kind": "deselect"
+    },
+    {
+      "atMs": 7000,
+      "kind": "end"
+    }
+  ],
+  "exchanges": [
+    {
+      "prompt": "<!-- aperture:v2 mode=replace op=zoomIn scope=phrase target=turn-2 start=531 end=626 label=Zoom%20in -->\n> Add a little random jitter to each expiry so popular keys do not all expire in the same second.\n\nZoom in on the cited passage. Rewrite it with more depth (the mechanism behind it, the assumption it rests on, and one concrete example) as natural prose that reads in place of the original.\n\nRespond with ONLY the exact replacement text for the cited passage (matching the surrounding markdown style, with no preamble, no surrounding quotes, and no meta-commentary) so it can replace the passage directly in place.",
+      "reply": [
+        {
+          "afterMs": 250,
+          "text": "Add random jitter to each expiry, up to "
+        },
+        {
+          "afterMs": 360,
+          "text": "about ten percent of the time-to-live. Keys written "
+        },
+        {
+          "afterMs": 470,
+          "text": "together, such as the whole catalog warmed right "
+        },
+        {
+          "afterMs": 580,
+          "text": "after a deploy, otherwise expire together too, and "
+        },
+        {
+          "afterMs": 690,
+          "text": "the service takes every one of those misses "
+        },
+        {
+          "afterMs": 800,
+          "text": "in the same second. Jitter spreads the misses "
+        },
+        {
+          "afterMs": 910,
+          "text": "across the window, so load on the service "
+        },
+        {
+          "afterMs": 1020,
+          "text": "stays close to its steady rate even when "
+        },
+        {
+          "afterMs": 1130,
+          "text": "the cache turns over."
+        }
+      ]
+    }
+  ]
+}

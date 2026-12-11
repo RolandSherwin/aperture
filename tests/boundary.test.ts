@@ -43,7 +43,7 @@ describe("repo boundary: zero host leaks", () => {
   });
 
   it("the adapter reaches Aperture only through the package entry points", () => {
-    const leaks = inDir("adapters/t3-custom-frontend/src/").flatMap((file) =>
+    const leaks = [...inDir("adapters/t3-custom-frontend/src/"), ...inDir("adapters/replay/src/")].flatMap((file) =>
       importsOf(read(file)).filter((spec) => /packages\/|@aperture\/(core|ui)\//u.test(spec)).map((spec) => `${file} -> ${spec}`),
     );
     expect(leaks).toEqual([]);

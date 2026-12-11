@@ -80,7 +80,7 @@ export function LensSkin({ ring, optics }: ApertureRingSkinProps) {
               data-aperture-petal={petal.id}
               data-aperture-lens-pill=""
               aria-keyshortcuts={petal.shortcut}
-              className="aperture-glass pointer-events-auto flex h-7 items-center gap-1.5 rounded-lg border border-(--aperture-edge) bg-(--aperture-option) px-2.5 text-xs whitespace-nowrap text-(--aperture-ink) shadow-aperture-chip outline-none transition-[background-color,border-color,color,box-shadow,scale] duration-200 ease-aperture focus-visible:border-(--aperture-signal) active:scale-97 disabled:opacity-60 data-active:border-(--aperture-signal) data-active:bg-(--aperture-signal-wash) data-active:text-(--aperture-signal) data-active:shadow-aperture-signal motion-reduce:transition-none"
+              className="aperture-glass pointer-events-auto flex h-7 items-center gap-1.5 rounded-lg border border-(--aperture-edge) bg-(--aperture-option) px-2.5 text-xs whitespace-nowrap text-(--aperture-ink) shadow-aperture-chip outline-none transition-[background-color,border-color,color,box-shadow,scale] duration-200 ease-aperture focus-visible:border-(--aperture-signal) active:scale-97 disabled:opacity-60 data-active:border-(--aperture-signal) data-active:bg-(--aperture-signal-wash) data-active:text-(--aperture-signal-ink) data-active:shadow-aperture-signal motion-reduce:transition-none"
               onPointerEnter={() => ring.enterPetal(petal)}
               onPointerLeave={() => ring.leavePetal(petal)}
               onFocus={() => ring.enterPetal(petal)}
@@ -117,7 +117,7 @@ export function LensSkin({ ring, optics }: ApertureRingSkinProps) {
         type="button"
         disabled={ring.disabled}
         aria-label={gt`Ask or tell it about the selection`}
-        className="pointer-events-auto absolute top-1/2 left-1/2 z-20 flex size-12.5 -translate-1/2 items-center justify-center rounded-full text-(--aperture-tick) outline-none transition-[color,scale] duration-150 hover:text-(--aperture-signal) focus-visible:text-(--aperture-signal) active:scale-95 disabled:opacity-60 motion-reduce:transition-none"
+        className="pointer-events-auto absolute top-1/2 left-1/2 z-20 flex size-12.5 -translate-1/2 items-center justify-center rounded-full text-(--aperture-tick) outline-none transition-[color,scale] duration-150 hover:text-(--aperture-signal-ink) focus-visible:text-(--aperture-signal-ink) active:scale-95 disabled:opacity-60 motion-reduce:transition-none"
         onClick={ring.openAsk}
       >
         <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 stroke-current">

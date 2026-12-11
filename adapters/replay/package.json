@@ -1,0 +1,9 @@
+{
+  "name": "@aperture/adapter-replay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Aperture over a recorded trace: the real UI on a plain chat page, with no network.",
+  "type": "module",
+  "scripts": { "build": "vite build" },
+  "license": "MIT"
+}
