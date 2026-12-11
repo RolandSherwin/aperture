@@ -175,7 +175,7 @@ export function ApertureMarkdown({ text, streaming }: ApertureMarkdownProps) {
   // No preflight reaches the shadow root, and flex children's margins never collapse, so the
   // user agent's block margins (1em on p, pre, ul, blockquote, figure) are zeroed: the gap alone spaces blocks.
   return (
-    <div ref={container} className="flex min-w-0 flex-col gap-3 [&>*]:m-0" data-aperture-markdown="">
+    <div ref={container} className="flex min-w-0 flex-col gap-2 text-sm/relaxed [&>*]:m-0" data-aperture-markdown="">
       {blocks.map((block, index) => {
         switch (block.kind) {
           case "heading":

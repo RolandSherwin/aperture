@@ -6,14 +6,14 @@
 /** The page is laid out at VIEW_WIDTH CSS px and filmed through a VIEW_WIDTH x VIEW_HEIGHT window. */
 export const VIEW_WIDTH = 800;
 export const VIEW_HEIGHT = 450;
-/** 1920 / 800: the replay page's 16 px body text films 38.4 px tall in the 1080p output, original and edited turn alike. */
+/** 1920 / 800: ApertureMarkdown's 14 px text films 33.6 px tall in the 1080p output, original and edited turn alike. */
 export const SCALE = 2.4;
 const OUTPUT = { width: 1920, height: 1080 };
 
 const CAMERA_OMEGA = 11; // rad/s; a critically damped spring at 11 settles a short move in about 0.7 s
-// At 60 fps CAMERA_MAX_SPEED moves the camera at most one CSS px (2.4 output px) a frame. On the three
-// hooks the largest frame-to-frame mean luma difference verify-motion measures is 15.72 (rewrite), 16.57
-// (batch) and 14.05 (diagram), under its frame-jump gate of 18. CAMERA_MAX_ACCEL eases the camera's start.
+// At 60 fps CAMERA_MAX_SPEED moves the camera at most one CSS px (2.4 output px) a frame, so a camera move
+// alone stays under verify-motion's frame-jump gate (MAX_DIFF, a mean luma difference of 18 between frames).
+// CAMERA_MAX_ACCEL eases the camera's start.
 const CAMERA_MAX_SPEED = 60; // CSS px/s
 const CAMERA_MAX_ACCEL = 240; // CSS px/s^2
 const TOP_ROOM_PX = 60; // context kept above the passage in play

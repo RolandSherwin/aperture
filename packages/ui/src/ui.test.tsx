@@ -97,8 +97,8 @@ describe("markdown", () => {
       .replaceAll("&amp;", "&")
       .replaceAll("&gt;", ">")
       .split(" ");
-    expect(container).toEqual(expect.arrayContaining(["flex", "flex-col", "gap-3", "[&>*]:m-0"]));
-    expect(container.filter((name) => /^gap-/u.test(name))).toEqual(["gap-3"]);
+    expect(container).toEqual(expect.arrayContaining(["flex", "flex-col", "gap-2", "text-sm/relaxed", "[&>*]:m-0"]));
+    expect(container.filter((name) => /^gap-/u.test(name))).toEqual(["gap-2"]);
     const blocks = [...html.matchAll(/<(p|blockquote|ul|ol|pre|div)\b(?: [^>]*?class="([^"]*)")?/gu)].slice(1);
     expect(blocks.map((match) => match[1])).toEqual(["p", "p", "blockquote", "ul", "ol", "pre", "div"]);
     for (const [, tag, names = ""] of blocks) {
