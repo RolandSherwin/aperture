@@ -14,12 +14,7 @@ Aperture is a standalone toolkit, not a fork of any chat app. Select text in an 
 
 `adapters/t3-custom-frontend` is Aperture as a T3 Code **Custom Frontend**. It lists your threads, shows a thread, and sends edit requests to T3 over its WebSocket RPC, so the edit lands in place without leaving the page. Diagrams render inline with Mermaid.
 
-```bash
-npm install
-npm run build:t3    # adapters/t3-custom-frontend/dist
-```
-
-Then in T3 Code: **View → Use Custom Frontend…** and choose that `dist` folder. Details are in [the adapter README](adapters/t3-custom-frontend/README.md).
+Run `npm install && npm run build:t3`, then in T3 Code choose **View → Use Custom Frontend…** and pick `adapters/t3-custom-frontend/dist`. Details are in [the adapter README](adapters/t3-custom-frontend/README.md).
 
 ## Use it anywhere else
 
