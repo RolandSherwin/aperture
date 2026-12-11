@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "title": "Queued edits land as one batch",
+  "turns": [
+    {
+      "id": "turn-1",
+      "role": "user",
+      "text": "How should we roll out the new checkout flow?"
+    },
+    {
+      "id": "turn-2",
+      "role": "assistant",
+      "text": "Roll it out behind a feature flag, starting with internal staff for one week. Staff accounts exercise the full flow with real payment methods, and any failure lands with people who can file a precise bug report instead of abandoning a cart.\n\nThen open it to one percent of customers, chosen by a stable hash of the account ID so the same person sees the same checkout on every visit. Compare conversion, payment errors and support tickets against the old flow for the same week.\n\nWiden in steps of 5, 25, 50 and 100 percent, holding each step for at least two full business days. Weekends and Monday mornings behave differently enough that a step judged only on a quiet Tuesday can hide a real problem.\n\nWrite the rollback down before you start: who can flip the flag, how long the switch takes to reach every server, and what happens to an order that is halfway through the new flow when it is turned off."
+    }
+  ],
+  "script": [
+    {
+      "atMs": 1000,
+      "kind": "select",
+      "turnId": "turn-2",
+      "quote": "Staff accounts exercise the full flow with real payment methods, and any failure lands with people who can file a precise bug report instead of abandoning a cart."
+    },
+    {
+      "atMs": 2200,
+      "kind": "click",
+      "target": "petal:condense",
+      "shift": true
+    },
+    {
+      "atMs": 3200,
+      "kind": "select",
+      "turnId": "turn-2",
+      "quote": "Compare conversion, payment errors and support tickets against the old flow for the same week."
+    },
+    {
+      "atMs": 4400,
+      "kind": "click",
+      "target": "petal:zoomIn",
+      "shift": true
+    },
+    {
+      "atMs": 5400,
+      "kind": "select",
+      "turnId": "turn-2",
+      "quote": "Weekends and Monday mornings behave differently enough that a step judged only on a quiet Tuesday can hide a real problem."
+    },
+    {
+      "atMs": 6600,
+      "kind": "click",
+      "target": "petal:condense",
+      "shift": true
+    },
+    {
+      "atMs": 7000,
+      "kind": "deselect"
+    },
+    {
+      "atMs": 8200,
+      "kind": "click",
+      "target": "queue:send"
+    },
+    {
+      "atMs": 12500,
+      "kind": "end"
+    }
+  ],
+  "exchanges": [
+    {
+      "prompt": "<!-- aperture:batch:v1 count=3 -->\nApply all 3 edits in one response. Wrap each edit's exact output between `<!-- aperture:out i=k -->` and `<!-- /aperture:out -->` (with no preamble or extra prose outside the tags) so each edit applies directly in place.\nFor a mode=replace edit, the output is ONLY the replacement text for its cited passage, matching the surrounding markdown style. For a mode=attach edit, it is ONLY the content to add right after its passage.\n\n<!-- aperture:item i=1 mode=replace op=condense scope=phrase target=turn-2 start=78 end=240 label=Condense -->\n> Staff accounts exercise the full flow with real payment methods, and any failure lands with people who can file a precise bug report instead of abandoning a cart.\n\nCondense the cited passage to its essentials as tight, natural prose shorter than the original. Keep every decision, number and constraint; drop everything else.\n\n<!-- aperture:item i=2 mode=replace op=zoomIn scope=phrase target=turn-2 start=384 end=478 label=Zoom%20in -->\n> Compare conversion, payment errors and support tickets against the old flow for the same week.\n\nZoom in on the cited passage. Rewrite it with more depth (the mechanism behind it, the assumption it rests on, and one concrete example) as natural prose that reads in place of the original.\n\n<!-- aperture:item i=3 mode=replace op=condense scope=phrase target=turn-2 start=580 end=702 label=Condense -->\n> Weekends and Monday mornings behave differently enough that a step judged only on a quiet Tuesday can hide a real problem.\n\nCondense the cited passage to its essentials as tight, natural prose shorter than the original. Keep every decision, number and constraint; drop everything else.",
+      "reply": [
+        {
+          "afterMs": 300,
+          "text": "<!-- aperture:out i=1 -->\nStaff pay with real cards, "
+        },
+        {
+          "afterMs": 420,
+          "text": "so their failures come back as precise bug reports "
+        },
+        {
+          "afterMs": 540,
+          "text": "rather than lost carts.\n<!-- /aperture:out -->\n<!-- aperture:out "
+        },
+        {
+          "afterMs": 660,
+          "text": "i=2 -->\nCompare conversion, payment errors and support tickets "
+        },
+        {
+          "afterMs": 780,
+          "text": "against the old flow over the same week, and "
+        },
+        {
+          "afterMs": 900,
+          "text": "fix the stop thresholds before the numbers arrive: halt "
+        },
+        {
+          "afterMs": 1020,
+          "text": "the rollout if payment errors rise by more than "
+        },
+        {
+          "afterMs": 1140,
+          "text": "half a percentage point, because a regression that small "
+        },
+        {
+          "afterMs": 1260,
+          "text": "hides in a dashboard yet costs real orders at "
+        },
+        {
+          "afterMs": 1380,
+          "text": "full traffic.\n<!-- /aperture:out -->\n<!-- aperture:out i=3 -->\n"
+        },
+        {
+          "afterMs": 1500,
+          "text": "Weekend and Monday traffic shows problems a quiet Tuesday "
+        },
+        {
+          "afterMs": 1620,
+          "text": "hides.\n<!-- /aperture:out -->"
+        }
+      ]
+    }
+  ]
+}

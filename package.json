@@ -4,11 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "node scripts/parallel.mjs \"tsc -p packages/core\" \"tsc -p packages/ui\" \"tsc -p adapters/t3-custom-frontend\"",
+    "typecheck": "node scripts/parallel.mjs \"tsc -p packages/core\" \"tsc -p packages/ui\" \"tsc -p adapters/t3-custom-frontend\" \"tsc -p adapters/replay\"",
     "test:unit": "vitest run",
     "build:ui": "vite build --config packages/ui/vite.config.ts",
     "build:t3": "vite build --config adapters/t3-custom-frontend/vite.config.ts",
-    "build:all": "node scripts/parallel.mjs \"npm run build:ui\" \"npm run build:t3\"",
+    "build:replay": "vite build --config adapters/replay/vite.config.ts",
+    "build:all": "node scripts/parallel.mjs \"npm run build:ui\" \"npm run build:t3\" \"npm run build:replay\"",
+    "demo": "npm run build:replay && vite preview --config adapters/replay/vite.config.ts --host 127.0.0.1 --port 4319 --strictPort",
     "verify": "npm run typecheck && npm run build:all && npm run test:unit"
   },
   "dependencies": {
@@ -22,6 +24,7 @@
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.4.1",
+    "playwright-core": "^1.66.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
