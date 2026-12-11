@@ -95,7 +95,7 @@ A Host adapter for any DOM chat page, built from a Turn feed, a send function an
 _Avoid_: generic adapter
 
 **Host colours**:
-The ink, surface and accent a host gives Aperture as `--aperture-host-ink`, `--aperture-host-surface` and `--aperture-host-accent`; unset, they are the page's `CanvasText` and `Canvas` under its `color-scheme`. Every Aperture colour, the Skins and Mermaid diagrams included, is mixed from them. `packages/ui/src/styles.css:78`
+The five colours a host gives Aperture: `--aperture-host-ink`, `-surface`, `-accent`, `-signal` and `-danger`. Unset, ink and surface are the page's `CanvasText` and `Canvas` under its `color-scheme`, accent is `#3b82f6`, signal `#ff4b1f` and danger `#dc2626`. Every Aperture colour, the Skins included, is mixed from them. Mermaid diagrams get ink, surface and accent resolved to hex, as Mermaid's `themeVariables`. `packages/ui/src/styles.css:86`
 _Avoid_: theme, dark mode, palette
 
 ### Replay
@@ -125,7 +125,7 @@ _Avoid_: miss, unrecorded error
 - Applied `replace` Effects are spliced into the original Markdown of their turn (`packages/core/src/projection.ts:211`).
 - `ApertureRoot` asks the Host adapter for a Turn overlay for each edited turn and hides the host's copy of it (`packages/ui/src/ApertureRoot.tsx:17`). `TurnEffects` renders the edited turn there (`packages/ui/src/TurnEffects.tsx:29`).
 - `mountAperture` puts the Ring, the Queue tray and the edit controls in one Shadow DOM host above the page (`packages/ui/src/mount.tsx:22`).
-- Aperture takes its Host colours from the page: `.aperture-root` reads them, or the page's `CanvasText` and `Canvas` when unset, and mixes every other colour from them (`packages/ui/src/styles.css:78`). Mermaid diagrams draw in the same colours (`packages/ui/src/mermaidRenderer.ts:14`).
+- Aperture takes its Host colours from the page: `.aperture-root` reads them, or the page's `CanvasText` and `Canvas` when unset, and mixes every other colour from them (`packages/ui/src/styles.css:86`). A Mermaid card reads them resolved at a probe and re-renders when the scheme flips or the page re-themes `<html>` or `<body>` (`packages/ui/src/mermaidBlock.tsx:73`); `mermaidThemeVariables` turns them into Mermaid's theme (`packages/ui/src/mermaidRenderer.ts:36`).
 - The Ring config holds the Skin id (`packages/core/src/ringStorage.ts:56`), and `resolveApertureSkin` maps it to a Skin (`packages/ui/src/skins/registry.ts:47`).
 - The T3 host is the DOM host with its keys in `localStorage` under a T3 prefix (`adapters/t3-custom-frontend/src/t3Host.ts:8`). It sends turns over T3's WebSocket RPC (`adapters/t3-custom-frontend/src/t3Rpc.ts:88`).
 - The replay page builds the DOM host over a replay feed (`adapters/replay/src/main.tsx:31`). That feed answers each `send` from the trace's Exchanges and raises a Replay gap when none matches (`adapters/replay/src/replayFeed.ts:41`, `:64`).

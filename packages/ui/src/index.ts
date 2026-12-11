@@ -11,8 +11,9 @@ export {
   createDomStorage,
   selectionFromQuote,
 } from "./domHost";
-export { type ApertureMermaidRenderer, ApertureMarkdown, parseMarkdownBlocks } from "./markdown";
-export { createMermaidRenderer, type MermaidLike } from "./mermaidRenderer";
+export { ApertureMarkdown, parseMarkdownBlocks } from "./markdown";
+export { type ApertureMermaidRenderer, type MermaidPalette } from "./mermaidBlock";
+export { createMermaidRenderer, type MermaidLike, mermaidThemeVariables, type MermaidThemeVariables } from "./mermaidRenderer";
 export { type ApertureMount, type MountApertureOptions, mountAperture } from "./mount";
 export { APERTURE_CSS, shadowMountPoint } from "./shadow";
 export { APERTURE_SKINS, resolveApertureSkin } from "./skins/registry";

@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ApertureHostContextValue } from "./ApertureHost";
 import { DEFAULT_APERTURE_COMPONENTS } from "./components";
-import type { ApertureMermaidRenderer } from "./markdown";
+import type { ApertureMermaidRenderer } from "./mermaidBlock";
 import type { ApertureHostComponents, ApertureRingAdapter } from "./types";
 import { apertureExcerpt } from "./ApertureMessageEffects";
 import { createAperturePendingReverts, useApertureUndoneIds } from "./useApertureStorage";

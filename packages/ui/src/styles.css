@@ -15,7 +15,7 @@
   --color-border: var(--aperture-edge);
   --color-input: var(--aperture-edge);
   --color-ring: var(--aperture-glow);
-  --color-destructive: #dc2626;
+  --color-destructive: var(--aperture-danger-ink);
   --color-popover: var(--aperture-glass-strong);
   --color-popover-foreground: var(--aperture-ink);
   --color-primary: var(--aperture-inverse);
@@ -79,13 +79,16 @@
   }
 }
 
-/* Host colours: every colour below is mixed from these three. Unset, ink and surface are the page's
+/* Host colours: every colour below is mixed from these five. Unset, ink and surface are the page's
    own CanvasText and Canvas, which resolve under the page's color-scheme (it inherits through the
-   shadow boundary), so Aperture follows the page in either scheme with no palette of its own. */
+   shadow boundary), so Aperture follows the page in either scheme with no palette of its own.
+   Accent, signal and danger fall back to fixed hues; the text forms of signal and danger mix in ink. */
 .aperture-root {
   --aperture-ink: var(--aperture-host-ink, CanvasText);
   --aperture-surface: var(--aperture-host-surface, Canvas);
   --aperture-accent: var(--aperture-host-accent, #3b82f6);
+  --aperture-signal: var(--aperture-host-signal, #ff4b1f);
+  --aperture-danger: var(--aperture-host-danger, #dc2626);
 
   /* Light and shade. A highlight is lighter, and a shadow darker, than the surface in both schemes,
      but which of ink and surface is the lighter swaps with the scheme, so no mix of the two alone
@@ -136,8 +139,10 @@
     inset 0 1px 0 color-mix(in srgb, var(--aperture-specular) 60%, transparent);
   --aperture-inverse: color-mix(in srgb, color-mix(in srgb, var(--aperture-ink) 94%, var(--aperture-surface)) 95%, transparent);
   --aperture-inverse-ink: var(--aperture-surface);
-  /* The one brand constant: the Lens skin's signal orange reads on any surface. */
-  --aperture-signal: #ff4b1f;
+  /* Text in signal or danger: enough ink mixed in to read at 4.5:1 on Canvas, on a near-black page and on the
+     Lens option chip's active wash, in either scheme. */
+  --aperture-signal-ink: color-mix(in oklab, var(--aperture-signal) 76%, var(--aperture-ink));
+  --aperture-danger-ink: color-mix(in oklab, var(--aperture-danger) 66%, var(--aperture-ink));
   --aperture-signal-wash: color-mix(in srgb, var(--aperture-signal) 12%, transparent);
   --aperture-signal-glow: color-mix(in srgb, var(--aperture-signal) 40%, transparent);
   --aperture-groove: color-mix(in srgb, var(--aperture-surface) 35%, var(--aperture-shade));

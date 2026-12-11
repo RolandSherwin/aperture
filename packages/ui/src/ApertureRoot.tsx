@@ -6,7 +6,7 @@ import { ApertureActionRing } from "./ApertureActionRing";
 import { ApertureHostProvider } from "./ApertureHost";
 import { ApertureQueueTray } from "./ApertureQueueTray";
 import { shadowMountPoint } from "./shadow";
-import { MermaidContext } from "./markdown";
+import { MermaidContext } from "./mermaidBlock";
 import { TurnEffects } from "./TurnEffects";
 import { type ApertureDomAdapter, type UseApertureOptions, useAperture } from "./useAperture";
 import { useApertureShortcuts } from "./useApertureStorage";
