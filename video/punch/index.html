@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- Punch: the launch video's motion language on one action. Three hard cuts (the passage, the ring, the
+     diagram), each framed tight, travel sped up, a four-frame hold on the press, the payoff at real speed.
+     Footage: node scripts/capture.mjs diagram --hook --scheme dark   (build/diagram-hook.mp4) -->
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1920, height=1080" />
+<script src="gsap.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #111111; }
+  #root { position: relative; width: 100%; height: 100%; overflow: hidden; background: #111111; }
+  #cam { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+  .plate { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; display: block; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="punch" data-start="0" data-width="1920" data-height="1080" data-duration="3.05" data-fps="60">
+  <div id="cam">
+    <video id="shot-passage" class="plate" src="footage/diagram-hook.mp4" data-start="0" data-duration="0.6" data-media-start="1.12" data-playback-rate="1" data-track-index="0" muted playsinline></video>
+    <video id="shot-ring" class="plate" src="footage/diagram-hook.mp4" data-start="0.6" data-duration="0.733" data-media-start="1.9" data-playback-rate="1.5" data-track-index="0" muted playsinline></video>
+    <img id="hold-press" class="plate clip" src="footage/diagram-hook@180.png" data-start="1.333" data-duration="0.067" data-track-index="0" alt="" />
+    <video id="shot-draw" class="plate" src="footage/diagram-hook.mp4" data-start="1.4" data-duration="0.275" data-media-start="3.35" data-playback-rate="2" data-track-index="0" muted playsinline></video>
+    <video id="shot-diagram" class="plate" src="footage/diagram-hook.mp4" data-start="1.675" data-duration="1.375" data-media-start="3.9" data-playback-rate="1" data-track-index="0" muted playsinline></video>
+  </div>
+</div>
+<script>
+  // camera: scale s with source point (cx, cy) at the frame centre, kept inside the footage
+  const aim = (cx, cy, s) => ({
+    x: Math.min(0, Math.max(1920 - 1920 * s, 960 - cx * s)),
+    y: Math.min(0, Math.max(1080 - 1080 * s, 540 - cy * s)),
+    scale: s,
+  });
+  const C1 = 0.6, PRESS = 1.333, C3 = 1.4, END = 3.05;
+  const tl = gsap.timeline({ paused: true });
+  // shot 1: the passage being selected, tight
+  tl.fromTo("#cam", aim(660, 390, 1.4), { ...aim(700, 400, 1.45), duration: C1, ease: "none" }, 0);
+  // shot 2: the ring, tighter, following it as the page drifts; a bump on the press
+  tl.set("#cam", aim(1240, 860, 1.75), C1);
+  tl.to("#cam", { ...aim(1240, 800, 1.8), duration: PRESS - C1, ease: "none" }, C1);
+  tl.to("#cam", { ...aim(1240, 800, 1.86), duration: 0.03, ease: "power2.out" }, PRESS);
+  tl.to("#cam", { ...aim(1240, 800, 1.8), duration: 0.03, ease: "power2.in" }, PRESS + 0.03);
+  // shot 3: the diagram, medium, pushing in as it draws
+  tl.set("#cam", aim(960, 600, 1.03), C3);
+  tl.to("#cam", { ...aim(960, 640, 1.08), duration: END - C3, ease: "sine.inOut" }, C3);
+  window.__timelines["punch"] = tl;
+</script>
+</body>
+</html>

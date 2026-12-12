@@ -35,3 +35,4 @@ npm run verify      # typecheck, builds of ui and both adapters, then unit, boun
 
 `node scripts/capture.mjs <trace>` films a trace in scripted play to `build/<trace>.mp4`.
 `uv run scripts/verify-motion.py --no-audio build/<trace>.mp4` checks the clip's format, length and motion.
+`npm run hf -- render <name>` builds a launch-video composition from `video/<name>/` with HyperFrames to `build/video/<name>.mp4` (each composition's header names the footage it films first).
