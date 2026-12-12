@@ -271,6 +271,7 @@ export function createHookStage(page, trace, sheetBeats, settle) {
   let beatPointer = { beat: -1, box: null }; // the pointer's box so far in the beat in play
   let held = 0;
   let previous = null;
+  let stepsDone = null; // trace steps landed by the previous frame
 
   const resolve = (to, measured) => {
     if (to.rest) return { x: from.x + REST_OFFSET.x, y: from.y + REST_OFFSET.y };
@@ -375,7 +376,11 @@ export function createHookStage(page, trace, sheetBeats, settle) {
     await page.evaluate(placePointer, { ...at, ...art });
     const target = cameraTarget(subjectsAt(t, state.measured, at, state.next), state.measured);
     if (!target) throw new Error(`frame at ${t} ms: none of beat ${beatAt(beats, t) + 1}'s subjects is on the page, and no earlier frame had any`);
-    const { clip, device } = camera.step(target, viewHeight, state.measured.text);
+    // A frame on which a trace step lands is a cut: the page changes on its own, so the camera holds.
+    const landedSteps = [...selects, ...clicks].filter((step) => step.atMs <= t).length;
+    const cut = stepsDone !== null && landedSteps !== stepsDone;
+    stepsDone = landedSteps;
+    const { clip, device } = camera.step(target, viewHeight, state.measured.text, cut);
     // A full-page shot keeps the clip's fractional CSS size (a viewport shot floors it to whole CSS
     // px); the page never scrolls, so the full page is the viewport.
     const png = await page.screenshot({ type: "png", clip, fullPage: true });
