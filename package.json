@@ -2,6 +2,7 @@
   "name": "aperture",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "typecheck": "node scripts/parallel.mjs \"tsc -p packages/core\" \"tsc -p packages/ui\" \"tsc -p adapters/t3-custom-frontend\" \"tsc -p adapters/replay\"",
