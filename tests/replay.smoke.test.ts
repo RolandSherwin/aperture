@@ -256,6 +256,13 @@ describe.each<Scheme>(["light", "dark"])("replay page in the %s scheme (run `npm
     });
   }, 90_000);
 
+  it("switches the ring through every skin and ends on Lens with the panel closed", async () => {
+    await played("skins", scheme, async (replay) => {
+      expect(await replay.page.locator('[data-aperture-skin="lens"]').count()).toBe(1);
+      expect(await replay.page.getByRole("dialog", { name: "Customize actions" }).count()).toBe(0);
+    });
+  }, 90_000);
+
   it("shows a legible Ring label in the lens skin", async () => {
     await played("diagram", scheme, async () => {}, { skin: "lens", midway: ringLabelLegible(scheme) });
   }, 90_000);
