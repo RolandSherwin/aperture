@@ -2,20 +2,20 @@
 <!-- Launch: the Aperture launch cut. Every plate is the real replay page filmed by scripts/capture.mjs; the cut
      only frames it, trims it and changes its speed. Punch-ins on hard cuts, no captions, no sound.
      Beats: select and the ring opens, Diagram draws (s1-s4); Zoom in (r1-r3); three edits queued and sent
-     together (q1-q4, the tray in t1-t3); the Actions panel switches the ring's skin (k1-k3); the pencil opens
-     Condense's prompt, a constraint is typed, Run once (e1-e4); Diagram's variants, Table (v1-v3); the Lens
-     ring becomes the iris and the word (z1, z2). Waits for a reply are cut (e3 to e4) or sped up (v2 at 4x).
+     together (qa queues the first, qb holds on the tray as it counts to three and Send all is pressed, qc lands them); the Actions panel switches the ring's skin (k1-k3); the pencil opens
+     Condense's prompt, a constraint is typed, Run once (e1, e2, e4); Diagram's variants, Table (v1-v3); the Lens
+     ring becomes the iris and the word (z1, z2). Waits for a reply are cut (e2 to e4) or sped up (v2 at 4x).
 
      Each shot starts on a whole frame at 60 fps; a start is written rounded down, so its cut lands on that frame.
      Timing lives on the tags below (data-start, data-duration, data-media-start, data-playback-rate); framing
      lives in AIMS and, for the ending, DIAL, both in the plate's 1920x1080 space. A re-film that shifts the
      page changes those two and nothing else. The plates are filmed at 3840x2160, so a punch-in up to 2x shows
-     filmed pixels; e1, k2 and k3 go a little past that and e2 (the prompt field) to 2.56x.
+     filmed pixels; qa, k2, k3 and e1 go a little past that, and qb (the tray) and e2 (the prompt field) to about 2.6x.
 
      Footage, each a plain command (build first: npm run build:replay):
        node scripts/capture.mjs diagram --hook --density 2 --scheme dark
        node scripts/capture.mjs rewrite --hook --density 2 --scheme dark
-       node scripts/capture.mjs batch --hook --view 1280 --density 2 --scheme dark
+       node scripts/capture.mjs batch --hook --view 1920 --density 2 --scheme dark --out build/batch-wide-hook.mp4
        node scripts/capture.mjs skins --hook --view 1440 --density 2 --scheme dark
        node scripts/capture.mjs edit-prompt --hook --view 1440 --density 2 --skin lens --scheme dark --out build/edit-prompt-lens-hook.mp4
        node scripts/capture.mjs variants --hook --density 2 --skin lens --scheme dark --out build/variants-lens-hook.mp4
@@ -40,7 +40,7 @@
 </style>
 </head>
 <body>
-<div id="root" data-composition-id="launch" data-start="0" data-width="1920" data-height="1080" data-duration="23.65" data-fps="60">
+<div id="root" data-composition-id="launch" data-start="0" data-width="1920" data-height="1080" data-duration="22.8334" data-fps="60">
   <div class="cam" id="cam">
     <video id="s1" class="plate" src="footage/diagram-hook.mp4" data-start="0.0" data-duration="0.6" data-media-start="1.12" data-playback-rate="1" data-track-index="0" muted playsinline></video>
     <video id="s2" class="plate" src="footage/diagram-hook.mp4" data-start="0.6" data-duration="0.7333" data-media-start="1.9" data-playback-rate="1.5" data-track-index="0" muted playsinline></video>
@@ -51,25 +51,20 @@
     <video id="r2" class="plate" src="footage/rewrite-hook.mp4" data-start="3.65" data-duration="0.4" data-media-start="2.3" data-playback-rate="1.25" data-track-index="0" muted playsinline></video>
     <img id="h2" class="plate clip" src="footage/rewrite-hook@168.png" data-start="4.05" data-duration="0.0666" data-track-index="0" alt="" />
     <video id="r3" class="plate" src="footage/rewrite-hook.mp4" data-start="4.1166" data-duration="1.5" data-media-start="2.95" data-playback-rate="1" data-track-index="0" muted playsinline></video>
-    <video id="q1" class="plate" src="footage/batch-hook.mp4" data-start="5.6166" data-duration="0.6" data-media-start="0.35" data-playback-rate="1.6" data-track-index="0" muted playsinline></video>
-    <video id="t1" class="plate" src="footage/batch-hook.mp4" data-start="6.2166" data-duration="0.3" data-media-start="1.3" data-playback-rate="1" data-track-index="0" muted playsinline></video>
-    <video id="q2" class="plate" src="footage/batch-hook.mp4" data-start="6.5166" data-duration="0.6" data-media-start="1.55" data-playback-rate="1.6" data-track-index="0" muted playsinline></video>
-    <video id="t2" class="plate" src="footage/batch-hook.mp4" data-start="7.1166" data-duration="0.3" data-media-start="2.5" data-playback-rate="1" data-track-index="0" muted playsinline></video>
-    <video id="q3" class="plate" src="footage/batch-hook.mp4" data-start="7.4166" data-duration="0.6" data-media-start="2.75" data-playback-rate="1.6" data-track-index="0" muted playsinline></video>
-    <video id="t3" class="plate" src="footage/batch-hook.mp4" data-start="8.0166" data-duration="0.6" data-media-start="3.7" data-playback-rate="1" data-track-index="0" muted playsinline></video>
-    <video id="q4" class="plate" src="footage/batch-hook.mp4" data-start="8.6166" data-duration="1.2" data-media-start="5.15" data-playback-rate="1" data-track-index="0" muted playsinline></video>
-    <video id="k1" class="plate" src="footage/skins-hook.mp4" data-start="9.8166" data-duration="0.4334" data-media-start="2.2" data-playback-rate="1.25" data-track-index="0" muted playsinline></video>
-    <video id="k2" class="plate" src="footage/skins-hook.mp4" data-start="10.25" data-duration="2.0" data-media-start="3.1" data-playback-rate="1.7" data-track-index="0" muted playsinline></video>
-    <video id="k3" class="plate" src="footage/skins-hook.mp4" data-start="12.25" data-duration="0.55" data-media-start="6.95" data-playback-rate="1" data-track-index="0" muted playsinline></video>
-    <video id="e1" class="plate" src="footage/edit-prompt-lens-hook.mp4" data-start="12.8" data-duration="0.7833" data-media-start="2.3" data-playback-rate="1.4" data-track-index="0" muted playsinline></video>
-    <video id="e2" class="plate" src="footage/edit-prompt-lens-hook.mp4" data-start="13.5833" data-duration="1.0" data-media-start="3.9" data-playback-rate="1.15" data-track-index="0" muted playsinline></video>
-    <video id="e3" class="plate" src="footage/edit-prompt-lens-hook.mp4" data-start="14.5833" data-duration="0.45" data-media-start="5.05" data-playback-rate="1" data-track-index="0" muted playsinline></video>
-    <video id="e4" class="plate" src="footage/edit-prompt-lens-hook.mp4" data-start="15.0333" data-duration="1.2" data-media-start="11.2" data-playback-rate="1" data-track-index="0" muted playsinline></video>
-    <video id="v1" class="plate" src="footage/variants-lens-hook.mp4" data-start="16.2333" data-duration="1.1667" data-media-start="2.15" data-playback-rate="1.3" data-track-index="0" muted playsinline></video>
-    <video id="v2" class="plate" src="footage/variants-lens-hook.mp4" data-start="17.4" data-duration="1.05" data-media-start="6.2" data-playback-rate="4" data-track-index="0" muted playsinline></video>
-    <video id="v3" class="plate" src="footage/variants-lens-hook.mp4" data-start="18.45" data-duration="0.6" data-media-start="10.4" data-playback-rate="1" data-track-index="0" muted playsinline></video>
-    <video id="z1" class="plate" src="footage/diagram-lens-hook.mp4" data-start="19.05" data-duration="1.1" data-media-start="1.65" data-playback-rate="1" data-track-index="0" muted playsinline></video>
-    <img id="z2" class="plate clip" src="footage/diagram-lens-hook@165.png" data-start="20.15" data-duration="3.5" data-track-index="0" alt="" />
+    <video id="qa" class="plate" src="footage/batch-wide-hook.mp4" data-start="5.6166" data-duration="0.6" data-media-start="0.45" data-playback-rate="1.5" data-track-index="0" muted playsinline></video>
+    <video id="qb" class="plate" src="footage/batch-wide-hook.mp4" data-start="6.2166" data-duration="1.6334" data-media-start="1.3" data-playback-rate="1.9" data-track-index="0" muted playsinline></video>
+    <video id="qc" class="plate" src="footage/batch-wide-hook.mp4" data-start="7.85" data-duration="1.25" data-media-start="4.4" data-playback-rate="1.6" data-track-index="0" muted playsinline></video>
+    <video id="k1" class="plate" src="footage/skins-hook.mp4" data-start="9.1" data-duration="0.4334" data-media-start="2.2" data-playback-rate="1.25" data-track-index="0" muted playsinline></video>
+    <video id="k2" class="plate" src="footage/skins-hook.mp4" data-start="9.5333" data-duration="2.0" data-media-start="3.1" data-playback-rate="1.7" data-track-index="0" muted playsinline></video>
+    <video id="k3" class="plate" src="footage/skins-hook.mp4" data-start="11.5333" data-duration="0.55" data-media-start="6.95" data-playback-rate="1" data-track-index="0" muted playsinline></video>
+    <video id="e1" class="plate" src="footage/edit-prompt-lens-hook.mp4" data-start="12.0833" data-duration="0.7833" data-media-start="2.3" data-playback-rate="1.4" data-track-index="0" muted playsinline></video>
+    <video id="e2" class="plate" src="footage/edit-prompt-lens-hook.mp4" data-start="12.8666" data-duration="1.35" data-media-start="3.9" data-playback-rate="1.2" data-track-index="0" muted playsinline></video>
+    <video id="e4" class="plate" src="footage/edit-prompt-lens-hook.mp4" data-start="14.2166" data-duration="1.2" data-media-start="11.2" data-playback-rate="1" data-track-index="0" muted playsinline></video>
+    <video id="v1" class="plate" src="footage/variants-lens-hook.mp4" data-start="15.4166" data-duration="1.1667" data-media-start="2.15" data-playback-rate="1.3" data-track-index="0" muted playsinline></video>
+    <video id="v2" class="plate" src="footage/variants-lens-hook.mp4" data-start="16.5833" data-duration="1.05" data-media-start="6.2" data-playback-rate="4" data-track-index="0" muted playsinline></video>
+    <video id="v3" class="plate" src="footage/variants-lens-hook.mp4" data-start="17.6333" data-duration="0.6" data-media-start="10.4" data-playback-rate="1" data-track-index="0" muted playsinline></video>
+    <video id="z1" class="plate" src="footage/diagram-lens-hook.mp4" data-start="18.2333" data-duration="1.1" data-media-start="1.65" data-playback-rate="1" data-track-index="0" muted playsinline></video>
+    <img id="z2" class="plate clip" src="footage/diagram-lens-hook@165.png" data-start="19.3333" data-duration="3.5" data-track-index="0" alt="" />
   </div>
   <div id="bg"></div>
   <div class="cam" id="cam2">
@@ -110,20 +105,15 @@
     r1: [[960, 520, 1.0], [960, 480, 1.06]],
     r2: [[1238, 790, 1.75], [1238, 770, 1.8]],
     r3: [[960, 400, 1.05], [960, 380, 1.1]],
-    q1: [[960, 430, 1.5], [960, 430, 1.53]],
-    t1: [[960, 1010, 1.8], [960, 1010, 1.8]],
-    q2: [[960, 430, 1.5], [960, 430, 1.53]],
-    t2: [[960, 1010, 1.8], [960, 1010, 1.8]],
-    q3: [[960, 460, 1.5], [960, 460, 1.53]],
-    t3: [[960, 1010, 1.8], [960, 1010, 1.86]],
-    q4: [[960, 330, 1.45], [960, 330, 1.5]],
+    qa: [[960, 330, 2.15], [960, 330, 2.2]],
+    qb: [[960, 985, 2.6], [960, 985, 2.6]],
+    qc: [[960, 250, 2.0], [960, 250, 2.06]],
     k1: [[1130, 600, 2.0], [1140, 610, 2.05]],
-    k2: [[1250, 500, 2.0], [1250, 500, 2.06]],
-    k3: [[1106, 490, 2.0], [1106, 490, 2.1]],
+    k2: [[1320, 480, 2.4], [1320, 480, 2.46]],
+    k3: [[1113, 520, 2.3], [1113, 520, 2.4]],
     e1: [[1200, 560, 2.2], [1230, 550, 2.25]],
     e2: [[1457, 590, 2.5], [1457, 590, 2.56]],
-    e3: [[1050, 510, 1.6], [1050, 510, 1.61]],
-    e4: [[1050, 500, 1.6], [1050, 495, 1.62]],
+    e4: [[1050, 500, 1.6], [1050, 495, 1.64]],
     v1: [[1030, 760, 1.7], [1010, 750, 1.75]],
     v2: [[960, 600, 1.05], [960, 600, 1.1], "none", ["v2", "v3"]],
   };
@@ -133,16 +123,19 @@
   const DIAL = { x: 1224, y: 802 };
 
   const at = (id) => { const el = document.getElementById(id); return [Number(el.dataset.start), Number(el.dataset.duration)]; };
-  const aim = ([cx, cy, s]) => ({
+  // The tray sits on the window's bottom edge; a shot named here centres it, so its frame runs past the plate
+  // onto #root, which is the page's own colour.
+  const PAST_EDGE = new Set(["qb"]);
+  const aim = ([cx, cy, s], free = false) => ({
     x: Math.min(0, Math.max(1920 - 1920 * s, 960 - cx * s)),
-    y: Math.min(0, Math.max(1080 - 1080 * s, 540 - cy * s)),
+    y: free ? 540 - cy * s : Math.min(0, Math.max(1080 - 1080 * s, 540 - cy * s)),
     scale: s,
   });
   const tl = gsap.timeline({ paused: true });
   for (const [id, [from, to, ease = "none", span = [id]]] of Object.entries(AIMS)) {
     const [start] = at(span[0]);
     const [lastStart, lastDuration] = at(span.at(-1));
-    tl.fromTo("#cam", aim(from), { ...aim(to), duration: lastStart + lastDuration - start, ease, immediateRender: false }, start);
+    tl.fromTo("#cam", aim(from, PAST_EDGE.has(id)), { ...aim(to, PAST_EDGE.has(id)), duration: lastStart + lastDuration - start, ease, immediateRender: false }, start);
   }
   for (const [id, shot] of Object.entries(PRESSES)) {
     const [cx, cy, s] = AIMS[shot][1];
