@@ -13,7 +13,8 @@ const ANSWER = [
 const DIAGRAM =
   "```mermaid\nflowchart LR\n  Q[Queue] -->|lease| W[Worker]\n  W -->|success| D[Done]\n  W -->|failure| R[Retry with delay]\n  R --> Q\n  R -->|five failures| X[Dead letter]\n```\n\nA failed job returns to the queue with a longer delay each time. After five failures it leaves for the dead-letter queue.";
 const REWRITE =
-  "A worker leases the job for thirty seconds and nobody else can take it during that window. If the worker finishes, it acknowledges the job, and the queue deletes it.";
+  // Two paragraphs, because T3 Code hands a reply to its web app a paragraph at a time.
+  "A worker leases the job for thirty seconds and nobody else can take it during that window.\n\nIf the worker finishes, it acknowledges the job, and the queue deletes it.";
 
 /** The reply for one prompt: Aperture's marker names the action, a plain prompt gets the answer. */
 export function replyFor(prompt) {

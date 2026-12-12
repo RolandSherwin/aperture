@@ -36,9 +36,9 @@ npm run check:t3
 
 It starts T3 Code's own server from `build/t3code` on a throwaway data folder, registers `check/agent.mjs` (a scripted agent with no model, network or login) as the provider, opens T3 Code's web app in headless Chromium and drives it: select, ring, edit in place, diagram, ring skin, a normal message in the composer, a long thread scrolled back, reload. Screenshots land in `build/t3-check`.
 
-The page runs under the content policy the desktop app applies to a custom frontend, and selections are real mouse drags, one of them across a reply Aperture has already edited.
+The page runs under the content policy the desktop app applies to a custom frontend, and selections are real mouse drags, one of them across a reply Aperture has already edited. Replies arrive a paragraph at a time, T3 Code's default, and the check fails if an edit does not grow in place or shows as its own message at any moment.
 
-It does not cover the desktop app's window (the build is served by T3 Code's server, not at `t3code://app`) or a real model's replies. It has not seen a reply arrive word by word: with the scripted agent T3 Code shows each reply only when it is complete, so the edit lands in one piece.
+It does not cover the desktop app's window (the build is served by T3 Code's server, not at `t3code://app`) or a real model's replies.
 
 ## Moving to a new T3 Code version
 

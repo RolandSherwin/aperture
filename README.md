@@ -37,7 +37,7 @@ npm run verify      # typecheck, builds of ui, the T3 bundle and the replay page
 npm run check:t3    # after `npm run build:t3`: Aperture inside T3 Code's real server and web app
 ```
 
-`check:t3` is the only proof that Aperture works in T3 Code. It starts T3 Code's own server on a throwaway data folder with a scripted agent as the provider, opens T3 Code's web app in headless Chromium, and selects text, edits in place, draws a diagram, switches the ring, sends a normal message, scrolls a long thread and reloads, all with a real mouse and under the content policy the desktop app applies to a custom frontend. It does not cover the desktop app's own window or a real model, and it has not seen a reply arrive word by word: with the scripted agent T3 Code shows each reply only when it is complete.
+`check:t3` is the only proof that Aperture works in T3 Code. It starts T3 Code's own server on a throwaway data folder with a scripted agent as the provider, opens T3 Code's web app in headless Chromium, and selects text, edits in place, draws a diagram, switches the ring, sends a normal message, scrolls a long thread and reloads, all with a real mouse and under the content policy the desktop app applies to a custom frontend. Replies arrive a paragraph at a time, as T3 Code delivers them, and the check fails if an edit does not grow in place or shows as its own message at any moment. It does not cover the desktop app's own window or a real model.
 
 Both browser checks drive a headless Chromium: put `chromium` or `google-chrome` on `PATH`, or set `CHROME=/path/to/chromium`.
 

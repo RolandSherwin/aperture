@@ -91,7 +91,7 @@ The live list of turns a DOM chat page shows, which the DOM host subscribes to. 
 _Avoid_: stream, store
 
 **DOM host**:
-A Host adapter for any DOM chat page, built from a Turn feed, a send function and a key store. `packages/ui/src/domHost.ts:85`
+A Host adapter for any DOM chat page, built from a Turn feed, a send function and a key store. `packages/ui/src/domHost.ts:87`
 _Avoid_: generic adapter
 
 **Host colours**:

@@ -197,13 +197,13 @@ try {
     const inPlace = () => [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot?.textContent ?? "").join("");
     const lengths = new Set();
     let rawRow = false;
-    for (let i = 0; i < 600 && !inPlace().includes(final); i++) {
+    for (let i = 0; i < 1200 && !inPlace().includes(final); i++) {
       lengths.add(inPlace().length);
       rawRow ||= document.body.innerText.includes("aperture:v2") || document.querySelectorAll("[data-aperture-turn]").length > 1;
       await new Promise((wait) => setTimeout(wait, 25));
     }
     return { steps: lengths.size, rawRow };
-  }, EDITED);
+  }, "the queue deletes it");
   if (arriving.rawRow) throw new Error("the edit request or its reply showed as its own row while it was arriving");
   await page.getByText(EDITED).first().waitFor({ timeout: 30_000 });
   await waitForReplies(base, token, threadId, 2);
@@ -212,7 +212,8 @@ try {
   await deselect();
   await shot("2-edit-in-place");
   ok("the edit went out through T3 Code's send path and landed in place, with no extra rows at any moment");
-  note(arriving.steps > 2 ? `the edit grew in place in ${arriving.steps} steps` : "the edit appeared in one piece when its reply finished, not word by word");
+  if (arriving.steps < 3) throw new Error("the edit appeared in one piece; its first paragraph should show in place before its second arrives");
+  ok(`the edit grew in place while its reply was still arriving (${arriving.steps} sizes seen)`);
 
   // The reply now shows in Aperture's overlay. A person must still be able to select the rest of it.
   const retry = "After five failed attempts the job moves to a dead-letter queue instead.";
@@ -226,10 +227,20 @@ try {
   await page.locator('[contenteditable="true"]').first().click();
   await page.keyboard.type("And what happens to a job nobody ever fixes?");
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(1_200);
-  const midReply = await page.evaluate(() => (document.body.innerText.match(/Each job enters the queue/gu) ?? []).length);
+  // T3 Code hands over a reply a paragraph at a time: its first paragraph must show before its last exists.
+  const partial = await page.evaluate(async () => {
+    const count = (text) => document.body.innerText.split(text).length - 1;
+    const before = { first: count("Each job enters the queue"), last: count("safe to run twice") };
+    for (let i = 0; i < 600; i++) {
+      if (count("Each job enters the queue") > before.first) return count("safe to run twice") === before.last;
+      await new Promise((wait) => setTimeout(wait, 25));
+    }
+    return false;
+  });
   await shot("4a-mid-reply");
-  note(midReply > 0 ? "T3 Code shows a normal reply while it is still arriving" : "T3 Code shows nothing of a normal reply until it finishes (with this scripted agent)");
+  if (!partial) throw new Error("a normal reply did not show its first paragraph while the rest was still arriving");
+  if ((await page.locator("[data-aperture-host]").count()) === 0) throw new Error("Aperture is gone while a reply streams");
+  ok("a normal reply shows paragraph by paragraph while it arrives, with Aperture mounted");
   await waitForReplies(base, token, threadId, 4);
   await page.locator("[data-aperture-turn]").nth(1).waitFor({ timeout: 30_000 });
   await shot("4-normal-message");
