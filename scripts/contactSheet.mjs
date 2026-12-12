@@ -1,5 +1,5 @@
 // A contact sheet for a filmed clip: 8 evenly spaced frames tiled 4x2 in one PNG, so a judge can
-// read a clip without playing it. Used by scripts/capture.mjs. A hooked clip gets a beat sheet
+// read a clip without playing it. Used by scripts/capture.mjs. A Hook gets a per-beat contact sheet
 // instead: one frame per beat with the beat's line under it, so a judge checks meaning beat by beat.
 import { spawn } from "node:child_process";
 import { renameSync, rmSync } from "node:fs";
@@ -64,14 +64,14 @@ const beatSheetHtml = (tiles) => `<!doctype html><html><head><meta charset="utf-
   .join("")}</body></html>`;
 
 /**
- * Writes the beat sheet of a hooked clip to `png`, via a temp file: one tile per beat, in beat
+ * Writes the per-beat contact sheet of a Hook to `png`, via a temp file: one tile per beat, in beat
  * order, each frame with its 1-based number, time and line under it. Renders in a new page of the
  * open Playwright `context`; every image is a data: URL, so it needs no network.
  * @param {import("playwright-core").BrowserContext} context
  * @param {ReadonlyArray<{ png: Buffer, atSeconds: number, line: string }>} tiles
  * @param {string} png
  */
-export async function writeBeatSheet(context, tiles, png) {
+export async function writeBeatContactSheet(context, tiles, png) {
   const temp = `${png}.partial-${process.pid}.png`;
   const page = await context.newPage();
   try {

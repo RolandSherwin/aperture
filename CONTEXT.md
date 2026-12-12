@@ -116,6 +116,18 @@ _Avoid_: autoplay, tour
 A prompt the trace has no Exchange for. The error carries the whole prompt so it can be recorded. `adapters/replay/src/replayFeed.ts:14`
 _Avoid_: miss, unrecorded error
 
+**Hook**:
+A trace filmed through the hook stage (`node scripts/capture.mjs <trace> --hook`). A drawn pointer drags across each quote and presses the control each click presses, a camera frames each Beat, and the clip ends one second after the change lands. `scripts/capture.mjs:43`
+_Avoid_: teaser, promo, demo video
+
+**Beat sheet**:
+The file beside a hooked trace (`adapters/replay/traces/<trace>.beats.json`) listing its Beats, each with an anchor in the trace's script, the line the viewer must understand then, and the subjects the camera frames (`passage`, `pointer`, `ring`, `press`, `queue`, `result`). `scripts/beatSheet.mjs:59`
+_Avoid_: storyboard, shot list, script (the trace's script is the timed steps)
+
+**Beat**:
+One entry of a Beat sheet. It runs from its anchor until the next Beat starts. `scripts/beatSheet.mjs:95`
+_Avoid_: scene, shot
+
 ## Relationships
 
 - A Host adapter supplies the Turns, and `useAperture` projects them together with the undone ids from host storage (`packages/ui/src/useAperture.ts:44`, `:52`).
@@ -130,11 +142,12 @@ _Avoid_: miss, unrecorded error
 - The T3 host is the DOM host with its keys in `localStorage` under a T3 prefix (`adapters/t3-custom-frontend/src/t3Host.ts:8`). It sends turns over T3's WebSocket RPC (`adapters/t3-custom-frontend/src/t3Rpc.ts:88`).
 - The replay page builds the DOM host over a replay feed (`adapters/replay/src/main.tsx:31`). That feed answers each `send` from the trace's Exchanges and raises a Replay gap when none matches (`adapters/replay/src/replayFeed.ts:41`, `:64`).
 - `scripts/replayBrowser.mjs` serves the built replay page on loopback and opens it on a controlled clock (`scripts/replayBrowser.mjs:40`). The replay smoke test drives it (`tests/replay.smoke.test.ts:4`).
+- The hook stage (`scripts/hookStage.mjs`) resolves each Beat's anchor against the trace's script and frames that Beat's subjects (`scripts/capture.mjs:206`). The per-beat contact sheet shows each Beat's last frame with its line under it, which is what a person judges a Hook by (`scripts/capture.mjs:234`, `scripts/contactSheet.mjs:74`).
 
 ## Jobs
 
 1. Select a passage of an answer in T3 Code, pick an action, and see only that passage rewritten (`npm run build:t3`, then load its output as a Custom Frontend, as `adapters/t3-custom-frontend/README.md` describes).
 2. See Aperture work in 10 seconds with no backend: `npm run demo`, then open the printed URL with `?trace=rewrite|batch|diagram`, `?skin=…` or `?play=scripted`.
-3. Film a trace: `node scripts/capture.mjs <trace>` records Scripted play to `build/<trace>.mp4`, and `scripts/verify-motion.py --no-audio` checks the clip.
+3. Film a trace: `node scripts/capture.mjs <trace>` records Scripted play to `build/<trace>.mp4`, and `scripts/verify-motion.py --no-audio` checks the clip; `--hook --scheme dark` films the trace as a Hook to `build/<trace>-hook.mp4` and writes its per-beat contact sheet beside it.
 4. Prove a change before it lands: `npm run verify` (or `.octo/test`) runs the typecheck, the builds, and the unit, boundary and replay tests.
 5. Bring Aperture to another chat product by writing one Host adapter.

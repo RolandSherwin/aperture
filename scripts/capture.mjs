@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { beatAt, readBeatSheet } from "./beatSheet.mjs";
-import { writeBeatSheet, writeContactSheet } from "./contactSheet.mjs";
+import { writeBeatContactSheet, writeContactSheet } from "./contactSheet.mjs";
 import { DEVICE_SCALE, VIEW_HEIGHT, VIEW_WIDTH } from "./hookCamera.mjs";
 import { createHookStage } from "./hookStage.mjs";
 import { launchReplay } from "./replayBrowser.mjs";
@@ -236,7 +236,7 @@ async function capture({ trace, skin, scheme, out, hook }) {
         if (!last) throw new Error(`beat ${index + 1} ("${line}") starts at ${atMs} ms, after the clip ends at ${Math.round((frames - 1) * FRAME_MS)} ms`);
         return { png: last.png, atSeconds: last.t / 1000, line };
       });
-      sheet = await writeBeatSheet(page.context(), tiles, sheetPath);
+      sheet = await writeBeatContactSheet(page.context(), tiles, sheetPath);
     } else {
       sheet = await writeContactSheet(target, frames, sheetPath);
     }

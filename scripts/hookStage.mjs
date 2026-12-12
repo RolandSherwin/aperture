@@ -1,8 +1,9 @@
 // The hook stage of scripts/capture.mjs: frames, scales and points at the real replay page, never
 // restyles it. The camera (scripts/hookCamera.mjs) frames what the beat in play is about, a drawn
-// pointer selects and clicks along eased paths onto the point each click presses, and the landing
-// test ends the clip once the change has held for a second. Every frame is a pure function of the
-// page state and the frame time.
+// pointer selects and clicks along eased paths onto the point each click presses, riding the end of
+// its drag's highlight until Scripted play sets the real Selection, and the landing test
+// ends the clip once the change has held for a second. Every frame is a pure function of the page
+// state and the frame time.
 import { beatAt } from "./beatSheet.mjs";
 import { createCamera, fitWindow, unionBox, VIEW_HEIGHT, VIEW_WIDTH } from "./hookCamera.mjs";
 
@@ -27,6 +28,10 @@ const POINTER_FILL = "#ffffff";
 const POINTER_OUTLINE = "#111111";
 const POINTER_OUTLINE_WIDTH = 1;
 const POINTER_Z = 2147483647;
+const DRAG_HIGHLIGHT = "hook-stage-drag";
+// Painted like Chromium's real selection on the replay page, so the hand-off at the select step is seamless.
+const DRAG_COLOR = "Highlight";
+const DRAG_TEXT = "HighlightText";
 
 export const easeInOutCubic = (u) => (u < 0.5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2);
 export const easeOutCubic = (u) => 1 - (1 - u) ** 3;
@@ -74,13 +79,20 @@ function pressScale(move, t) {
 }
 
 /**
- * Measured in the page each frame: one quote's range (its start, end and box), the next click's
- * press point, the Ring, the Queue tray, a turn's edited rendering (its attached cards if it has
- * any, else the whole turn), the page's `main` box and the document height. Uses the replay
- * host's published `__apertureReplay` for the quote range and the press point. Self-contained,
- * since Playwright runs it in the page.
+ * Measured in the page each frame: one quote's range (its start, end and box), the press point of
+ * each control in `controls` (`{ [target]: point | null }`), the Ring, the Queue tray, a turn's
+ * edited rendering (its attached cards if it has any, else the whole turn), the page's `main` box,
+ * the document height and `text`, the box of every rendered line of text in the document and its
+ * shadow roots (the stage's pointer aside). Uses the replay host's published `__apertureReplay` for the quote range
+ * and the press points. Self-contained, since Playwright runs it in the page.
+ *
+ * A drag in progress (`drag`: its quote and `chars`, the eased fraction of the quote dragged over)
+ * is measured as `dragPoint`, the caret point at character n = round(chars * length) of the quote,
+ * and painted while `drag.paint` as the `highlight.name` Custom Highlight from the quote's start to
+ * that same character; otherwise the highlight is cleared. It never touches the real Selection,
+ * whose `selectionchange` would open the Ring mid-drag.
  */
-function measurePage({ quote, control, turnId }) {
+function measurePage({ quote, controls, turnId, drag, highlight }) {
   const box = (r) => (r && r.width + r.height > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null);
   const roots = [document];
   for (let i = 0; i < roots.length; i++) for (const el of roots[i].querySelectorAll("*")) if (el.shadowRoot) roots.push(el.shadowRoot);
@@ -108,12 +120,67 @@ function measurePage({ quote, control, turnId }) {
       if (first) quoted = { ...box(range.getBoundingClientRect()), start: { x: first.left, y: (first.top + first.bottom) / 2 }, end: { x: last.right, y: (last.top + last.bottom) / 2 } };
     }
   }
-  let pressAt = null;
-  if (control) {
+  if (!document.getElementById(`${highlight.name}-style`)) {
+    const style = document.createElement("style");
+    style.id = `${highlight.name}-style`;
+    style.textContent = `::highlight(${highlight.name}) { background-color: ${highlight.color}; color: ${highlight.text}; }`;
+    document.head.append(style);
+  }
+  let dragPoint = null;
+  if (drag) {
+    const range = replay.quoteRange(drag.turnId, drag.quote); // the quote is showing for its whole drag
+    const container = range.commonAncestorContainer;
+    const walker = document.createTreeWalker(container.nodeType === Node.TEXT_NODE ? container.parentNode : container, NodeFilter.SHOW_TEXT);
+    const pieces = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!range.intersectsNode(node)) continue;
+      const from = node === range.startContainer ? range.startOffset : 0;
+      const to = node === range.endContainer ? range.endOffset : node.data.length;
+      if (to > from) pieces.push({ node, from, to });
+    }
+    const length = pieces.reduce((sum, piece) => sum + piece.to - piece.from, 0);
+    const n = Math.round(drag.chars * length);
+    let caret = { node: range.startContainer, offset: range.startOffset };
+    for (let left = n, i = 0; i < pieces.length; left -= pieces[i].to - pieces[i].from, i++) {
+      if (left <= pieces[i].to - pieces[i].from) {
+        caret = { node: pieces[i].node, offset: pieces[i].from + left };
+        break;
+      }
+    }
+    const lines = [...range.getClientRects()].filter((r) => r.width > 0);
+    const middle = (r) => (r.top + r.bottom) / 2;
+    if (n === 0) dragPoint = { x: lines[0].left, y: middle(lines[0]) };
+    else if (n === length) dragPoint = { x: lines.at(-1).right, y: middle(lines.at(-1)) };
+    else {
+      const at = document.createRange();
+      at.setStart(caret.node, caret.offset);
+      const rect = at.getBoundingClientRect();
+      dragPoint = { x: rect.left, y: middle(rect) };
+    }
+    const painted = range.cloneRange();
+    painted.setEnd(caret.node, caret.offset);
+    if (drag.paint) CSS.highlights.set(highlight.name, new Highlight(painted));
+    else CSS.highlights.delete(highlight.name);
+  } else {
+    CSS.highlights.delete(highlight.name);
+  }
+  const pressAt = {};
+  for (const control of controls) {
     try {
-      pressAt = replay.pressPoint(control);
+      pressAt[control] = replay.pressPoint(control);
     } catch {
-      pressAt = null; // the control is not showing yet: a normal state between frames
+      pressAt[control] = null; // the control is not showing yet: a normal state between frames
+    }
+  }
+  const text = [];
+  const pointerEl = document.getElementById("hook-stage-pointer");
+  for (const root of roots) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.data.trim() || pointerEl?.contains(node)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0) text.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
     }
   }
   const hosts = [...document.querySelectorAll("[data-aperture-host]")].map((host) => host.shadowRoot).filter(Boolean);
@@ -125,12 +192,14 @@ function measurePage({ quote, control, turnId }) {
     : box(message?.getBoundingClientRect());
   return {
     quote: quoted,
-    control: pressAt,
+    dragPoint,
+    controls: pressAt,
     ring: deepBox(inHost("[data-aperture-ring-anchor]")),
     tray: deepBox(inHost('[role="region"]')),
     result,
     main: box(document.querySelector("main")?.getBoundingClientRect()),
     scrollHeight: document.documentElement.scrollHeight,
+    text,
   };
 }
 
@@ -160,7 +229,7 @@ const pngSize = (png) => ({ width: png.readUInt32BE(16), height: png.readUInt32B
  * Beat sheet's, scripts/beatSheet.mjs), whose anchors it resolves once against the trace's script
  * and the pointer's moves; `beats` is the resolved list ({ atMs, line, frame }). `frame(t)` measures the page at clock time t (ms), grows the
  * viewport so the page never scrolls and the Queue tray never covers the Ring, moves the pointer
- * and the camera onto the beat's subjects, and returns the PNG of the camera's window.
+ * (and its drag's highlight) and the camera onto the beat's subjects, and returns the PNG of the camera's window.
  * `landed(png, t)` is true once the change has landed and the last HOLD_FRAMES frames are byte-identical.
  */
 export function createHookStage(page, trace, sheetBeats, settle) {
@@ -199,23 +268,33 @@ export function createHookStage(page, trace, sheetBeats, settle) {
   let effectiveStart = 0;
   let lastQuote = null;
   let lastTarget = null;
+  let beatPointer = { beat: -1, box: null }; // the pointer's box so far in the beat in play
   let held = 0;
   let previous = null;
 
   const resolve = (to, measured) => {
     if (to.rest) return { x: from.x + REST_OFFSET.x, y: from.y + REST_OFFSET.y };
     const key = JSON.stringify(to);
-    const live = to.control ? measured.control : measured.quote && (to.quoteStart !== undefined ? measured.quote.start : measured.quote.end);
+    const quote = to.quoteStart ?? to.quoteEnd;
+    const live = to.control ? measured.controls[to.control] : quote === measured.quoteIndex && measured.quote && (to.quoteStart !== undefined ? measured.quote.start : measured.quote.end);
     if (live) known.set(key, live);
     return known.get(key);
   };
 
   async function measure(t) {
     const clicksDone = clicks.filter((step) => step.atMs <= t).length;
-    const select = selects[Math.min(clicksDone, selects.length - 1)];
+    const quoteIndex = clicksDone < clicks.length ? Math.min(clicksDone, selects.length - 1) : null;
     const next = clicks.find((step) => step.atMs >= t);
-    const arg = { quote: clicksDone < clicks.length ? select : null, control: next?.target ?? null, turnId: finalClick && selects.at(-1).turnId };
-    let measured = await page.evaluate(measurePage, arg);
+    // The control a press is still on and the next click's, so each click move resolves its own.
+    const controls = [...new Set(clicks.filter((step) => step.atMs + PRESS_AFTER_MS >= t).map((step) => step.target))].slice(0, 2);
+    // A drag never waits, so the move in play at t (and its progress) is known from t alone.
+    const current = moves.findLast((move) => move.startMs <= t);
+    const select = current?.pressed ? script[current.step] : null;
+    const drag = select && { turnId: select.turnId, quote: select.quote, chars: current.ease(clamp((t - current.startMs) / (current.endMs - current.startMs), 0, 1)), paint: t < select.atMs };
+    const highlight = { name: DRAG_HIGHLIGHT, color: DRAG_COLOR, text: DRAG_TEXT };
+    const arg = { quote: quoteIndex === null ? null : selects[quoteIndex], controls, turnId: finalClick && selects.at(-1).turnId, drag, highlight };
+    const measureAll = async () => ({ ...(await page.evaluate(measurePage, arg)), quoteIndex });
+    let measured = await measureAll();
     // The tray is fixed to the viewport's bottom, so it sits clear of the Ring when the viewport
     // reaches past the Ring by RING_ROOM_PX plus the tray and the gap below it.
     const below = measured.tray ? viewHeight - measured.tray.top : 0;
@@ -224,21 +303,28 @@ export function createHookStage(page, trace, sheetBeats, settle) {
       viewHeight = needed;
       await page.setViewportSize({ width: VIEW_WIDTH, height: viewHeight });
       await settle();
-      measured = await page.evaluate(measurePage, arg);
+      measured = await measureAll();
     }
     return { measured, next };
   }
 
   /**
    * The box of what the beat in play at t is about: its subjects on the page, each with ROOM_PX
-   * around it. The pointer's box spans its whole current move, so the camera holds still while the
-   * hand travels and moves only when a move, a beat or a page subject's box changes.
+   * around it. The pointer's box spans where it has been since the beat began, its current move and
+   * every later move that starts within the beat, so the camera moves only when the beat or a page
+   * subject's box changes.
    */
-  function subjectsAt(t, measured, at) {
+  function subjectsAt(t, measured, at, next) {
     if (measured.quote) lastQuote = measured.quote;
+    const beat = beatAt(beats, t);
+    const beatEnd = beats[beat + 1]?.atMs ?? Infinity;
+    const ahead = moves.slice(active + 1).filter((move) => move.startMs < beatEnd && !move.to.rest).map((move) => resolve(move.to, measured));
     const pointerBox = (p) => ({ left: p.x - art.hotX, top: p.y - art.hotY, right: p.x - art.hotX + art.width, bottom: p.y - art.hotY + art.height });
-    const boxes = { passage: measured.quote ?? lastQuote, pointer: unionBox([pointerBox(at.from), pointerBox(at.to)]), ring: measured.ring, press: pointBox(measured.control), queue: measured.tray, result: measured.result };
-    return unionBox(beats[beatAt(beats, t)].frame.map((subject) => around(boxes[subject], ROOM_PX)));
+    const pointer = unionBox([beatPointer.beat === beat ? beatPointer.box : null, ...[at, at.from, at.to, ...ahead.filter(Boolean)].map(pointerBox)]);
+    beatPointer = { beat, box: pointer };
+    const press = pointBox(next ? measured.controls[next.target] : null);
+    const boxes = { passage: measured.quote ?? lastQuote, pointer, ring: measured.ring, press, queue: measured.tray, result: measured.result };
+    return unionBox(beats[beat].frame.map((subject) => around(boxes[subject], ROOM_PX)));
   }
 
   function cameraTarget(subjects, measured) {
@@ -252,7 +338,7 @@ export function createHookStage(page, trace, sheetBeats, settle) {
 
   /** The pointer at t (x, y and press scale) and where its current move began (`from`) and ends (`to`). */
   function pointerAt(t, { measured, next }) {
-    if (next?.atMs !== undefined && measured.control && !seenAt.has(next)) seenAt.set(next, t);
+    if (next && measured.controls[next.target] && !seenAt.has(next)) seenAt.set(next, t);
     for (const step of clicks) {
       if (step.atMs <= t && !seenAt.has(step)) throw new Error(`click at ${step.atMs} ms: the control "${step.target}" never showed before its step`);
     }
@@ -273,7 +359,8 @@ export function createHookStage(page, trace, sheetBeats, settle) {
     const to = resolve(move.to, measured) ?? from;
     const end = Math.max(move.endMs, effectiveStart + (move.waitFor ? MIN_TRAVEL_MS : 0));
     const u = end > effectiveStart ? clamp((t - effectiveStart) / (end - effectiveStart), 0, 1) : 1;
-    pointer = lerp(from, to, move.ease(u));
+    // A drag rides the end of its highlight: the caret point measured at the dragged character.
+    pointer = move.pressed ? measured.dragPoint : lerp(from, to, move.ease(u));
     return { ...pointer, scale: pressScale(move, t), from, to };
   }
 
@@ -286,10 +373,9 @@ export function createHookStage(page, trace, sheetBeats, settle) {
     const state = await measure(t);
     const at = pointerAt(t, state);
     await page.evaluate(placePointer, { ...at, ...art });
-    const target = cameraTarget(subjectsAt(t, state.measured, at), state.measured);
+    const target = cameraTarget(subjectsAt(t, state.measured, at, state.next), state.measured);
     if (!target) throw new Error(`frame at ${t} ms: none of beat ${beatAt(beats, t) + 1}'s subjects is on the page, and no earlier frame had any`);
-    const { clip, device } = camera.step(target, viewHeight);
-    if (process.env.TMPLOG) console.error(`CAM ${t} ${beatAt(beats, t)} ${clip.x.toFixed(1)} ${clip.y.toFixed(1)} ${device.width} T ${target.x.toFixed(1)} ${target.y.toFixed(1)} ${target.zoom.toFixed(2)}`); // TEMP
+    const { clip, device } = camera.step(target, viewHeight, state.measured.text);
     // A full-page shot keeps the clip's fractional CSS size (a viewport shot floors it to whole CSS
     // px); the page never scrolls, so the full page is the viewport.
     const png = await page.screenshot({ type: "png", clip, fullPage: true });

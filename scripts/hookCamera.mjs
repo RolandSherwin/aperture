@@ -19,12 +19,22 @@ const FULL_WIDTH = Math.round(VIEW_WIDTH * DEVICE_SCALE);
 const MIN_WIDTH = Math.round(FULL_WIDTH / MAX_ZOOM);
 
 const OMEGA = 11; // rad/s; a critically damped spring at 11 settles a short move in about 0.7 s
-// The caps are the fastest at which a move alone stays under verify-motion's frame-jump gate
-// (a mean luma difference of 18 between frames) on all three hooks; scripts/verify-motion.py
-// measured them. A pan cap is on-screen speed, so it is divided by the zoom in CSS px.
-const PAN = { maxSpeed: Number(process.env.TUNE_PAN ?? 150), maxAccel: Number(process.env.TUNE_PAN ?? 150) * 6 }; // CSS px/s and px/s^2 at zoom 1
-const ZOOM = { maxSpeed: Number(process.env.TUNE_ZOOM ?? 0.5), maxAccel: Number(process.env.TUNE_ZOOM ?? 0.5) * 6 }; // zoom/s and zoom/s^2
+// SCREEN_BUDGET caps how far the picture moves in one frame, in 1920-wide output px, pan and zoom
+// together, against scripts/verify-motion.py's frame-jump gate (a mean luma difference of 18 over
+// its 1400x800 centre crop). Text costs more per px moving sideways, across its vertical strokes,
+// than up or down: a still frame from each of the rewrite, batch and diagram hooks, shifted by 2
+// and 3 output px and measured with that gate's filters, cost 1.28-1.37 times as much shifted
+// horizontally as vertically. H is the largest of those ratios, and a horizontal px counts as H px.
+// A zoom moves a pixel by its distance from the centre times the relative zoom change; ZOOM_REACH
+// is the farthest pixel verify-motion measures, the corner of its crop, weighed the same way.
 const FRAME_S = 1 / 60;
+const INK_BUDGET = Number(process.env.TMP_INK_BUDGET ?? 1.5); // TEMP
+const INK_FLOOR = 0.06;
+const CEILING = 15;
+const H = 1.37;
+const ZOOM_REACH = Math.hypot(H * 700, 400); // output px
+const PAN_ACCEL = 900; // CSS px/s^2 at zoom 1
+const ZOOM_ACCEL = 3; // zoom/s^2
 const PAN_REST = 0.5 / DEVICE_SCALE; // half a device pixel
 const ZOOM_REST = 1e-3;
 
@@ -35,6 +45,17 @@ export function springStep({ p, v }, target, dt, { maxSpeed, maxAccel }) {
   const accel = clamp(OMEGA ** 2 * (target - p) - 2 * OMEGA * v, -maxAccel, maxAccel);
   const speed = clamp(v + accel * dt, -maxSpeed, maxSpeed);
   return { p: p + speed * dt, v: speed };
+}
+
+/** The fraction of `clip` (x, y, width, height) the `text` boxes cover, clamped to INK_FLOOR..1. */
+function inkIn(clip, text) {
+  let covered = 0;
+  for (const r of text) {
+    const w = Math.min(r.right, clip.x + clip.width) - Math.max(r.left, clip.x);
+    const h = Math.min(r.bottom, clip.y + clip.height) - Math.max(r.top, clip.y);
+    if (w > 0 && h > 0) covered += w * h;
+  }
+  return clamp(covered / (clip.width * clip.height), INK_FLOOR, 1);
 }
 
 /** The smallest box holding every box given, or null when none is. */
@@ -64,29 +85,22 @@ export function fitWindow(subjects, bounds) {
 }
 
 /**
- * A camera for one clip. `step(target, viewHeight)` springs one frame toward `target` (a
- * fitWindow) and returns the screenshot clip in CSS px, its origin and size on whole device pixels
+ * A camera for one clip. `step(target, viewHeight, text)` springs one frame toward `target` (a
+ * fitWindow), no faster on screen than the ink of the `text` boxes in its window allows, and returns the screenshot clip in CSS px, its origin and size on whole device pixels
  * and 16:9 to the nearest one, plus that `device` size; it never leaves the viewport.
  */
 export function createCamera() {
   let x = null;
   let y = null;
   let zoom = null;
-  const settle = (spring, target, rest, caps) => {
-    const next = springStep(spring, target, FRAME_S, caps);
-    return Math.abs(next.p - target) < rest && Math.abs(next.v) < rest ? { p: target, v: 0 } : next;
+  let frameN; // TEMP
+  // Advance from `spring` at speed `v`; at rest once within `rest` of the target and slower than it.
+  const advance = (spring, v, target, rest) => {
+    const p = spring.p + v * FRAME_S;
+    return Math.abs(p - target) < rest && Math.abs(v) < rest ? { p: target, v: 0 } : { p, v };
   };
-  function step(target, viewHeight) {
-    if (!x) {
-      x = { p: target.x, v: 0 };
-      y = { p: target.y, v: 0 };
-      zoom = { p: target.zoom, v: 0 };
-    } else {
-      zoom = settle(zoom, target.zoom, ZOOM_REST, ZOOM);
-      const pan = { maxSpeed: PAN.maxSpeed / zoom.p, maxAccel: PAN.maxAccel / zoom.p };
-      x = settle(x, target.x, PAN_REST, pan);
-      y = settle(y, target.y, PAN_REST, pan);
-    }
+  // The screenshot clip of the window at x, y and zoom, in CSS px, and its device size.
+  const windowAt = (viewHeight) => {
     const width = clamp(Math.round(FULL_WIDTH / zoom.p), MIN_WIDTH, FULL_WIDTH);
     const device = { width, height: Math.round((width * ASPECT.height) / ASPECT.width) };
     const left = clamp(Math.round(x.p * DEVICE_SCALE - device.width / 2), 0, FULL_WIDTH - device.width);
@@ -95,6 +109,28 @@ export function createCamera() {
       clip: { x: left / DEVICE_SCALE, y: top / DEVICE_SCALE, width: device.width / DEVICE_SCALE, height: device.height / DEVICE_SCALE },
       device,
     };
+  };
+  function step(target, viewHeight, text) {
+    if (!x) {
+      x = { p: target.x, v: 0 };
+      y = { p: target.y, v: 0 };
+      zoom = { p: target.zoom, v: 0 };
+    } else {
+      const pan = { maxSpeed: Infinity, maxAccel: PAN_ACCEL / zoom.p };
+      const vx = springStep(x, target.x, FRAME_S, pan).v;
+      const vy = springStep(y, target.y, FRAME_S, pan).v;
+      const vzoom = springStep(zoom, target.zoom, FRAME_S, { maxSpeed: Infinity, maxAccel: ZOOM_ACCEL }).v;
+      const out = zoom.p * SCALE * FRAME_S; // CSS px/s at this zoom to output px/frame
+      const screen = Math.hypot(H * vx * out, vy * out) + (Math.abs(vzoom) / zoom.p) * ZOOM_REACH * FRAME_S;
+      const budget = Math.min(INK_BUDGET / inkIn(windowAt(viewHeight).clip, text), CEILING);
+      if (process.env.TMPLOG) console.error(`INK ${(frameN = (frameN ?? 0) + 1)} ${inkIn(windowAt(viewHeight).clip, text).toFixed(4)} screen ${screen.toFixed(2)} budget ${budget.toFixed(2)}`); // TEMP
+      // One scale for all three keeps the springs' ratio between them, so no axis outruns the others.
+      const k = screen > budget ? budget / screen : 1;
+      x = advance(x, vx * k, target.x, PAN_REST);
+      y = advance(y, vy * k, target.y, PAN_REST);
+      zoom = advance(zoom, vzoom * k, target.zoom, ZOOM_REST);
+    }
+    return windowAt(viewHeight);
   }
   return { step };
 }
