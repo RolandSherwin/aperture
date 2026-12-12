@@ -7,7 +7,7 @@ Aperture is a toolkit for editing an AI answer in place: you select a passage, p
 - **What it IS:** A standalone toolkit that edits one passage of an AI answer in place and leaves the rest of the answer as it was.
 - **Who it's for:** People reading AI answers in a chat product who want to change one part without regenerating the whole reply. T3 Code is the first host.
 - **North Star:** Select a passage, pick an action, and only that passage changes.
-- **Non-Negotiables (NEVER):** A fork of a chat app (it is a standalone product). Card soup, dashboard chrome, exposed level buttons or a mockup feel. Rewriting history: turns are append-only, and an edit is a new prompt and reply that fold into the turn they edit. An import from a host: a host implements the eight-member Host adapter and nothing else. Anything private in the repo.
+- **Non-Negotiables (NEVER):** A fork of a chat app (it is a standalone product; a host adapter may carry a small patch that a script applies to the host's own source at build time, and no host source is committed here). Card soup, dashboard chrome, exposed level buttons or a mockup feel. Rewriting history: turns are append-only, and an edit is a new prompt and reply that fold into the turn they edit. An import from a host: a host implements the eight-member Host adapter and nothing else. Anything private in the repo.
 
 ## Layers
 
@@ -123,17 +123,17 @@ _Avoid_: miss, unrecorded error
 - The Queue sends one In-place edit when it holds one edit and no note, and a Batch otherwise (`packages/core/src/queue.ts:51`).
 - The Projection reads each user turn for a Marker or a Batch and folds it, with its reply, into the target turn as Effects (`packages/core/src/projection.ts:112`). `ApertureThread` leaves the folded turns out of the thread (`packages/ui/src/ApertureThread.tsx:10`).
 - Applied `replace` Effects are spliced into the original Markdown of their turn (`packages/core/src/projection.ts:211`).
-- `ApertureRoot` asks the Host adapter for a Turn overlay for each edited turn and hides the host's copy of it (`packages/ui/src/ApertureRoot.tsx:17`). `TurnEffects` renders the edited turn there (`packages/ui/src/TurnEffects.tsx:29`).
+- `ApertureRoot` asks the Host adapter for a Turn overlay for each edited turn and hides the host's copy of it, and asks again when a host's virtualized list rebuilds or reuses that turn's elements (`packages/ui/src/ApertureRoot.tsx:24`). The Ring opens below the Selection, or above it when only that side holds it, and stays inside the window (`packages/ui/src/ringPlacement.ts:12`). `TurnEffects` renders the edited turn there (`packages/ui/src/TurnEffects.tsx:29`).
 - `mountAperture` puts the Ring, the Queue tray and the edit controls in one Shadow DOM host above the page (`packages/ui/src/mount.tsx:22`).
 - Aperture takes its Host colours from the page: `.aperture-root` reads them, or the page's `CanvasText` and `Canvas` when unset, and mixes every other colour from them (`packages/ui/src/styles.css:86`). A Mermaid card reads them resolved at a probe and re-renders when the scheme flips or the page re-themes `<html>` or `<body>` (`packages/ui/src/mermaidBlock.tsx:73`); `mermaidThemeVariables` turns them into Mermaid's theme (`packages/ui/src/mermaidRenderer.ts:36`).
 - The Ring config holds the Skin id (`packages/core/src/ringStorage.ts:56`), and `resolveApertureSkin` maps it to a Skin (`packages/ui/src/skins/registry.ts:47`).
-- The T3 host is the DOM host with its keys in `localStorage` under a T3 prefix (`adapters/t3-custom-frontend/src/t3Host.ts:8`). It sends turns over T3's WebSocket RPC (`adapters/t3-custom-frontend/src/t3Rpc.ts:88`).
+- The T3 host is T3 Code's own web app with a small patch: T3 marks each assistant message as a turn with an overlay slot (`adapters/t3-custom-frontend/t3/t3code-v0.1.16.patch`), and a glue file feeds T3's timeline to Aperture and sends prompts through T3's own send path (`adapters/t3-custom-frontend/t3/ApertureTimeline.tsx:56`). Aperture reaches T3 as one prebuilt bundle (`adapters/t3-custom-frontend/src/entry.ts:17`); `scripts/build-t3.mjs` fetches T3 Code at the pinned tag, applies the patch and runs T3's build.
 - The replay page builds the DOM host over a replay feed (`adapters/replay/src/main.tsx:31`). That feed answers each `send` from the trace's Exchanges and raises a Replay gap when none matches (`adapters/replay/src/replayFeed.ts:41`, `:64`).
 - `scripts/replayBrowser.mjs` serves the built replay page on loopback and opens it on a controlled clock (`scripts/replayBrowser.mjs:40`). The replay smoke test drives it (`tests/replay.smoke.test.ts:4`).
 
 ## Jobs
 
-1. Select a passage of an answer in T3 Code, pick an action, and see only that passage rewritten (`npm run build:t3`, then load its output as a Custom Frontend, as `adapters/t3-custom-frontend/README.md` describes).
+1. Select a passage of an answer in T3 Code, pick an action, and see only that passage rewritten (`npm run build:t3`, then load `build/t3-frontend` as a Custom Frontend, as `adapters/t3-custom-frontend/README.md` describes). `npm run check:t3` proves it against T3 Code's real server and web app.
 2. See Aperture work in 10 seconds with no backend: `npm run demo`, then open the printed URL with `?trace=rewrite|batch|diagram`, `?skin=…` or `?play=scripted`.
 3. Film a trace: `node scripts/capture.mjs <trace>` records Scripted play to `build/<trace>.mp4`, and `scripts/verify-motion.py --no-audio` checks the clip. Cut filmed clips into the launch video: `npm run hf -- render <name>` builds `video/<name>/` with HyperFrames.
 4. Prove a change before it lands: `npm run verify` runs the typecheck, the builds, and the unit, boundary and replay tests.

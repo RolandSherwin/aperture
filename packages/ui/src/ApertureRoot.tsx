@@ -1,12 +1,14 @@
 import { createPortal } from "react-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { APERTURE_PROMPT_MAX_LENGTH, type ApertureSelection, type ApertureTurnOverlay } from "@aperture/core";
 
 import { ApertureActionRing } from "./ApertureActionRing";
 import { ApertureHostProvider } from "./ApertureHost";
 import { ApertureQueueTray } from "./ApertureQueueTray";
+import { APERTURE_TURN_ATTR } from "./domHost";
 import { shadowMountPoint } from "./shadow";
 import { MermaidContext } from "./mermaidBlock";
+import { placeRing, type RingSide, ringSide } from "./ringPlacement";
 import { TurnEffects } from "./TurnEffects";
 import { type ApertureDomAdapter, type UseApertureOptions, useAperture } from "./useAperture";
 import { useApertureShortcuts } from "./useApertureStorage";
@@ -14,28 +16,66 @@ import { useApertureTimelineShortcuts } from "./useApertureTimelineShortcuts";
 
 const RING_MARGIN = 12;
 
-/** Mounts one overlay slot per edited turn and hides the host's own rendering of it. */
+/**
+ * Mounts one overlay slot per edited turn and hides the host's own rendering of it. A host with a
+ * virtualized list drops a turn's elements when it scrolls away and builds new ones (or reuses
+ * another turn's) when it comes back, so the slots are checked again whenever the page's tree changes.
+ */
 function useTurnOverlays(adapter: ApertureDomAdapter, turnIds: ReadonlyArray<string>) {
   const [overlays, setOverlays] = useState<ReadonlyMap<string, HTMLElement>>(new Map());
+  const mounted = useRef(new Map<string, ApertureTurnOverlay<HTMLElement>>());
   const key = turnIds.join("\u0000");
   useEffect(() => {
-    const mounted: ApertureTurnOverlay<HTMLElement>[] = [];
-    const next = new Map<string, HTMLElement>();
-    for (const id of key ? key.split("\u0000") : []) {
-      const overlay = adapter.mountTurnOverlay(id);
-      if (!overlay) continue;
-      overlay.setOriginalHidden(true);
-      mounted.push(overlay);
-      next.set(id, overlay.container);
-    }
-    setOverlays(next);
+    const ids = key ? key.split("\u0000") : [];
+    const release = (id: string) => {
+      const overlay = mounted.current.get(id);
+      overlay?.setOriginalHidden(false);
+      overlay?.dispose();
+      mounted.current.delete(id);
+    };
+    const holdsTurn = (id: string, overlay: ApertureTurnOverlay<HTMLElement>) =>
+      overlay.container.isConnected && overlay.container.closest(`[${APERTURE_TURN_ATTR}]`)?.getAttribute(APERTURE_TURN_ATTR) === id;
+    const sync = () => {
+      for (const id of [...mounted.current.keys()]) {
+        if (!ids.includes(id) || !holdsTurn(id, mounted.current.get(id)!)) release(id);
+      }
+      for (const id of ids) {
+        if (mounted.current.has(id)) continue;
+        const overlay = adapter.mountTurnOverlay(id);
+        if (!overlay) continue;
+        overlay.setOriginalHidden(true);
+        mounted.current.set(id, overlay);
+      }
+      setOverlays((shown) => {
+        const same = shown.size === mounted.current.size && [...mounted.current].every(([id, overlay]) => shown.get(id) === overlay.container);
+        return same ? shown : new Map([...mounted.current].map(([id, overlay]) => [id, overlay.container]));
+      });
+    };
+    sync();
+    if (ids.length === 0) return;
+    let frame = 0;
+    const observer = new MutationObserver(() => {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        sync();
+      });
+    });
+    observer.observe(document.body, { childList: true, subtree: true, attributeFilter: [APERTURE_TURN_ATTR] });
     return () => {
-      for (const overlay of mounted) {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [adapter, key]);
+  useEffect(() => {
+    const held = mounted.current;
+    return () => {
+      for (const overlay of held.values()) {
         overlay.setOriginalHidden(false);
         overlay.dispose();
       }
+      held.clear();
     };
-  }, [adapter, key]);
+  }, [adapter]);
   return overlays;
 }
 
@@ -46,11 +86,46 @@ function RingAtSelection({
   selection: ApertureSelection;
   controller: ReturnType<typeof useAperture>;
 }) {
-  const anchor = selection.anchor;
-  const left = Math.max(RING_MARGIN, (anchor?.left ?? RING_MARGIN) + (anchor?.width ?? 0) / 2);
-  const top = (anchor?.top ?? RING_MARGIN) + (anchor?.height ?? 0);
+  const anchor = selection.anchor ?? { left: RING_MARGIN, top: RING_MARGIN, width: 0, height: 0 };
+  const box = useRef<HTMLDivElement>(null);
+  // Layout size, which the bloom's scale does not change; null until the ring has been laid out once.
+  const [size, setSize] = useState<{ readonly width: number; readonly height: number } | null>(null);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const measure = () =>
+      setSize((now) =>
+        now?.width === element.offsetWidth && now.height === element.offsetHeight
+          ? now
+          : { width: element.offsetWidth, height: element.offsetHeight },
+      );
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  // The side is chosen once per selection, so a panel that opens beside the ring cannot flip it.
+  const chosen = useRef<{ readonly at: string; readonly side: RingSide } | null>(null);
+  const at = `${anchor.left}:${anchor.top}:${anchor.width}:${anchor.height}`;
+  if (size && chosen.current?.at !== at) {
+    chosen.current = { at, side: ringSide(anchor, size.height, window.innerHeight, RING_MARGIN) };
+  }
+  const side = chosen.current?.side ?? "below";
+  const { left, top } = placeRing(
+    anchor,
+    size ?? { width: 0, height: 0 },
+    { width: window.innerWidth, height: window.innerHeight },
+    side,
+    RING_MARGIN,
+  );
   return (
-    <div className="pointer-events-auto fixed z-50" style={{ left, top: top + RING_MARGIN }} data-aperture-ring-anchor="">
+    <div
+      ref={box}
+      className="pointer-events-auto fixed z-50"
+      style={{ left, top, visibility: size ? undefined : "hidden" }}
+      data-aperture-ring-anchor=""
+      data-side={side}
+    >
       <ApertureActionRing
         adapter={controller.ringAdapter}
         selection={selection}

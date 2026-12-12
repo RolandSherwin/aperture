@@ -12,9 +12,9 @@ Aperture is a standalone toolkit, not a fork of any chat app. Select text in an 
 
 ## Use it in T3 Code
 
-`adapters/t3-custom-frontend` is Aperture as a T3 Code **Custom Frontend**. It lists your threads, shows a thread, and sends edit requests to T3 over its WebSocket RPC, so the edit lands in place without leaving the page. Diagrams render inline with Mermaid.
+`adapters/t3-custom-frontend` puts Aperture inside T3 Code's own web app, loaded as a **Custom Frontend**. Everything in T3 Code stays as it is (threads, composer, settings, theme); on assistant replies, selecting text opens Aperture's ring in place of T3 Code's selection toolbar, and the edit is sent through T3 Code's normal send path and lands in place.
 
-It needs T3 Code v0.1.16-nightly or newer. Run `npm install && npm run build:t3`, then in T3 Code choose **View → Use Custom Frontend…** and pick `adapters/t3-custom-frontend/dist`, then **Trust and Use**. Details are in [the adapter README](adapters/t3-custom-frontend/README.md).
+It is built the way T3 Code documents custom frontends: from T3 Code's source at the tag matching your installed app. `npm install && npm run build:t3` fetches T3 Code v0.1.16, applies a 12-line patch, adds Aperture and runs T3 Code's own build into `build/t3-frontend`. In T3 Code choose **View → Use Custom Frontend…**, pick that folder, then **Trust and Use**. No T3 Code source is kept in this repository. Details are in [the adapter README](adapters/t3-custom-frontend/README.md).
 
 ## Use it anywhere else
 
@@ -22,7 +22,7 @@ It needs T3 Code v0.1.16-nightly or newer. Run `npm install && npm run build:t3`
 | --- | --- |
 | `packages/core` | `@aperture/core`: pure TypeScript codec, projection, queue, ring storage and the typed eight-member `ApertureHostAdapter` contract. No React, DOM, host or storage imports. |
 | `packages/ui` | `@aperture/ui`: React components, five ring skins, a Shadow DOM mount, bundled CSS and `useAperture(adapter)`. |
-| `adapters/t3-custom-frontend` | The T3 Code adapter built on the two packages. |
+| `adapters/t3-custom-frontend` | The T3 Code adapter: Aperture as one bundle, a small patch for T3 Code's web app, and a check that runs it in T3 Code. |
 | `adapters/replay` | The real Aperture UI over a recorded conversation (`adapters/replay/traces/*.json`); `npm run demo` serves it. |
 
 A host implements the eight members (`subscribeTurns`, `subscribeSelection`, `send`, `mountTurnOverlay`, `subscribeKeys`, `storage`, `formatCitation`, `extractCitationText`); Aperture never imports from the host.
@@ -30,10 +30,16 @@ A host implements the eight members (`subscribeTurns`, `subscribeSelection`, `se
 ## Verify
 
 ```bash
-npm run verify      # typecheck, builds of ui and both adapters, then unit, boundary and headless replay smoke tests
+npm run verify      # typecheck, builds of ui, the T3 bundle and the replay page, then unit, boundary and headless replay smoke tests
 ```
 
-The replay smoke tests drive a headless Chromium: put `chromium` or `google-chrome` on `PATH`, or set `CHROME=/path/to/chromium`.
+```bash
+npm run check:t3    # after `npm run build:t3`: Aperture inside T3 Code's real server and web app
+```
+
+`check:t3` is the only proof that Aperture works in T3 Code. It starts T3 Code's own server on a throwaway data folder with a scripted agent as the provider, opens T3 Code's web app in headless Chromium, and selects text, edits in place, draws a diagram, switches the ring, sends a normal message, scrolls a long thread and reloads. It does not cover the desktop app's own window or a real model.
+
+Both browser checks drive a headless Chromium: put `chromium` or `google-chrome` on `PATH`, or set `CHROME=/path/to/chromium`.
 
 `node scripts/capture.mjs <trace>` films a trace in scripted play to `build/<trace>.mp4`.
 `uv run scripts/verify-motion.py --no-audio build/<trace>.mp4` checks the clip's format, length and motion.
