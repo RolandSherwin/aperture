@@ -54,10 +54,33 @@ export function findControl(doc: Document, target: ReplayTarget): HTMLElement {
   throw new ReplayScriptError(`click: no ring control "${target}" is showing.`);
 }
 
-/** The events a real pointer produces over a control and a press on it. */
-function press(control: HTMLElement, shiftKey: boolean) {
-  const box = control.getBoundingClientRect();
-  const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, shiftKey, bubbles: true, cancelable: true, composed: true };
+/** Where a viewer sees a ring control: the centre of its visible text, else the centre of its box. */
+export function pressPoint(doc: Document, target: ReplayTarget): { x: number; y: number } {
+  const control = findControl(doc, target);
+  // A petal's box is the whole ring (it is clipped to its wedge), so its label is where it shows.
+  const walker = doc.createTreeWalker(control, NodeFilter.SHOW_TEXT);
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.textContent?.trim()) continue;
+    const range = doc.createRange();
+    range.selectNodeContents(node);
+    const box = range.getBoundingClientRect();
+    if (box.width === 0 && box.height === 0) continue;
+    left = Math.min(left, box.left);
+    top = Math.min(top, box.top);
+    right = Math.max(right, box.right);
+    bottom = Math.max(bottom, box.bottom);
+  }
+  const box = left === Infinity ? control.getBoundingClientRect() : { left, top, width: right - left, height: bottom - top };
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+}
+
+/** The events a real pointer produces over a control and a press on it at `point`. */
+function press(control: HTMLElement, point: { x: number; y: number }, shiftKey: boolean) {
+  const at = { clientX: point.x, clientY: point.y, shiftKey, bubbles: true, cancelable: true, composed: true };
   const pointer = { ...at, pointerId: 1, pointerType: "mouse", isPrimary: true };
   control.dispatchEvent(new PointerEvent("pointerover", pointer));
   control.dispatchEvent(new PointerEvent("pointerenter", { ...pointer, bubbles: false }));
@@ -73,7 +96,7 @@ function perform(doc: Document, step: ScriptStep) {
     case "select":
       return selectQuote(doc, step.turnId, step.quote);
     case "click":
-      return press(findControl(doc, step.target), step.shift === true);
+      return press(findControl(doc, step.target), pressPoint(doc, step.target), step.shift === true);
     case "deselect":
       return doc.getSelection()?.removeAllRanges();
     case "end":
