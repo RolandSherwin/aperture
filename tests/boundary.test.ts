@@ -50,7 +50,7 @@ describe("repo boundary: zero host leaks", () => {
   });
 
   it("tracked files carry no private path or home directory", () => {
-    const PRIVATE = /\/Users\/[A-Za-z]|\/home\/[a-z]|C:\\Users\\|\.local\/state\/octo|octo-runner/u;
+    const PRIVATE = /\/Users\/[A-Za-z]|\/home\/[a-z]|C:\\Users\\|\.local\/state\//u;
     expect(textFiles.filter((file) => PRIVATE.test(read(file)) && file !== "tests/boundary.test.ts")).toEqual([]);
   });
 });

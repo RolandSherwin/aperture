@@ -2,7 +2,7 @@
 
 **Edit an AI answer in place: select a passage, pick an action, and only that passage is rewritten.**
 
-Aperture is a standalone toolkit, not a fork of any chat app. Select text in an assistant reply and a ring of actions (explain, simplify, diagram, your own) appears. The request is sent as a normal message, and the reply replaces the passage inside the original turn.
+Aperture is a standalone toolkit, not a fork of any chat app. Select text in an assistant reply and a ring of actions (zoom in, condense, diagram, your own) appears. The request is sent as a normal message, and the reply replaces the passage inside the original turn.
 
 ## See it in 10 seconds
 
@@ -14,7 +14,7 @@ Aperture is a standalone toolkit, not a fork of any chat app. Select text in an 
 
 `adapters/t3-custom-frontend` is Aperture as a T3 Code **Custom Frontend**. It lists your threads, shows a thread, and sends edit requests to T3 over its WebSocket RPC, so the edit lands in place without leaving the page. Diagrams render inline with Mermaid.
 
-Run `npm install && npm run build:t3`, then in T3 Code choose **View → Use Custom Frontend…** and pick `adapters/t3-custom-frontend/dist`. Details are in [the adapter README](adapters/t3-custom-frontend/README.md).
+It needs T3 Code v0.1.16-nightly or newer. Run `npm install && npm run build:t3`, then in T3 Code choose **View → Use Custom Frontend…** and pick `adapters/t3-custom-frontend/dist`, then **Trust and Use**. Details are in [the adapter README](adapters/t3-custom-frontend/README.md).
 
 ## Use it anywhere else
 
@@ -32,6 +32,8 @@ A host implements the eight members (`subscribeTurns`, `subscribeSelection`, `se
 ```bash
 npm run verify      # typecheck, builds of ui and both adapters, then unit, boundary and headless replay smoke tests
 ```
+
+The replay smoke tests drive a headless Chromium: put `chromium` or `google-chrome` on `PATH`, or set `CHROME=/path/to/chromium`.
 
 `node scripts/capture.mjs <trace>` films a trace in scripted play to `build/<trace>.mp4`.
 `uv run scripts/verify-motion.py --no-audio build/<trace>.mp4` checks the clip's format, length and motion.
