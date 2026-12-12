@@ -4,7 +4,7 @@
 // included) are paused and moved only by the frame step. --hook films it through the hook stage
 // (scripts/hookStage.mjs). Build first: `npm run build:replay`.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,8 +24,8 @@ const USAGE = "usage: node scripts/capture.mjs <trace> [--hook] [--skin <id>] [-
   "  (8 evenly spaced frames, 4x2) beside it as <name>.png.\n" +
   "  --hook  film it as a hook to build/<trace>-hook.mp4: the camera frames each beat of the trace's beat\n" +
   "          sheet (adapters/replay/traces/<trace>.beats.json), a drawn pointer selects and clicks, and the\n" +
-  "          clip ends one second after the change lands. Its contact sheet shows each beat's last frame\n" +
-  "          with the beat's line under it.";
+  "          clip ends once the change has landed and the picture has held still for one second. Its contact\n" +
+  "          sheet shows each beat's last frame with the beat's line under it.";
 
 function usage(message) {
   console.error(`capture: ${message}\n${USAGE}`);
@@ -158,10 +158,6 @@ function trackRequests(page) {
   };
 }
 
-function readTrace(trace) {
-  return JSON.parse(readFileSync(join(root, "adapters/replay/traces", `${trace}.json`), "utf8"));
-}
-
 function encoder(path) {
   const ffmpeg = spawn("ffmpeg", [
     "-hide_banner", "-loglevel", "error", "-y",
@@ -203,7 +199,11 @@ async function capture({ trace, skin, scheme, out, hook }) {
     const duration = Number(await page.evaluate(() => document.documentElement.dataset.replayDurationMs));
     const cap = Math.round((duration * FPS) / 1000);
     if (!(cap > 0)) throw new Error(`trace "${trace}" reports a replay duration of ${duration} ms`);
-    const stage = hook ? createHookStage(page, readTrace(trace), sheetBeats, settle) : null;
+    // The stage times its pointer and beats by the trace the built page plays, never the source
+    // file, which may have changed since `npm run build:replay`.
+    const played = hook ? await page.evaluate(() => window.__apertureReplay?.trace) : null;
+    if (hook && !played) throw new Error("the replay page published no trace on __apertureReplay; rebuild it with `npm run build:replay`");
+    const stage = hook ? createHookStage(page, played, sheetBeats, settle) : null;
     const beats = stage?.beats ?? null; // the sheet's beats with their anchors resolved to ms
     const lastOfBeat = []; // per beat, its last frame so far: { png, t }
     let frames = 0;

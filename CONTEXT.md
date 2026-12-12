@@ -117,11 +117,11 @@ A prompt the trace has no Exchange for. The error carries the whole prompt so it
 _Avoid_: miss, unrecorded error
 
 **Hook**:
-A trace filmed through the hook stage (`node scripts/capture.mjs <trace> --hook`). A drawn pointer drags across each quote and presses the control each click presses, a camera frames each Beat, and the clip ends one second after the change lands. `scripts/capture.mjs:43`
+A trace filmed through the hook stage (`node scripts/capture.mjs <trace> --hook`). A drawn pointer drags across each quote and presses the control each click presses, a camera frames each Beat, and the clip ends once the change has landed (the last reply chunk has arrived) and the picture has then held still for one second. `scripts/capture.mjs:43`
 _Avoid_: teaser, promo, demo video
 
 **Beat sheet**:
-The file beside a hooked trace (`adapters/replay/traces/<trace>.beats.json`) listing its Beats, each with an anchor in the trace's script, the line the viewer must understand then, and the subjects the camera frames (`passage`, `pointer`, `ring`, `press`, `queue`, `result`). `scripts/beatSheet.mjs:59`
+The file beside a hooked trace (`adapters/replay/traces/<trace>.beats.json`) listing its Beats, each with an anchor in the trace's script, the line the viewer must understand then, and the subjects the camera frames (`passage`, `pointer`, `ring`, `press`, `queue`, `result`). The stage refuses a Beat whose subjects span more than one camera window, so no frame drops a subject its line is about. `scripts/beatSheet.mjs:59`
 _Avoid_: storyboard, shot list, script (the trace's script is the timed steps)
 
 **Beat**:

@@ -79,6 +79,8 @@ export function unionBox(boxes) {
 /**
  * The window that fits `subjects`: zoomed in as far as they fit (1 to MAX_ZOOM), centred on them,
  * then moved inside `bounds` (or centred on it, along an axis it is narrower than the window).
+ * Subjects wider than VIEW_WIDTH or taller than VIEW_HEIGHT get zoom 1 and are cut at the edges;
+ * the hook stage refuses such a beat before it asks (scripts/hookStage.mjs, cameraTarget).
  */
 export function fitWindow(subjects, bounds) {
   const zoom = clamp(Math.min(VIEW_WIDTH / (subjects.right - subjects.left), VIEW_HEIGHT / (subjects.bottom - subjects.top)), 1, MAX_ZOOM);

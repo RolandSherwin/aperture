@@ -87,7 +87,8 @@ function pressScale(move, t) {
  * and the press points. Self-contained, since Playwright runs it in the page.
  *
  * A drag in progress (`drag`: its quote and `chars`, the eased fraction of the quote dragged over)
- * is measured as `dragPoint`, the caret point at character n = round(chars * length) of the quote,
+ * is measured as `dragPoint`, the right end of the last line box of the quote up to character
+ * n = round(chars * length) (the quote's start until that part shows a character),
  * and painted while `drag.paint` as the `highlight.name` Custom Highlight from the quote's start to
  * that same character; otherwise the highlight is cleared. It never touches the real Selection,
  * whose `selectionchange` would open the Ring mid-drag.
@@ -97,12 +98,6 @@ function measurePage({ quote, controls, turnId, drag, highlight }) {
   const roots = [document];
   for (let i = 0; i < roots.length; i++) for (const el of roots[i].querySelectorAll("*")) if (el.shadowRoot) roots.push(el.shadowRoot);
   const find = (selector) => roots.map((root) => root.querySelector(selector)).find(Boolean) ?? null;
-  const deepBox = (el) => {
-    if (!el) return null;
-    const boxes = [el, ...el.querySelectorAll("*")].map((e) => box(e.getBoundingClientRect())).filter(Boolean);
-    if (!boxes.length) return null;
-    return { left: Math.min(...boxes.map((b) => b.left)), top: Math.min(...boxes.map((b) => b.top)), right: Math.max(...boxes.map((b) => b.right)), bottom: Math.max(...boxes.map((b) => b.bottom)) };
-  };
   const replay = window.__apertureReplay;
   let quoted = null;
   const original = quote && document.querySelector(`[data-aperture-turn="${CSS.escape(quote.turnId)}"] [data-aperture-original]`);
@@ -147,18 +142,16 @@ function measurePage({ quote, controls, turnId, drag, highlight }) {
         break;
       }
     }
-    const lines = [...range.getClientRects()].filter((r) => r.width > 0);
     const middle = (r) => (r.top + r.bottom) / 2;
-    if (n === 0) dragPoint = { x: lines[0].left, y: middle(lines[0]) };
-    else if (n === length) dragPoint = { x: lines.at(-1).right, y: middle(lines.at(-1)) };
-    else {
-      const at = document.createRange();
-      at.setStart(caret.node, caret.offset);
-      const rect = at.getBoundingClientRect();
-      dragPoint = { x: rect.left, y: middle(rect) };
-    }
     const painted = range.cloneRange();
     painted.setEnd(caret.node, caret.offset);
+    // The end of the painted range's last line box. A collapsed range's own rect is all zeros at a
+    // soft wrap or a collapsed space, which would throw the pointer to the page's corner.
+    // Until the drag covers a visible character, it sits at the quote's start.
+    const visible = (r) => [...r.getClientRects()].filter((rect) => rect.width > 0);
+    const end = visible(painted).at(-1);
+    const start = visible(range)[0];
+    dragPoint = end ? { x: end.right, y: middle(end) } : { x: start.left, y: middle(start) };
     if (drag.paint) CSS.highlights.set(highlight.name, new Highlight(painted));
     else CSS.highlights.delete(highlight.name);
   } else {
@@ -194,8 +187,11 @@ function measurePage({ quote, controls, turnId, drag, highlight }) {
     quote: quoted,
     dragPoint,
     controls: pressAt,
-    ring: deepBox(inHost("[data-aperture-ring-anchor]")),
-    tray: deepBox(inHost('[role="region"]')),
+    // Layout boxes, not the union of every descendant: the Ring's paint-containment layer reaches
+    // 192 px past its disc and the tray's chip list scrolls past its edge, neither of them seen.
+    // The Ring is its toolbar's column (disc and footer); the tray is its region.
+    ring: box(inHost("[data-aperture-ring-anchor] [role=toolbar]")?.firstElementChild?.getBoundingClientRect()),
+    tray: box(inHost('[role="region"]')?.getBoundingClientRect()),
     result,
     main: box(document.querySelector("main")?.getBoundingClientRect()),
     scrollHeight: document.documentElement.scrollHeight,
@@ -325,11 +321,23 @@ export function createHookStage(page, trace, sheetBeats, settle) {
     beatPointer = { beat, box: pointer };
     const press = pointBox(next ? measured.controls[next.target] : null);
     const boxes = { passage: measured.quote ?? lastQuote, pointer, ring: measured.ring, press, queue: measured.tray, result: measured.result };
-    return unionBox(beats[beat].frame.map((subject) => around(boxes[subject], ROOM_PX)));
+    const framed = Object.fromEntries(beats[beat].frame.map((subject) => [subject, boxes[subject]]));
+    return { box: unionBox(Object.values(framed).map((b) => around(b, ROOM_PX))), framed };
   }
 
-  function cameraTarget(subjects, measured) {
+  function cameraTarget({ box: subjects, framed }, measured, t) {
     if (!subjects) return lastTarget;
+    const shown = unionBox(Object.values(framed));
+    // A window shows at most VIEW_WIDTH x VIEW_HEIGHT CSS px of the viewport, so a beat whose
+    // subjects span more of it would film without some subject its line is about: refuse it rather
+    // than drop one. What lies past the viewport (the pointer entering from off the page) no frame shows.
+    // The check is on the subjects' own boxes: the ROOM_PX around them is breathing space, not subject.
+    const width = Math.min(VIEW_WIDTH, shown.right) - Math.max(0, shown.left);
+    const height = Math.min(viewHeight, shown.bottom) - Math.max(0, shown.top);
+    if (width > VIEW_WIDTH || height > VIEW_HEIGHT) {
+      const beat = beatAt(beats, t);
+      throw new Error(`frame at ${t} ms: beat ${beat + 1}'s subjects (${beats[beat].frame.join(", ")}) span ${Math.round(width)}x${Math.round(height)} CSS px, more than the ${VIEW_WIDTH}x${VIEW_HEIGHT} window, so the frame cannot show them all: ${Object.entries(framed).filter(([, b]) => b).map(([name, b]) => `${name} ${Math.round(b.left)},${Math.round(b.top)} to ${Math.round(b.right)},${Math.round(b.bottom)}`).join("; ")}`);
+    }
     // Kept to the page's content and the subjects, so the window never shows empty viewport past them.
     const content = unionBox([measured.main, subjects]);
     const bounds = { left: Math.max(0, content.left), top: Math.max(0, content.top), right: Math.min(VIEW_WIDTH, content.right), bottom: Math.min(viewHeight, content.bottom) };
@@ -374,7 +382,7 @@ export function createHookStage(page, trace, sheetBeats, settle) {
     const state = await measure(t);
     const at = pointerAt(t, state);
     await page.evaluate(placePointer, { ...at, ...art });
-    const target = cameraTarget(subjectsAt(t, state.measured, at, state.next), state.measured);
+    const target = cameraTarget(subjectsAt(t, state.measured, at, state.next), state.measured, t);
     if (!target) throw new Error(`frame at ${t} ms: none of beat ${beatAt(beats, t) + 1}'s subjects is on the page, and no earlier frame had any`);
     // A frame on which a trace step lands is a cut: the page changes on its own, so the camera holds.
     const landedSteps = [...selects, ...clicks].filter((step) => step.atMs <= t).length;

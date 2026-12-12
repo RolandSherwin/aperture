@@ -27,40 +27,40 @@
       "shift": true
     },
     {
-      "atMs": 1800,
+      "atMs": 2950,
       "kind": "select",
       "turnId": "turn-2",
       "quote": "Compare conversion, payment errors and support tickets against the old flow for the same week."
     },
     {
-      "atMs": 2450,
+      "atMs": 3600,
       "kind": "click",
       "target": "petal:zoomIn",
       "shift": true
     },
     {
-      "atMs": 3000,
+      "atMs": 5300,
       "kind": "select",
       "turnId": "turn-2",
       "quote": "Weekends and Monday mornings behave differently enough that a step judged only on a quiet Tuesday can hide a real problem."
     },
     {
-      "atMs": 3650,
+      "atMs": 5950,
       "kind": "click",
       "target": "petal:condense",
       "shift": true
     },
     {
-      "atMs": 3700,
+      "atMs": 6000,
       "kind": "deselect"
     },
     {
-      "atMs": 5250,
+      "atMs": 7550,
       "kind": "click",
       "target": "queue:send"
     },
     {
-      "atMs": 10000,
+      "atMs": 12000,
       "kind": "end"
     }
   ],

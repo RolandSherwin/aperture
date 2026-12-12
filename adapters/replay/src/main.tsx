@@ -12,6 +12,8 @@ declare global {
   interface Window {
     /** Published in scripted play, so the capture's hook stage measures what the script acts on. */
     __apertureReplay?: {
+      /** The trace this page plays, as built, so the stage times its pointer and beats by the same script. */
+      trace: ReplayTrace;
       quoteRange: (turnId: string, quote: string) => Range;
       pressPoint: (target: ReplayTarget) => { x: number; y: number };
     };
@@ -45,6 +47,7 @@ function ReplayThread({ name, trace, skin, scripted }: { name: string; trace: Re
   useEffect(() => {
     if (!scripted) return;
     window.__apertureReplay = {
+      trace,
       quoteRange: (turnId, quote) => quoteRange(document, turnId, quote),
       pressPoint: (target) => pressPoint(document, target),
     };
