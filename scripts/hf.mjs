@@ -76,7 +76,9 @@ if (command === "render" && !rest.includes("--output") && !rest.includes("-o")) 
 }
 // snapshot describes frames with a paid vision API when a key is present; never here
 if (command === "snapshot" && !rest.includes("--describe")) args.push("--describe", "false");
-const env = { ...process.env, ...HF_ENV };
+// The CLI keeps its render lock (one render at a time) and any browser it downloads in its cache; a cache in
+// build/ is always writable, where a sandbox may make the home one read-only.
+const env = { HYPERFRAMES_CACHE_DIR: join(root, "build", ".hyperframes"), ...process.env, ...HF_ENV };
 if (!env.HYPERFRAMES_BROWSER_PATH) {
   try {
     env.HYPERFRAMES_BROWSER_PATH = findChrome();
