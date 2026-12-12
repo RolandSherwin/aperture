@@ -2,7 +2,7 @@
   "name": "@aperture/adapter-t3-custom-frontend",
   "version": "0.1.0",
   "private": true,
-  "description": "Aperture as a T3 Code Custom Frontend: a build folder for View → Use Custom Frontend….",
+  "description": "Aperture inside T3 Code's own web app: one bundle, a small patch and a check, built into a folder for View → Use Custom Frontend….",
   "type": "module",
   "scripts": { "build": "vite build" },
   "license": "MIT"

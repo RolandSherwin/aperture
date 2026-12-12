@@ -5,17 +5,23 @@ import { defineConfig } from "vite";
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
-// T3 Code serves the build folder at its own origin: index.html at the root, asset URLs that are
-// absolute paths (`/assets/…`), and hash routing so a reload returns to the same thread.
+// One self-contained module (its own React, styles and Mermaid chunks) that T3 Code's web app
+// imports. T3 only calls two functions on it, so nothing of T3's build has to know Aperture's.
 export default defineConfig({
   root: at("."),
-  base: "/",
   plugins: [react(), tailwindcss()],
+  define: { "process.env.NODE_ENV": JSON.stringify("production") },
   resolve: {
     alias: {
       "@aperture/core": at("../../packages/core/src/index.ts"),
       "@aperture/ui": at("../../packages/ui/src/index.ts"),
     },
   },
-  build: { outDir: "dist", emptyOutDir: true, target: "es2022" },
+  build: {
+    // Not `dist`: that folder was the old Custom Frontend, and T3 Code reloads a window that watches it.
+    outDir: at("../../build/t3-bundle"),
+    emptyOutDir: true,
+    target: "es2022",
+    lib: { entry: at("src/entry.ts"), formats: ["es"], fileName: "aperture" },
+  },
 });

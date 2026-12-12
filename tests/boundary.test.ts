@@ -17,7 +17,7 @@ describe("repo boundary: zero host leaks", () => {
   it("scans real sources in all three layers", () => {
     expect(inDir("packages/core/src/").length).toBeGreaterThan(10);
     expect(inDir("packages/ui/src/").length).toBeGreaterThan(20);
-    expect(inDir("adapters/t3-custom-frontend/src/").length).toBeGreaterThan(2);
+    expect(inDir("adapters/t3-custom-frontend/src/").length).toBeGreaterThan(0);
   });
 
   it("core imports nothing but its own siblings", () => {
