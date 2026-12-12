@@ -15,52 +15,52 @@
   ],
   "script": [
     {
-      "atMs": 1000,
+      "atMs": 600,
       "kind": "select",
       "turnId": "turn-2",
       "quote": "Staff accounts exercise the full flow with real payment methods, and any failure lands with people who can file a precise bug report instead of abandoning a cart."
     },
     {
-      "atMs": 2200,
+      "atMs": 1250,
       "kind": "click",
       "target": "petal:condense",
       "shift": true
     },
     {
-      "atMs": 3200,
+      "atMs": 1800,
       "kind": "select",
       "turnId": "turn-2",
       "quote": "Compare conversion, payment errors and support tickets against the old flow for the same week."
     },
     {
-      "atMs": 4400,
+      "atMs": 2450,
       "kind": "click",
       "target": "petal:zoomIn",
       "shift": true
     },
     {
-      "atMs": 5400,
+      "atMs": 3000,
       "kind": "select",
       "turnId": "turn-2",
       "quote": "Weekends and Monday mornings behave differently enough that a step judged only on a quiet Tuesday can hide a real problem."
     },
     {
-      "atMs": 6600,
+      "atMs": 3650,
       "kind": "click",
       "target": "petal:condense",
       "shift": true
     },
     {
-      "atMs": 7000,
+      "atMs": 3800,
       "kind": "deselect"
     },
     {
-      "atMs": 8200,
+      "atMs": 4200,
       "kind": "click",
       "target": "queue:send"
     },
     {
-      "atMs": 12500,
+      "atMs": 8000,
       "kind": "end"
     }
   ],

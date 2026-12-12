@@ -30,6 +30,8 @@
   --animate-aperture-chip: aperture-chip 200ms var(--ease-aperture) backwards;
   --animate-aperture-morph: aperture-morph 360ms var(--ease-aperture) backwards;
   --animate-aperture-reveal: aperture-reveal 1.2s var(--ease-aperture) backwards;
+  --animate-aperture-fade: aperture-fade 300ms var(--ease-aperture) backwards;
+  --animate-aperture-breathe: aperture-breathe 1.8s ease-in-out infinite;
   --ease-aperture: cubic-bezier(0.23, 1, 0.32, 1);
   --shadow-aperture-ring:
     0 2px 6px -2px var(--aperture-shadow), 0 14px 32px -14px var(--aperture-shadow),
@@ -71,6 +73,20 @@
   60% {
     filter: blur(0);
     translate: 0 0;
+  }
+}
+@keyframes aperture-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes aperture-breathe {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 0.55;
   }
 }
 @keyframes aperture-shimmer {

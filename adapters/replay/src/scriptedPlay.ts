@@ -7,8 +7,8 @@ export class ReplayScriptError extends Error {
   override readonly name = "ReplayScriptError";
 }
 
-/** Selects `quote` inside one turn's own rendering, across however many text nodes it spans. */
-function selectQuote(doc: Document, turnId: string, quote: string) {
+/** The range of `quote` inside one turn's own rendering, across however many text nodes it spans. */
+export function quoteRange(doc: Document, turnId: string, quote: string): Range {
   const original = doc.querySelector(`[${APERTURE_TURN_ATTR}="${CSS.escape(turnId)}"] [${APERTURE_ORIGINAL_ATTR}]`);
   if (!original) throw new ReplayScriptError(`select: turn "${turnId}" is not on the page.`);
   const walker = doc.createTreeWalker(original, NodeFilter.SHOW_TEXT);
@@ -26,6 +26,12 @@ function selectQuote(doc: Document, turnId: string, quote: string) {
     if (to > offset && to <= end) range.setEnd(node, to - offset);
     offset = end;
   }
+  return range;
+}
+
+/** Selects `quote` inside one turn's own rendering. */
+function selectQuote(doc: Document, turnId: string, quote: string) {
+  const range = quoteRange(doc, turnId, quote);
   const selection = doc.getSelection();
   if (!selection) throw new ReplayScriptError("select: the document has no selection.");
   selection.removeAllRanges();
@@ -38,7 +44,7 @@ const CONTROL: Record<"petal" | "queue", (id: string) => string> = {
 };
 
 /** Finds a ring control inside Aperture's shadow roots. */
-function findControl(doc: Document, target: ReplayTarget): HTMLElement {
+export function findControl(doc: Document, target: ReplayTarget): HTMLElement {
   const [kind, id = ""] = target.split(":") as ["petal" | "queue", string];
   const selector = CONTROL[kind](id);
   for (const host of doc.querySelectorAll("[data-aperture-host]")) {

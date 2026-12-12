@@ -36,9 +36,9 @@ export function findChrome() {
  * Serves the built replay page on loopback and opens it with Playwright's clock installed, so
  * nothing on the page moves until the caller advances time. Any request off loopback is blocked
  * and, with every page error and console error, recorded in `failures`. `colorScheme` ("light" or
- * "dark") is the OS scheme the page sees.
+ * "dark") is the OS scheme the page sees; `deviceScaleFactor` is how many device pixels a CSS pixel takes.
  */
-export async function launchReplay({ trace, skin, play = "scripted", viewport = { width: 1280, height: 800 }, colorScheme = "light" }) {
+export async function launchReplay({ trace, skin, play = "scripted", viewport = { width: 1280, height: 800 }, colorScheme = "light", deviceScaleFactor = 1 }) {
   if (!existsSync(join(root, "adapters/replay/dist/index.html"))) {
     throw new Error("adapters/replay/dist is missing: run `npm run build:replay` first.");
   }
@@ -51,7 +51,7 @@ export async function launchReplay({ trace, skin, play = "scripted", viewport = 
   let browser;
   try {
     browser = await chromium.launch({ executablePath: findChrome(), headless: true });
-    const context = await browser.newContext({ viewport, colorScheme, deviceScaleFactor: 1, reducedMotion: "no-preference" });
+    const context = await browser.newContext({ viewport, colorScheme, deviceScaleFactor, reducedMotion: "no-preference" });
     const page = await context.newPage();
     const failures = [];
     await context.route("**/*", (route) => {

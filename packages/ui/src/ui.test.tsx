@@ -13,7 +13,7 @@ import { ApertureActionRing } from "./ApertureActionRing";
 import { ApertureHostProvider } from "./ApertureHost";
 import { DEFAULT_APERTURE_COMPONENTS } from "./components";
 import { gt } from "./i18nTestHelpers";
-import { parseMarkdownBlocks } from "./markdown";
+import { ApertureMarkdown, parseMarkdownBlocks } from "./markdown";
 import { APERTURE_SKINS } from "./skins/registry";
 import type { ApertureRingAdapter } from "./types";
 
@@ -84,6 +84,26 @@ describe("markdown", () => {
     const blocks = parseMarkdownBlocks("Intro.\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n- one\n- two");
     expect(blocks.map((block) => block.kind)).toEqual(["paragraph", "code", "list"]);
     expect(blocks[1]).toMatchObject({ lang: "mermaid", text: "flowchart LR\n  A --> B" });
+  });
+
+  it("zeroes every block's own margin so the container's gap alone spaces blocks", () => {
+    const html = renderToStaticMarkup(
+      <ApertureMarkdown
+        text={"# Title\n\nOne.\n\n> Quoted.\n\n- a\n- b\n\n1. x\n\n```ts\nconst a = 1;\n```\n\n| h |\n| -- |\n| c |"}
+        streaming={false}
+      />,
+    );
+    const container = (/^<div class="([^"]*)" data-aperture-markdown="">/u.exec(html)?.[1] ?? "")
+      .replaceAll("&amp;", "&")
+      .replaceAll("&gt;", ">")
+      .split(" ");
+    expect(container).toEqual(expect.arrayContaining(["flex", "flex-col", "gap-2", "text-sm/relaxed", "[&>*]:m-0"]));
+    expect(container.filter((name) => /^gap-/u.test(name))).toEqual(["gap-2"]);
+    const blocks = [...html.matchAll(/<(p|blockquote|ul|ol|pre|div)\b(?: [^>]*?class="([^"]*)")?/gu)].slice(1);
+    expect(blocks.map((match) => match[1])).toEqual(["p", "p", "blockquote", "ul", "ol", "pre", "div"]);
+    for (const [, tag, names = ""] of blocks) {
+      expect(names.split(" ").filter((name) => /^-?m[trblxyse]?-/u.test(name)), tag).toEqual([]);
+    }
   });
 });
 

@@ -15,18 +15,18 @@
   ],
   "script": [
     {
-      "atMs": 1200,
+      "atMs": 1600,
       "kind": "select",
       "turnId": "turn-2",
       "quote": "Add a little random jitter to each expiry so popular keys do not all expire in the same second."
     },
     {
-      "atMs": 2400,
+      "atMs": 2800,
       "kind": "click",
       "target": "petal:zoomIn"
     },
     {
-      "atMs": 2700,
+      "atMs": 3100,
       "kind": "deselect"
     },
     {
