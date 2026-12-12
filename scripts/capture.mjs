@@ -16,14 +16,14 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const FPS = 60;
 const FRAME_MS = 1000 / FPS;
 const SCHEMES = ["light", "dark"];
-const USAGE = "usage: node scripts/capture.mjs <trace> [--hook] [--view <px>] [--density 1|2] [--skin <id>] [--scheme light|dark] [--out <path>]\n" +
+const USAGE = "usage: node scripts/capture.mjs <trace> [--hook] [--view <px>] [--density 1|2|3] [--skin <id>] [--scheme light|dark] [--out <path>]\n" +
   "  Films adapters/replay/traces/<trace>.json in scripted play to build/<trace>.mp4 (1920x1080, 60 fps, h264),\n" +
   "  with the page seeing the OS colour scheme --scheme (default light), and writes a contact sheet\n" +
   "  (8 evenly spaced frames, 4x2) beside it as <name>.png.\n" +
   "  --hook  film it as a hook to build/<trace>-hook.mp4: the passage in play fills the frame, a drawn\n" +
   "          pointer selects and clicks, and the clip ends one second after the change lands.\n" +
   "  --view  with --hook, the page's width in CSS px (default 800): wider leaves room for a panel beside the Ring\n" +
-  "  --density  with --hook, 2 films 3840x2160 for a composition that punches in (default 1)";
+  "  --density  with --hook, 2 films 3840x2160 and 3 films 5760x3240 for a composition that punches in (default 1)";
 
 function usage(message) {
   console.error(`capture: ${message}\n${USAGE}`);

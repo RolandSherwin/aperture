@@ -13,12 +13,12 @@ const OUTPUT = { width: 1920, height: 1080 };
 /**
  * The stage's size: the page laid out `view` CSS px wide (default VIEW_WIDTH) behind a 16:9 window, filmed at
  * `density` times 1920x1080. A wider view leaves room beside the answer for a panel that opens next to the
- * Ring; a density of 2 films 3840x2160, so a composition can punch in to twice the size and stay sharp.
+ * Ring; a density of 2 films 3840x2160 and 3 films 5760x3240, so a composition can punch in to that many times the size and stay sharp.
  */
 export function stageSize(view = VIEW_WIDTH, density = 1) {
   const height = (view * 9) / 16;
   if (!Number.isInteger(view) || !Number.isInteger(height) || view < 640 || view > 1920) throw new Error(`a view of ${view} px is not a whole 16:9 window between 640 and 1920 px wide`);
-  if (density !== 1 && density !== 2) throw new Error(`a density of ${density} is not 1 or 2`);
+  if (![1, 2, 3].includes(density)) throw new Error(`a density of ${density} is not 1, 2 or 3`);
   return { width: view, height, scale: (OUTPUT.width * density) / view, output: { width: OUTPUT.width * density, height: OUTPUT.height * density } };
 }
 
