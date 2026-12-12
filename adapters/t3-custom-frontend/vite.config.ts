@@ -18,7 +18,8 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: "dist",
+    // Not `dist`: that folder was the old Custom Frontend, and T3 Code reloads a window that watches it.
+    outDir: at("../../build/t3-bundle"),
     emptyOutDir: true,
     target: "es2022",
     lib: { entry: at("src/entry.ts"), formats: ["es"], fileName: "aperture" },

@@ -42,7 +42,22 @@ const freePort = () =>
     });
   });
 
+const DESKTOP_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com",
+  "connect-src 'self' blob: http: https: ws: wss:",
+  "img-src 'self' t3code: blob: data: http: https:",
+  "media-src 'self' t3code: blob: http: https:",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' t3code: data:",
+  "worker-src 'self' blob:",
+  "frame-src 'self' blob: http: https:",
+  "object-src 'self' blob: http: https:",
+  "form-action 'self'",
+].join("; ");
+
 const ok = (step) => console.log(`ok   ${step}`);
+const note = (fact) => console.log(`note ${fact}`);
 let server;
 let browser;
 let page;
@@ -78,6 +93,21 @@ try {
   page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
   const failures = [];
   page.on("pageerror", (error) => failures.push(String(error)));
+  // The desktop app serves a custom frontend under this policy (T3 Code's ElectronProtocol.ts), so the
+  // page gets the same one here, as a meta tag set before any of its scripts run: no eval, inline styles allowed.
+  await page.addInitScript((policy) => {
+    const add = () => {
+      if (!document.head) return false;
+      const meta = document.createElement("meta");
+      meta.httpEquiv = "Content-Security-Policy";
+      meta.content = policy;
+      document.head.prepend(meta);
+      return true;
+    };
+    if (!add()) new MutationObserver((_, observer) => add() && observer.disconnect()).observe(document, { childList: true, subtree: true });
+    document.addEventListener("securitypolicyviolation", (event) => console.error(`[policy] ${event.violatedDirective} blocked ${event.blockedURI}`));
+  }, DESKTOP_POLICY);
+  page.on("console", (message) => message.text().startsWith("[policy]") && failures.push(message.text()));
   const shot = (name) => page.screenshot({ path: join(shots, `${name}.png`) });
   await page.goto(`${base}/pair#token=${pairing.credential}`);
   await page.getByText("Aperture check").first().click({ timeout: 30_000 });
@@ -86,29 +116,45 @@ try {
   await page.locator("[data-aperture-host]").waitFor({ state: "attached" });
   ok("T3 Code's own layout shows the thread, and Aperture is mounted on the assistant reply");
 
-  /** Selects `quote` in the first (or last) assistant reply's own text, the way the replay's scripted play does. */
-  const select = (quote, which = "first") =>
-    page.evaluate(
-      ([text, pick]) => {
-        const originals = [...document.querySelectorAll("[data-aperture-turn] [data-aperture-original]")];
-        const original = pick === "last" ? originals.at(-1) : originals[0];
-        if (!original) return false;
-        const walker = document.createTreeWalker(original, NodeFilter.SHOW_TEXT);
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          const at = node.textContent.indexOf(text);
-          if (at < 0) continue;
-          const range = document.createRange();
-          range.setStart(node, at);
-          range.setEnd(node, at + text.length);
-          const selection = document.getSelection();
-          selection.removeAllRanges();
-          selection.addRange(range);
-          return true;
-        }
-        return false;
+  /** Drags the mouse across `quote` where it shows: in a reply's own text, or in an edited reply's slot. */
+  const drag = async (quote, where = "first") => {
+    const ends = await page.evaluate(
+      async ([text, pick]) => {
+        const locate = () => {
+          const roots =
+            pick === "slot"
+              ? [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot).filter(Boolean)
+              : [...document.querySelectorAll("[data-aperture-turn] [data-aperture-original]:not([hidden])")];
+          for (const root of pick === "last" ? roots.reverse() : roots) {
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              const at = node.textContent.indexOf(text);
+              if (at < 0) continue;
+              const range = document.createRange();
+              range.setStart(node, at);
+              range.setEnd(node, at + text.length);
+              return range;
+            }
+          }
+          return null;
+        };
+        // A mouse can only drag what is on screen, and a virtualized list may rebuild the row as it scrolls.
+        locate()?.startContainer.parentElement.scrollIntoView({ block: "center" });
+        await new Promise((settled) => setTimeout(settled, 400));
+        const rects = [...(locate()?.getClientRects() ?? [])];
+        const first = rects[0];
+        const last = rects.at(-1);
+        return first ? { from: { x: first.left + 1, y: first.top + first.height / 2 }, to: { x: last.right - 1, y: last.top + last.height / 2 } } : null;
       },
-      [quote, which],
+      [quote, where],
     );
+    if (!ends) return false;
+    await page.mouse.move(ends.from.x, ends.from.y);
+    await page.mouse.down();
+    await page.mouse.move(ends.to.x, ends.to.y, { steps: 12 });
+    await page.mouse.up();
+    return true;
+  };
   /** Types a normal message into T3 Code's own composer and waits for its reply to finish. */
   const say = async (text, replies) => {
     await page.locator('[contenteditable="true"]').first().click();
@@ -139,46 +185,58 @@ try {
   const deselect = () => page.evaluate(() => document.getSelection().removeAllRanges());
 
   const leased = "A worker leases it for thirty seconds, runs it, and acknowledges it on success, which removes it for good.";
-  if (!(await select(leased))) throw new Error("the reply does not hold the sentence to select");
+  if (!(await drag(leased))) throw new Error("the reply does not hold the sentence to select");
   await petal("zoomIn").waitFor({ timeout: 5_000 });
   await page.waitForTimeout(600);
   await shot("1-ring");
-  ok("selecting a passage opens the ring");
+  ok("dragging the mouse across a passage opens the ring");
 
   await press("zoomIn");
-  // The reply streams into the passage; count how many distinct lengths it passes through.
-  const steps = await page.evaluate(async (final) => {
-    const seen = new Set();
-    const text = () => [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot?.textContent ?? slot.textContent ?? "").join("");
-    for (let i = 0; i < 600 && !text().includes(final); i++) {
-      seen.add(text().length);
+  // While the reply is arriving: does it grow in place, and does anything of the request show as a row?
+  const arriving = await page.evaluate(async (final) => {
+    const inPlace = () => [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot?.textContent ?? "").join("");
+    const lengths = new Set();
+    let rawRow = false;
+    for (let i = 0; i < 600 && !inPlace().includes(final); i++) {
+      lengths.add(inPlace().length);
+      rawRow ||= document.body.innerText.includes("aperture:v2") || document.querySelectorAll("[data-aperture-turn]").length > 1;
       await new Promise((wait) => setTimeout(wait, 25));
     }
-    return seen.size;
+    return { steps: lengths.size, rawRow };
   }, EDITED);
+  if (arriving.rawRow) throw new Error("the edit request or its reply showed as its own row while it was arriving");
   await page.getByText(EDITED).first().waitFor({ timeout: 30_000 });
   await waitForReplies(base, token, threadId, 2);
   if ((await page.getByText("aperture:v2").count()) > 0) throw new Error("the edit request shows as its own message");
   if ((await page.locator("[data-aperture-turn]").count()) !== 1) throw new Error("the edit reply shows as its own message");
   await deselect();
   await shot("2-edit-in-place");
-  ok(`the edit went out through T3 Code's send path and landed in place, with no extra rows (${steps > 2 ? `streamed in ${steps} steps` : "arrived in one piece"})`);
+  ok("the edit went out through T3 Code's send path and landed in place, with no extra rows at any moment");
+  note(arriving.steps > 2 ? `the edit grew in place in ${arriving.steps} steps` : "the edit appeared in one piece when its reply finished, not word by word");
 
+  // The reply now shows in Aperture's overlay. A person must still be able to select the rest of it.
   const retry = "After five failed attempts the job moves to a dead-letter queue instead.";
-  if (!(await select(retry))) throw new Error("the reply does not hold the passage to diagram");
+  if (!(await drag(retry, "slot"))) throw new Error("the edited reply does not show the passage to diagram");
   await press("diagram");
   await page.locator("[data-aperture-mermaid] svg").first().waitFor({ timeout: 30_000 });
   await deselect();
   await shot("3-diagram");
-  ok("a diagram rendered inline");
+  ok("dragging across another passage of the edited reply opens the ring, and its diagram rendered inline");
 
-  await say("And what happens to a job nobody ever fixes?", 4);
+  await page.locator('[contenteditable="true"]').first().click();
+  await page.keyboard.type("And what happens to a job nobody ever fixes?");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(1_200);
+  const midReply = await page.evaluate(() => (document.body.innerText.match(/Each job enters the queue/gu) ?? []).length);
+  await shot("4a-mid-reply");
+  note(midReply > 0 ? "T3 Code shows a normal reply while it is still arriving" : "T3 Code shows nothing of a normal reply until it finishes (with this scripted agent)");
+  await waitForReplies(base, token, threadId, 4);
   await page.locator("[data-aperture-turn]").nth(1).waitFor({ timeout: 30_000 });
   await shot("4-normal-message");
   ok("a normal message typed in T3 Code's composer got its own reply");
 
   const crash = "That is why every job must be safe to run twice.";
-  if (!(await select(crash, "last"))) throw new Error("the new reply does not hold the passage to open the ring on");
+  if (!(await drag(crash, "last"))) throw new Error("the new reply does not hold the passage to open the ring on");
   await page.waitForTimeout(600);
   await shot("5-ring-on-latest-reply");
   await page.getByLabel("Customize actions").first().click({ timeout: 5_000 });
@@ -204,7 +262,7 @@ try {
   await page.reload();
   await page.locator("[data-aperture-turn]").first().waitFor({ timeout: 30_000 });
   if (page.url() !== url) throw new Error(`reload moved from ${url} to ${page.url()}`);
-  if (!(await select(crash, "last"))) throw new Error("the last reply does not hold the passage after reload");
+  if (!(await drag(crash, "last"))) throw new Error("the last reply does not hold the passage after reload");
   await page.locator("[data-aperture-lens-pill]").first().waitFor({ timeout: 5_000 });
   await page.waitForTimeout(600);
   await shot("7-reload");

@@ -1,12 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const dist = new URL("../adapters/t3-custom-frontend/dist/", import.meta.url);
+const dist = new URL("../build/t3-bundle/", import.meta.url);
 const ui = new URL("../packages/ui/dist/", import.meta.url);
 
 describe("Aperture's bundle for T3 Code (run `npm run build:t3-bundle` first)", () => {
   it("is one entry module that exports what the glue file imports", () => {
-    expect(existsSync(new URL("aperture.js", dist)), "dist/aperture.js").toBe(true);
+    expect(existsSync(new URL("aperture.js", dist)), "build/t3-bundle/aperture.js").toBe(true);
     const entry = readFileSync(new URL("aperture.js", dist), "utf8");
     const exported = /export\s*\{([^}]*)\}\s*;?\s*$/u.exec(entry)?.[1] ?? "";
     expect(exported).toMatch(/\bas mountApertureInT3\b|\bmountApertureInT3\b/u);

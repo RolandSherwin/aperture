@@ -16,11 +16,13 @@ export interface ApertureT3Mount {
  */
 export function mountApertureInT3(options: {
   readonly threadKey: string;
-  readonly send: (prompt: string) => void;
+  /** Absent in a read-only timeline: edits already made still show, and no ring opens. */
+  readonly send: ((prompt: string) => void) | undefined;
 }): ApertureT3Mount {
   const listeners = new Set<(turns: ReadonlyArray<ApertureTurn>) => void>();
   const now = { turns: [] as ReadonlyArray<ApertureTurn> };
-  const adapter = createDomHostAdapter({
+  const send = options.send;
+  const host = createDomHostAdapter({
     feed: {
       subscribe: (listener) => {
         listeners.add(listener);
@@ -28,9 +30,10 @@ export function mountApertureInT3(options: {
         return () => void listeners.delete(listener);
       },
     },
-    send: options.send,
+    send: send ?? (() => {}),
     storage: createDomStorage(window.localStorage, "aperture-t3:"),
   });
+  const adapter = send ? host : { ...host, subscribeSelection: () => () => {} };
   const mount = mountAperture(adapter, { threadKey: options.threadKey, renderMermaid });
   return {
     setTurns: (turns) => {

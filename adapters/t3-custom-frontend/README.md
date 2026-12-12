@@ -22,7 +22,7 @@ To go back: **View → Restore Bundled Frontend**.
 
 ## What changes in T3 Code
 
-- `t3/t3code-v0.1.16.patch` touches two files of T3 Code's web app, 12 lines added and 16 removed. `TimelineAssistantRows.tsx` marks each assistant message as an Aperture turn with an empty slot beside its text. `MessagesTimeline.tsx` mounts Aperture where T3 Code's selection toolbar was and leaves edit requests and their replies out of the timeline, because Aperture shows them inside the turn they edit.
+- `t3/t3code-v0.1.16.patch` touches two files of T3 Code's web app, 13 lines added and 16 removed. `TimelineAssistantRows.tsx` marks each assistant message as an Aperture turn with an empty slot beside its text. `MessagesTimeline.tsx` mounts Aperture where T3 Code's selection toolbar was and leaves edit requests and their replies out of the timeline, because Aperture shows them inside the turn they edit.
 - `t3/ApertureTimeline.tsx` is copied into T3 Code's web app. It hands T3 Code's timeline to Aperture and sends an edit request through the timeline's own send path, as an ordinary user message.
 - `src/entry.ts` is built into one self-contained bundle (`npm run build:t3-bundle`) that the glue file imports. It carries its own React, styles and Mermaid, so T3 Code's build needs nothing new.
 
@@ -36,7 +36,9 @@ npm run check:t3
 
 It starts T3 Code's own server from `build/t3code` on a throwaway data folder, registers `check/agent.mjs` (a scripted agent with no model, network or login) as the provider, opens T3 Code's web app in headless Chromium and drives it: select, ring, edit in place, diagram, ring skin, a normal message in the composer, a long thread scrolled back, reload. Screenshots land in `build/t3-check`.
 
-It does not cover the desktop app's window (the build is served by T3 Code's server, not at `t3code://app`) or a real model's replies.
+The page runs under the content policy the desktop app applies to a custom frontend, and selections are real mouse drags, one of them across a reply Aperture has already edited.
+
+It does not cover the desktop app's window (the build is served by T3 Code's server, not at `t3code://app`) or a real model's replies. It has not seen a reply arrive word by word: with the scripted agent T3 Code shows each reply only when it is complete, so the edit lands in one piece.
 
 ## Moving to a new T3 Code version
 

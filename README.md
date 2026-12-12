@@ -14,7 +14,7 @@ Aperture is a standalone toolkit, not a fork of any chat app. Select text in an 
 
 `adapters/t3-custom-frontend` puts Aperture inside T3 Code's own web app, loaded as a **Custom Frontend**. Everything in T3 Code stays as it is (threads, composer, settings, theme); on assistant replies, selecting text opens Aperture's ring in place of T3 Code's selection toolbar, and the edit is sent through T3 Code's normal send path and lands in place.
 
-It is built the way T3 Code documents custom frontends: from T3 Code's source at the tag matching your installed app. `npm install && npm run build:t3` fetches T3 Code v0.1.16, applies a 12-line patch, adds Aperture and runs T3 Code's own build into `build/t3-frontend`. In T3 Code choose **View → Use Custom Frontend…**, pick that folder, then **Trust and Use**. No T3 Code source is kept in this repository. Details are in [the adapter README](adapters/t3-custom-frontend/README.md).
+It is built the way T3 Code documents custom frontends: from T3 Code's source at the tag matching your installed app. `npm install && npm run build:t3` fetches T3 Code v0.1.16, applies a 13-line patch, adds Aperture and runs T3 Code's own build into `build/t3-frontend`. In T3 Code choose **View → Use Custom Frontend…**, pick that folder, then **Trust and Use**. No T3 Code source is kept in this repository. Details are in [the adapter README](adapters/t3-custom-frontend/README.md).
 
 ## Use it anywhere else
 
@@ -37,7 +37,7 @@ npm run verify      # typecheck, builds of ui, the T3 bundle and the replay page
 npm run check:t3    # after `npm run build:t3`: Aperture inside T3 Code's real server and web app
 ```
 
-`check:t3` is the only proof that Aperture works in T3 Code. It starts T3 Code's own server on a throwaway data folder with a scripted agent as the provider, opens T3 Code's web app in headless Chromium, and selects text, edits in place, draws a diagram, switches the ring, sends a normal message, scrolls a long thread and reloads. It does not cover the desktop app's own window or a real model.
+`check:t3` is the only proof that Aperture works in T3 Code. It starts T3 Code's own server on a throwaway data folder with a scripted agent as the provider, opens T3 Code's web app in headless Chromium, and selects text, edits in place, draws a diagram, switches the ring, sends a normal message, scrolls a long thread and reloads, all with a real mouse and under the content policy the desktop app applies to a custom frontend. It does not cover the desktop app's own window or a real model, and it has not seen a reply arrive word by word: with the scripted agent T3 Code shows each reply only when it is complete.
 
 Both browser checks drive a headless Chromium: put `chromium` or `google-chrome` on `PATH`, or set `CHROME=/path/to/chromium`.
 

@@ -22,6 +22,8 @@ export function replyFor(prompt) {
   return op === "diagram" ? DIAGRAM : REWRITE;
 }
 
+// Slow enough that the check can look at a reply while it is still arriving.
+const CHUNK_MS = 60;
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const MODELS = { currentModelId: "scripted", availableModels: [{ modelId: "scripted", name: "Scripted" }] };
@@ -42,7 +44,7 @@ async function handle(method, params) {
     case "session/prompt": {
       const prompt = (params.prompt ?? []).map((part) => (part.type === "text" ? part.text : "")).join("\n");
       for (const chunk of replyFor(prompt).match(/\S+\s*|\s+/gu) ?? []) {
-        await sleep(15);
+        await sleep(CHUNK_MS);
         send({
           method: "session/update",
           params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: chunk } } },

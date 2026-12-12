@@ -24,11 +24,11 @@ index d883b2b..6c7729d 100644
    topFadeEnabled = false,
    historyControls,
  }: MessagesTimelineProps) {
-+  const timelineEntries = useApertureVisibleEntries(allTimelineEntries);
++  const timelineEntries = useApertureVisibleEntries(allTimelineEntries, isWorking);
    const windowsHost =
      useAtomValue(serverEnvironment.configValueAtom(activeThreadEnvironmentId))?.environment.platform
        .os === "windows";
-@@ -1729,19 +1730,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -1729,19 +1730,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
              // Scopes the find ::highlight rules in index.css to a timeline that is searching.
              data-thread-find-highlights={findActive ? "" : undefined}
            >
@@ -49,6 +49,7 @@ index d883b2b..6c7729d 100644
 +              threadKey={routeThreadKey}
 +              threadRef={citationThreadRef}
 +              entries={allTimelineEntries}
++              working={isWorking}
 +              send={onSendAppMessage}
 +            />
              <LegendList<MessagesTimelineRow>

@@ -21,7 +21,7 @@ describe("the T3 Code patch", () => {
   it("stays small: a patch that grows is turning into a fork", () => {
     const added = patch.split("\n").filter((line) => /^\+(?!\+\+)/u.test(line)).length;
     const removed = patch.split("\n").filter((line) => /^-(?!--)/u.test(line)).length;
-    expect({ added, removed }).toEqual({ added: 12, removed: 16 });
+    expect({ added, removed }).toEqual({ added: 13, removed: 16 });
   });
 
   it("marks a turn, its text and its slot with the attributes the DOM host looks for", () => {

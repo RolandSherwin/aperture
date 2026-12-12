@@ -48,7 +48,7 @@ const target = join(checkout, "apps/web/src/aperture");
 rmSync(target, { recursive: true, force: true });
 mkdirSync(target, { recursive: true });
 cpSync(join(adapter, "t3/ApertureTimeline.tsx"), join(target, "ApertureTimeline.tsx"));
-cpSync(join(adapter, "dist"), join(target, "bundle"), { recursive: true });
+cpSync(join(root, "build/t3-bundle"), join(target, "bundle"), { recursive: true });
 
 console.log(`\n[3/4] T3 Code's dependencies`);
 const pnpm = JSON.parse(readFileSync(join(checkout, "package.json"), "utf8")).packageManager;

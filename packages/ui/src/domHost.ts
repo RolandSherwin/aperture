@@ -97,22 +97,39 @@ export function createDomHostAdapter(options: {
     subscribeSelection: (listener) => {
       const read = () => {
         const selection = doc.getSelection();
-        const range = selection && !selection.isCollapsed && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
-        const host = range?.commonAncestorContainer;
-        const turnEl = (host instanceof Element ? host : host?.parentElement)?.closest<HTMLElement>(`[${APERTURE_TURN_ATTR}]`);
+        // An edited turn is drawn in its overlay's shadow root, where the document's own selection
+        // cannot see; the composed range can, given the overlays' roots.
+        const overlays = [...doc.querySelectorAll(`[${APERTURE_SLOT_ATTR}]`)].flatMap((slot) => (slot.shadowRoot ? [slot.shadowRoot] : []));
+        const chosen = selection && selection.rangeCount > 0 ? selection : null;
+        // A browser without composed ranges still gives the document's own range, as before.
+        const composed = chosen?.getComposedRanges ? chosen.getComposedRanges({ shadowRoots: overlays })[0] : chosen?.getRangeAt(0);
+        // The document calls a selection inside a shadow root collapsed, so only one in the page itself is held to that.
+        const inside = composed ? overlays.some((overlay) => overlay === composed.startContainer.getRootNode()) : false;
+        const range = composed && !composed.collapsed && (inside || !selection!.isCollapsed) ? doc.createRange() : null;
+        range?.setStart(composed!.startContainer, composed!.startOffset);
+        range?.setEnd(composed!.endContainer, composed!.endOffset);
+        const host = range && !range.collapsed ? range.commonAncestorContainer : undefined;
+        const root = host?.getRootNode();
+        const inOverlay = root instanceof ShadowRoot;
+        const element = host instanceof Element ? host : host?.parentElement;
+        const turnEl = (inOverlay ? root.host : element)?.closest<HTMLElement>(`[${APERTURE_TURN_ATTR}]`);
         const turn = turnEl ? turnsNow.current.find((entry) => entry.id === turnEl.getAttribute(APERTURE_TURN_ATTR)) : undefined;
         // Focus moving into Aperture's own controls (the action editor's prompt field) collapses the page
         // selection; the passage the ring acts on still holds until focus or a selection returns to the page.
-        if (!range && doc.activeElement?.closest(`[${APERTURE_HOST_ATTR}]`)) return;
-        if (!range || !turnEl || !turn || turn.role !== "assistant") return listener(null);
+        if (!host && doc.activeElement?.closest(`[${APERTURE_HOST_ATTR}]`)) return;
+        if (!range || !host || !turnEl || !turn || turn.role !== "assistant") return listener(null);
+        const block = element?.closest("p, li, h1, h2, h3, h4, blockquote, td");
+        const context = block?.textContent ?? range.toString();
+        // Text an earlier edit put there is not in the turn's own markdown, so there is nothing to cite.
+        const quote = range.toString().replace(/\s+/gu, " ").trim();
+        if (inOverlay && !reanchorQuote(turn.text, { text: quote, start: 0, context })) return listener(null);
         const rect = range.getBoundingClientRect();
-        const block = (host instanceof Element ? host : host?.parentElement)?.closest("p, li, h1, h2, h3, h4, blockquote, td");
         listener(
           selectionFromQuote({
             turnId: turn.id,
             markdown: turn.text,
             quote: range.toString(),
-            context: block?.textContent ?? range.toString(),
+            context,
             anchor: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
           }),
         );

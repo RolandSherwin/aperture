@@ -18,16 +18,20 @@ const THEME = {
 
 interface Turn {
   readonly id: string;
-  readonly role: "user" | "assistant";
+  readonly role: "user" | "assistant" | "activity";
   readonly text: string;
   readonly streaming: boolean;
 }
 
 type MessageEntry = Extract<TimelineEntry, { kind: "message" }>;
 
-/** `live` is the growing text of the message that is streaming, which the timeline entry does not carry. */
-function turnsOf(entries: ReadonlyArray<TimelineEntry>, live?: { id: string; text: string }): ReadonlyArray<Turn> {
-  return entries.flatMap((entry) =>
+/**
+ * `live` is the growing text of the message that is streaming, which the timeline entry does not carry.
+ * While the thread works on a request that has no reply yet, an `activity` turn stands in for the
+ * reply, so Aperture folds an edit request into its turn from the moment it is sent.
+ */
+function turnsOf(entries: ReadonlyArray<TimelineEntry>, working: boolean, live?: { id: string; text: string }): ReadonlyArray<Turn> {
+  const turns: Turn[] = entries.flatMap((entry) =>
     entry.kind === "message" && entry.message.role !== "system"
       ? [
           {
@@ -39,14 +43,16 @@ function turnsOf(entries: ReadonlyArray<TimelineEntry>, live?: { id: string; tex
         ]
       : [],
   );
+  if (working && turns.at(-1)?.role === "user") turns.push({ id: "aperture:working", role: "activity", text: "", streaming: true });
+  return turns;
 }
 
 /** The timeline without the edit requests and replies Aperture shows inside the turn they edit. */
-export function useApertureVisibleEntries(entries: ReadonlyArray<TimelineEntry>): ReadonlyArray<TimelineEntry> {
+export function useApertureVisibleEntries(entries: ReadonlyArray<TimelineEntry>, working: boolean): ReadonlyArray<TimelineEntry> {
   return useMemo(() => {
-    const folded: ReadonlySet<string> = foldedTurnIds(turnsOf(entries));
+    const folded: ReadonlySet<string> = foldedTurnIds(turnsOf(entries, working));
     return folded.size === 0 ? entries : entries.filter((entry) => entry.kind !== "message" || !folded.has(entry.message.id));
-  }, [entries]);
+  }, [entries, working]);
 }
 
 /**
@@ -57,9 +63,10 @@ export function ApertureTimeline(props: {
   threadKey: string;
   threadRef: ScopedThreadRef | null;
   entries: ReadonlyArray<TimelineEntry>;
+  working: boolean;
   send: ((text: string) => Promise<void>) | undefined;
 }) {
-  const { threadKey, entries } = props;
+  const { threadKey, entries, working } = props;
   const send = useStableCallback((prompt: string) => {
     props.send?.(prompt).catch((error: unknown) => console.error("[aperture] the edit request was not sent", error));
   });
@@ -69,22 +76,24 @@ export function ApertureTimeline(props: {
   );
   const liveText = useAssistantMessageText(streaming ? props.threadRef : null, streaming?.projectedItem?.item.id);
   const turns = useMemo(
-    () => turnsOf(entries, streaming && liveText !== null ? { id: streaming.message.id, text: liveText } : undefined),
-    [entries, streaming, liveText],
+    () => turnsOf(entries, working, streaming && liveText !== null ? { id: streaming.message.id, text: liveText } : undefined),
+    [entries, working, streaming, liveText],
   );
   const mounted = useRef<{ setTurns: (turns: ReadonlyArray<Turn>) => void } | null>(null);
   const latest = useRef(turns);
   latest.current = turns;
+  // A timeline with no way to send (a read-only view) shows its edits and opens no ring.
+  const canSend = props.send !== undefined;
   useEffect(() => {
     for (const [name, value] of Object.entries(THEME)) document.documentElement.style.setProperty(name, value);
-    const mount = mountApertureInT3({ threadKey, send });
+    const mount = mountApertureInT3({ threadKey, send: canSend ? send : undefined });
     mounted.current = mount;
     mount.setTurns(latest.current);
     return () => {
       mounted.current = null;
       mount.dispose();
     };
-  }, [threadKey, send]);
+  }, [threadKey, send, canSend]);
   useEffect(() => mounted.current?.setTurns(turns), [turns]);
   return null;
 }
