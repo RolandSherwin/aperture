@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 
 import { ApertureRoot } from "./ApertureRoot";
+import { APERTURE_HOST_ATTR } from "./domHost";
 import { shadowMountPoint } from "./shadow";
 import type { ApertureDomAdapter, UseApertureOptions } from "./useAperture";
 
@@ -22,7 +23,7 @@ export interface ApertureMount {
 export function mountAperture(adapter: ApertureDomAdapter, options: MountApertureOptions = {}): ApertureMount {
   const { parent = document.body, ...rest } = options;
   const host = document.createElement("div");
-  host.setAttribute("data-aperture-host", "");
+  host.setAttribute(APERTURE_HOST_ATTR, "");
   host.style.cssText = "position:fixed;inset:0;z-index:2147483000;pointer-events:none;";
   parent.append(host);
   const root = createRoot(shadowMountPoint(host));
