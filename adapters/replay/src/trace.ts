@@ -1,6 +1,9 @@
 import batch from "../traces/batch.json";
+import customise from "../traces/customise.json";
 import diagram from "../traces/diagram.json";
+import editPrompt from "../traces/edit-prompt.json";
 import rewrite from "../traces/rewrite.json";
+import variants from "../traces/variants.json";
 
 /** A conversation turn as recorded: the thread the page opens on. */
 export interface ReplayTurn {
@@ -22,15 +25,21 @@ export interface ReplayExchange {
 }
 
 /**
- * A ring control, named the way the page marks it: `petal:<action id>` is that action on the
- * ring, `queue:send` is the queue tray's send button.
+ * A control, named the way the page marks it: `petal:<action id>` is that action on the ring,
+ * `queue:send` is the queue tray's send button, and `control:<name>` is any other Aperture control
+ * by the name a viewer reads on it (its aria-label, else its text): `control:Customize actions`,
+ * `control:Lens`, `control:Edit Condense action`, `control:Run once`, `control:Table`.
  */
-export type ReplayTarget = `petal:${string}` | "queue:send";
+export type ReplayTarget = `petal:${string}` | "queue:send" | `control:${string}`;
 
 /** What scripted play does, at `atMs` after it starts. */
 export type ScriptStep =
   | { readonly atMs: number; readonly kind: "select"; readonly turnId: string; readonly quote: string }
   | { readonly atMs: number; readonly kind: "click"; readonly target: ReplayTarget; readonly shift?: boolean }
+  /** The pointer rests on a control without pressing it: a petal shows its pencil, Diagram fans out its variants. */
+  | { readonly atMs: number; readonly kind: "hover"; readonly target: ReplayTarget }
+  /** Types `text` at the end of a text field, one character every `charMs` (default TYPE_CHAR_MS), as a person would. */
+  | { readonly atMs: number; readonly kind: "type"; readonly target: ReplayTarget; readonly text: string; readonly charMs?: number }
   | { readonly atMs: number; readonly kind: "deselect" }
   | { readonly atMs: number; readonly kind: "end" };
 
@@ -59,7 +68,13 @@ const text = (value: unknown, field: string, nonEmpty = true): string =>
 const time = (value: unknown, field: string): number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : fail(field, "a whole number of milliseconds, 0 or more");
 
-const TARGET = /^(?:petal:[a-zA-Z0-9_-]{1,48}|queue:send)$/u;
+/** How long typing one character takes when a `type` step names no `charMs`. */
+export const TYPE_CHAR_MS = 28;
+
+const TARGET = /^(?:petal:[a-zA-Z0-9_-]{1,48}|queue:send|control:[^\n]{1,64})$/u;
+const TARGET_FORMAT = '"petal:<action id>", "queue:send" or "control:<name>"';
+const target = (value: unknown, field: string): ReplayTarget =>
+  typeof value === "string" && TARGET.test(value) ? (value as ReplayTarget) : fail(field, TARGET_FORMAT);
 
 function parseTurn(raw: unknown, field: string): ReplayTurn {
   const turn = obj(raw, field);
@@ -93,17 +108,26 @@ function parseStep(raw: unknown, field: string, assistantIds: ReadonlySet<string
       return { atMs, kind: "select", turnId, quote: text(step["quote"], `${field}.quote`) };
     }
     case "click": {
-      const target = typeof step["target"] === "string" && TARGET.test(step["target"]) ? (step["target"] as ReplayTarget) : fail(`${field}.target`, '"petal:<action id>" or "queue:send"');
+      const on = target(step["target"], `${field}.target`);
       const shift = step["shift"];
-      if (shift === undefined) return { atMs, kind: "click", target };
-      return { atMs, kind: "click", target, shift: typeof shift === "boolean" ? shift : fail(`${field}.shift`, "true or false") };
+      if (shift === undefined) return { atMs, kind: "click", target: on };
+      return { atMs, kind: "click", target: on, shift: typeof shift === "boolean" ? shift : fail(`${field}.shift`, "true or false") };
+    }
+    case "hover":
+      return { atMs, kind: "hover", target: target(step["target"], `${field}.target`) };
+    case "type": {
+      const on = target(step["target"], `${field}.target`);
+      const typed = text(step["text"], `${field}.text`);
+      const charMs = step["charMs"];
+      if (charMs === undefined) return { atMs, kind: "type", target: on, text: typed };
+      return { atMs, kind: "type", target: on, text: typed, charMs: typeof charMs === "number" && Number.isInteger(charMs) && charMs > 0 ? charMs : fail(`${field}.charMs`, "a whole number of milliseconds above 0") };
     }
     case "deselect":
       return { atMs, kind: "deselect" };
     case "end":
       return { atMs, kind: "end" };
     default:
-      return fail(`${field}.kind`, '"select", "click", "deselect" or "end"');
+      return fail(`${field}.kind`, '"select", "click", "hover", "type", "deselect" or "end"');
   }
 }
 
@@ -123,9 +147,9 @@ export function parseReplayTrace(raw: unknown): ReplayTrace {
   let previous = 0;
   const script = steps.map((raw, index) => {
     const step = parseStep(raw, `script[${index}]`, assistantIds);
-    if (step.atMs < previous) fail(`script[${index}].atMs`, `at or after the previous step (${previous} ms)`);
+    if (step.atMs < previous) fail(`script[${index}].atMs`, `at or after the previous step ends (${previous} ms)`);
     if ((step.kind === "end") !== (index === steps.length - 1)) fail(`script[${index}].kind`, index === steps.length - 1 ? '"end" on the last step' : 'not "end" before the last step');
-    previous = step.atMs;
+    previous = step.kind === "type" ? step.atMs + [...step.text].length * (step.charMs ?? TYPE_CHAR_MS) : step.atMs;
     return step;
   });
   if (script.length === 0) fail("script", "a non-empty array ending in an \"end\" step");
@@ -133,7 +157,7 @@ export function parseReplayTrace(raw: unknown): ReplayTrace {
 }
 
 /** The recorded traces, bundled into the page so a replay needs no network. */
-export const TRACES = { rewrite, batch, diagram } as const satisfies Record<string, unknown>;
+export const TRACES = { rewrite, batch, diagram, customise, "edit-prompt": editPrompt, variants } as const satisfies Record<string, unknown>;
 export type ReplayTraceName = keyof typeof TRACES;
 export const REPLAY_TRACE_NAMES = Object.keys(TRACES) as ReadonlyArray<ReplayTraceName>;
 

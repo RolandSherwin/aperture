@@ -51,7 +51,7 @@ describe("replay trace format", () => {
     expect(() => parseReplayTrace(bad)).toThrow(ReplayTraceError);
     expect(() => parseReplayTrace(bad)).toThrow('Trace field `turns[0].role` must be "user" or "assistant".');
     expect(() => parseReplayTrace({ ...TRACE, script: [{ atMs: 0, kind: "click", target: "ring" }, { atMs: 1, kind: "end" }] })).toThrow(
-      'Trace field `script[0].target` must be "petal:<action id>" or "queue:send".',
+      'Trace field `script[0].target` must be "petal:<action id>", "queue:send" or "control:<name>".',
     );
     expect(() => parseReplayTrace({ ...TRACE, script: [{ atMs: 0, kind: "deselect" }] })).toThrow(
       'Trace field `script[0].kind` must be "end" on the last step.',
@@ -59,13 +59,30 @@ describe("replay trace format", () => {
   });
 
   it("names the valid traces when asked for an unknown one", () => {
-    expect(() => pickReplayTrace("demo")).toThrow('No trace named "demo". Valid traces: rewrite, batch, diagram.');
+    expect(() => pickReplayTrace("demo")).toThrow('No trace named "demo". Valid traces: rewrite, batch, diagram, customise, edit-prompt, variants.');
   });
 
-  it("bundles three traces, each a 6 to 20 second script", () => {
-    for (const name of ["rewrite", "batch", "diagram"]) {
+  it("reads hover and type steps on named controls, and keeps the next step until typing ends", () => {
+    const script = [
+      { atMs: 0, kind: "hover", target: "petal:condense" },
+      { atMs: 100, kind: "click", target: "control:Edit Condense action" },
+      { atMs: 200, kind: "type", target: "control:Action prompt", text: "Short.", charMs: 10 },
+      { atMs: 260, kind: "click", target: "control:Run once" },
+      { atMs: 900, kind: "end" },
+    ];
+    expect(parseReplayTrace({ ...TRACE, script }).script.map((step) => step.kind)).toEqual(["hover", "click", "type", "click", "end"]);
+    expect(() => parseReplayTrace({ ...TRACE, script: script.map((step, i) => (i === 3 ? { ...step, atMs: 250 } : step)) })).toThrow(
+      "Trace field `script[3].atMs` must be at or after the previous step ends (260 ms).",
+    );
+    expect(() => parseReplayTrace({ ...TRACE, script: script.map((step, i) => (i === 2 ? { ...step, charMs: 0 } : step)) })).toThrow(
+      "Trace field `script[2].charMs` must be a whole number of milliseconds above 0.",
+    );
+  });
+
+  it("bundles six traces, each a 6 to 20 second script with a recorded reply for every prompt it sends", () => {
+    for (const name of ["rewrite", "batch", "diagram", "customise", "edit-prompt", "variants"]) {
       const { trace } = pickReplayTrace(name);
-      expect(trace.exchanges.length).toBe(1);
+      expect(trace.exchanges.length).toBe(name === "customise" ? 0 : 1);
       expect(trace.script.at(-1)!.atMs).toBeGreaterThanOrEqual(6000);
       expect(trace.script.at(-1)!.atMs).toBeLessThanOrEqual(20000);
     }

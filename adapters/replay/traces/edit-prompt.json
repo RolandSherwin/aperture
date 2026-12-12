@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "title": "An action's prompt, edited for one run",
+  "turns": [
+    {
+      "id": "turn-1",
+      "role": "user",
+      "text": "How does our job queue handle a job that keeps failing?"
+    },
+    {
+      "id": "turn-2",
+      "role": "assistant",
+      "text": "Each job enters the queue with an attempt count of zero. A worker leases it for thirty seconds, runs it, and acknowledges it on success, which removes it for good.\n\nIf the job throws, the worker records the error, increments the attempt count and puts the job back with a delay that doubles on each attempt: ten seconds, then twenty, then forty. After five failed attempts the job moves to a dead-letter queue instead, where it waits for a person rather than retrying forever.\n\nA worker that crashes never acknowledges, so its lease runs out and another worker picks the job up. That is why every job must be safe to run twice: give anything that charges money or sends email an idempotency key.\n\nThe dead-letter queue deserves an alert of its own. One job there is usually a bad input; a steady trickle means a dependency is down and the retries are only hiding it."
+    }
+  ],
+  "exchanges": [
+    {
+      "prompt": "<!-- aperture:v2 mode=replace op=condense scope=phrase target=turn-2 start=478 end=695 label=Condense -->\n> A worker that crashes never acknowledges, so its lease runs out and another worker picks the job up. That is why every job must be safe to run twice: give anything that charges money or sends email an idempotency key.\n\nCondense the cited passage to its essentials as tight, natural prose shorter than the original. Keep every decision, number and constraint; drop everything else. Keep it under twelve words.\n\nRespond with ONLY the exact replacement text for the cited passage (matching the surrounding markdown style, with no preamble, no surrounding quotes, and no meta-commentary) so it can replace the passage directly in place.",
+      "reply": [
+        {
+          "afterMs": 6369,
+          "text": "Cr"
+        },
+        {
+          "afterMs": 6419,
+          "text": "ashed jobs rerun"
+        },
+        {
+          "afterMs": 6468,
+          "text": " on lease expiry;"
+        },
+        {
+          "afterMs": 6518,
+          "text": " idempotency-key charges"
+        },
+        {
+          "afterMs": 6567,
+          "text": " and emails."
+        }
+      ]
+    }
+  ],
+  "script": [
+    {
+      "atMs": 1600,
+      "kind": "select",
+      "turnId": "turn-2",
+      "quote": "A worker that crashes never acknowledges, so its lease runs out and another worker picks the job up. That is why every job must be safe to run twice: give anything that charges money or sends email an idempotency key."
+    },
+    {
+      "atMs": 2600,
+      "kind": "hover",
+      "target": "petal:condense"
+    },
+    {
+      "atMs": 3300,
+      "kind": "click",
+      "target": "control:Edit Condense action"
+    },
+    {
+      "atMs": 4100,
+      "kind": "type",
+      "target": "control:Action prompt",
+      "text": " Keep it under twelve words."
+    },
+    {
+      "atMs": 5200,
+      "kind": "click",
+      "target": "control:Run once"
+    },
+    {
+      "atMs": 13500,
+      "kind": "end"
+    }
+  ]
+}

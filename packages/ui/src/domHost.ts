@@ -15,6 +15,8 @@ export interface ApertureTurnFeed {
   readonly subscribe: (listener: (turns: ReadonlyArray<ApertureTurn>) => void) => () => void;
 }
 
+/** Marks the element whose shadow root holds the ring, queue tray and edit chrome. */
+export const APERTURE_HOST_ATTR = "data-aperture-host";
 export const APERTURE_TURN_ATTR = "data-aperture-turn";
 export const APERTURE_ORIGINAL_ATTR = "data-aperture-original";
 export const APERTURE_SLOT_ATTR = "data-aperture-slot";
@@ -99,6 +101,9 @@ export function createDomHostAdapter(options: {
         const host = range?.commonAncestorContainer;
         const turnEl = (host instanceof Element ? host : host?.parentElement)?.closest<HTMLElement>(`[${APERTURE_TURN_ATTR}]`);
         const turn = turnEl ? turnsNow.current.find((entry) => entry.id === turnEl.getAttribute(APERTURE_TURN_ATTR)) : undefined;
+        // Focus moving into Aperture's own controls (the action editor's prompt field) collapses the page
+        // selection; the passage the ring acts on still holds until focus or a selection returns to the page.
+        if (!range && doc.activeElement?.closest(`[${APERTURE_HOST_ATTR}]`)) return;
         if (!range || !turnEl || !turn || turn.role !== "assistant") return listener(null);
         const rect = range.getBoundingClientRect();
         const block = (host instanceof Element ? host : host?.parentElement)?.closest("p, li, h1, h2, h3, h4, blockquote, td");

@@ -1,6 +1,6 @@
 import { APERTURE_ORIGINAL_ATTR, APERTURE_TURN_ATTR } from "@aperture/ui";
 
-import type { ReplayTarget, ScriptStep } from "./trace";
+import { TYPE_CHAR_MS, type ReplayTarget, type ScriptStep } from "./trace";
 
 /** A script step that cannot be performed on the page as it stands. */
 export class ReplayScriptError extends Error {
@@ -43,15 +43,51 @@ const CONTROL: Record<"petal" | "queue", (id: string) => string> = {
   queue: () => '[role="region"] > button:last-child',
 };
 
-/** Finds a ring control inside Aperture's shadow roots. */
+/** The name a viewer reads on a control: its aria-label, else its text. */
+const nameOf = (el: Element) => el.getAttribute("aria-label")?.trim() || el.textContent?.trim() || "";
+
+/** The first control in `root` that a selector or, for `control:<name>`, its name picks out. */
+function pick(root: ParentNode, kind: string, id: string): HTMLElement | null {
+  if (kind === "petal" || kind === "queue") return root.querySelector<HTMLElement>(CONTROL[kind](id));
+  for (const el of root.querySelectorAll<HTMLElement>("button, [role], textarea, input, select, [aria-label]")) {
+    if (nameOf(el) === id) return el;
+  }
+  return null;
+}
+
+/** Finds a control inside Aperture's shadow roots. */
 export function findControl(doc: Document, target: ReplayTarget): HTMLElement {
-  const [kind, id = ""] = target.split(":") as ["petal" | "queue", string];
-  const selector = CONTROL[kind](id);
+  const split = target.indexOf(":");
+  const kind = target.slice(0, split);
+  const id = target.slice(split + 1);
   for (const host of doc.querySelectorAll("[data-aperture-host]")) {
-    const control = host.shadowRoot?.querySelector<HTMLElement>(selector);
+    const control = host.shadowRoot && pick(host.shadowRoot, kind, id);
     if (control) return control;
   }
-  throw new ReplayScriptError(`click: no ring control "${target}" is showing.`);
+  throw new ReplayScriptError(`no control "${target}" is showing.`);
+}
+
+/** The pointer arriving over a control, as a real mouse reports it. */
+function hover(control: HTMLElement) {
+  const box = control.getBoundingClientRect();
+  const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, bubbles: true, cancelable: true, composed: true };
+  const pointer = { ...at, pointerId: 1, pointerType: "mouse", isPrimary: true };
+  control.dispatchEvent(new PointerEvent("pointerover", pointer));
+  control.dispatchEvent(new PointerEvent("pointerenter", { ...pointer, bubbles: false }));
+  control.dispatchEvent(new MouseEvent("mouseover", at));
+  control.dispatchEvent(new PointerEvent("pointermove", pointer));
+  control.dispatchEvent(new MouseEvent("mousemove", at));
+}
+
+/** One typed character at the end of a text field, through the native setter so React sees the input. */
+function typeChar(field: HTMLElement, char: string) {
+  if (!(field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement)) throw new ReplayScriptError("type: the target is not a text field.");
+  const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  field.focus();
+  Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(field, field.value + char);
+  field.setSelectionRange(field.value.length, field.value.length);
+  field.scrollTop = field.scrollHeight; // a browser keeps the caret in view as a person types
+  field.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, data: char, inputType: "insertText" }));
 }
 
 /** The events a real pointer produces over a control and a press on it. */
@@ -74,6 +110,10 @@ function perform(doc: Document, step: ScriptStep) {
       return selectQuote(doc, step.turnId, step.quote);
     case "click":
       return press(findControl(doc, step.target), step.shift === true);
+    case "hover":
+      return hover(findControl(doc, step.target));
+    case "type":
+      return typeChar(findControl(doc, step.target), step.text);
     case "deselect":
       return doc.getSelection()?.removeAllRanges();
     case "end":
@@ -91,7 +131,11 @@ export function playScript(script: ReadonlyArray<ScriptStep>, onError: (error: E
   root.dataset["replay"] = "playing";
   root.dataset["replayDurationMs"] = String(script.at(-1)?.atMs ?? 0);
   let failed = false;
-  for (const step of script) {
+  // a typed text becomes one step per character, so the field fills as a person types it
+  const timed = script.flatMap((step): ScriptStep[] =>
+    step.kind === "type" ? [...step.text].map((char, i) => ({ ...step, atMs: step.atMs + i * (step.charMs ?? TYPE_CHAR_MS), text: char })) : [step],
+  );
+  for (const step of timed) {
     setTimeout(() => {
       if (failed) return;
       try {

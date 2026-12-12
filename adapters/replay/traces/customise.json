@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "title": "The ring is yours to arrange",
+  "turns": [
+    {
+      "id": "turn-1",
+      "role": "user",
+      "text": "How does our job queue handle a job that keeps failing?"
+    },
+    {
+      "id": "turn-2",
+      "role": "assistant",
+      "text": "Each job enters the queue with an attempt count of zero. A worker leases it for thirty seconds, runs it, and acknowledges it on success, which removes it for good.\n\nIf the job throws, the worker records the error, increments the attempt count and puts the job back with a delay that doubles on each attempt: ten seconds, then twenty, then forty. After five failed attempts the job moves to a dead-letter queue instead, where it waits for a person rather than retrying forever.\n\nA worker that crashes never acknowledges, so its lease runs out and another worker picks the job up. That is why every job must be safe to run twice: give anything that charges money or sends email an idempotency key.\n\nThe dead-letter queue deserves an alert of its own. One job there is usually a bad input; a steady trickle means a dependency is down and the retries are only hiding it."
+    }
+  ],
+  "exchanges": [],
+  "script": [
+    {
+      "atMs": 1600,
+      "kind": "select",
+      "turnId": "turn-2",
+      "quote": "If the job throws, the worker records the error, increments the attempt count and puts the job back with a delay that doubles on each attempt: ten seconds, then twenty, then forty. After five failed attempts the job moves to a dead-letter queue instead, where it waits for a person rather than retrying forever."
+    },
+    {
+      "atMs": 2600,
+      "kind": "click",
+      "target": "control:Customize actions"
+    },
+    {
+      "atMs": 3600,
+      "kind": "click",
+      "target": "control:Move Diagram up"
+    },
+    {
+      "atMs": 4300,
+      "kind": "click",
+      "target": "control:Move Diagram up"
+    },
+    {
+      "atMs": 5200,
+      "kind": "click",
+      "target": "control:Lens"
+    },
+    {
+      "atMs": 6200,
+      "kind": "click",
+      "target": "control:Close actions"
+    },
+    {
+      "atMs": 8000,
+      "kind": "end"
+    }
+  ]
+}

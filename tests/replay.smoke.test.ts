@@ -233,6 +233,29 @@ describe.each<Scheme>(["light", "dark"])("replay page in the %s scheme (run `npm
     });
   }, 90_000);
 
+  it("runs an action once with its prompt edited in the pencil's editor", async () => {
+    // The editor's prompt field takes focus; the selection must hold or the ring and editor close.
+    await played("edit-prompt", scheme, async (replay) => {
+      expect(await visible(replay, overlay, "Crashed jobs rerun on lease expiry")).toBe(1);
+      expect(await visible(replay, turn, "so its lease runs out and another worker picks the job up")).toBe(0);
+      await expectLegible(scheme, "condensed sentence", replay.page.locator(overlay).getByText("Crashed jobs rerun on lease expiry"));
+    });
+  }, 90_000);
+
+  it("picks Table from Diagram's variants", async () => {
+    await played("variants", scheme, async (replay) => {
+      expect(await visible(replay, overlay, "Attempt counter")).toBeGreaterThan(0);
+      expect(await replay.page.locator(`${overlay} table`).count()).toBe(1);
+    });
+  }, 90_000);
+
+  it("rearranges the ring and switches it to the lens skin from the Actions panel", async () => {
+    await played("customise", scheme, async (replay) => {
+      expect(await replay.page.locator('[data-aperture-skin="lens"]').count()).toBe(1);
+      expect(await replay.page.getByRole("dialog", { name: "Customize actions" }).count()).toBe(0);
+    });
+  }, 90_000);
+
   it("shows a legible Ring label in the lens skin", async () => {
     await played("diagram", scheme, async () => {}, { skin: "lens", midway: ringLabelLegible(scheme) });
   }, 90_000);

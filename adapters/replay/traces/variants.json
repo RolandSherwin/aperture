@@ -1,0 +1,377 @@
+{
+  "version": 1,
+  "title": "Diagram fans out into its variants",
+  "turns": [
+    {
+      "id": "turn-1",
+      "role": "user",
+      "text": "How does our job queue handle a job that keeps failing?"
+    },
+    {
+      "id": "turn-2",
+      "role": "assistant",
+      "text": "Each job enters the queue with an attempt count of zero. A worker leases it for thirty seconds, runs it, and acknowledges it on success, which removes it for good.\n\nIf the job throws, the worker records the error, increments the attempt count and puts the job back with a delay that doubles on each attempt: ten seconds, then twenty, then forty. After five failed attempts the job moves to a dead-letter queue instead, where it waits for a person rather than retrying forever.\n\nA worker that crashes never acknowledges, so its lease runs out and another worker picks the job up. That is why every job must be safe to run twice: give anything that charges money or sends email an idempotency key.\n\nThe dead-letter queue deserves an alert of its own. One job there is usually a bad input; a steady trickle means a dependency is down and the retries are only hiding it."
+    }
+  ],
+  "exchanges": [
+    {
+      "prompt": "<!-- aperture:v2 mode=attach op=diagram scope=phrase target=turn-2 start=165 end=476 label=Diagram -->\n> If the job throws, the worker records the error, increments the attempt count and puts the job back with a delay that doubles on each attempt: ten seconds, then twenty, then forty. After five failed attempts the job moves to a dead-letter queue instead, where it waits for a person rather than retrying forever.\n\nSummarize the cited passage as a compact Markdown table of its parts, their roles and their trade-offs, then explain the table in two sentences.",
+      "reply": [
+        {
+          "afterMs": 2718,
+          "text": "| Part |"
+        },
+        {
+          "afterMs": 2718,
+          "text": " Role | Trade-off |"
+        },
+        {
+          "afterMs": 2750,
+          "text": "\n|---|---|---|"
+        },
+        {
+          "afterMs": 2796,
+          "text": "\n| Error record"
+        },
+        {
+          "afterMs": 2840,
+          "text": " | Ke"
+        },
+        {
+          "afterMs": 2891,
+          "text": "eps what"
+        },
+        {
+          "afterMs": 2938,
+          "text": " went"
+        },
+        {
+          "afterMs": 2984,
+          "text": " wrong on each failed"
+        },
+        {
+          "afterMs": 3034,
+          "text": " attempt | Cost"
+        },
+        {
+          "afterMs": 3090,
+          "text": "s storage and writ"
+        },
+        {
+          "afterMs": 3139,
+          "text": "es, but mak"
+        },
+        {
+          "afterMs": 3239,
+          "text": "es fail"
+        },
+        {
+          "afterMs": 3240,
+          "text": "ures debuggable |\n|"
+        },
+        {
+          "afterMs": 3290,
+          "text": " Attempt counter |"
+        },
+        {
+          "afterMs": 3336,
+          "text": " Tracks ret"
+        },
+        {
+          "afterMs": 3387,
+          "text": "ries so"
+        },
+        {
+          "afterMs": 3430,
+          "text": " the retry lim"
+        },
+        {
+          "afterMs": 3485,
+          "text": "it can ap"
+        },
+        {
+          "afterMs": 3538,
+          "text": "ply | Needs state"
+        },
+        {
+          "afterMs": 3587,
+          "text": " that survives between"
+        },
+        {
+          "afterMs": 3629,
+          "text": " attempts |\n| Ex"
+        },
+        {
+          "afterMs": 3756,
+          "text": "ponential backoff (10s"
+        },
+        {
+          "afterMs": 3757,
+          "text": " → 20s → 40s"
+        },
+        {
+          "afterMs": 3794,
+          "text": "…) | Sp"
+        },
+        {
+          "afterMs": 3839,
+          "text": "aces out"
+        },
+        {
+          "afterMs": 3892,
+          "text": " retries so transient faults like"
+        },
+        {
+          "afterMs": 3930,
+          "text": " outages or"
+        },
+        {
+          "afterMs": 3986,
+          "text": " rate limits can clear |"
+        },
+        {
+          "afterMs": 4090,
+          "text": " Reduces load on a"
+        },
+        {
+          "afterMs": 4140,
+          "text": " failing dependency, but del"
+        },
+        {
+          "afterMs": 4277,
+          "text": "ays recovery even"
+        },
+        {
+          "afterMs": 4288,
+          "text": " when the fault was"
+        },
+        {
+          "afterMs": 4289,
+          "text": " brief |\n| Five"
+        },
+        {
+          "afterMs": 4332,
+          "text": "-attempt cap |"
+        },
+        {
+          "afterMs": 4393,
+          "text": " Stops end"
+        },
+        {
+          "afterMs": 4432,
+          "text": "less retrying | Too low"
+        },
+        {
+          "afterMs": 4486,
+          "text": " dr"
+        },
+        {
+          "afterMs": 4541,
+          "text": "ops jobs that would"
+        },
+        {
+          "afterMs": 4591,
+          "text": " have recovered; too high w"
+        },
+        {
+          "afterMs": 4640,
+          "text": "astes work"
+        },
+        {
+          "afterMs": 4691,
+          "text": " on j"
+        },
+        {
+          "afterMs": 4812,
+          "text": "obs that never"
+        },
+        {
+          "afterMs": 4813,
+          "text": " will |\n| Dead-"
+        },
+        {
+          "afterMs": 4842,
+          "text": "letter queue | Hol"
+        },
+        {
+          "afterMs": 4891,
+          "text": "ds jobs that keep fail"
+        },
+        {
+          "afterMs": 4940,
+          "text": "ing until"
+        },
+        {
+          "afterMs": 4986,
+          "text": " a person loo"
+        },
+        {
+          "afterMs": 5040,
+          "text": "ks at them | Pr"
+        },
+        {
+          "afterMs": 5090,
+          "text": "events infinite loops and"
+        },
+        {
+          "afterMs": 5141,
+          "text": " l"
+        },
+        {
+          "afterMs": 5182,
+          "text": "ost jobs, but needs"
+        },
+        {
+          "afterMs": 5326,
+          "text": " a"
+        },
+        {
+          "afterMs": 5341,
+          "text": " person"
+        },
+        {
+          "afterMs": 5341,
+          "text": " to wat"
+        },
+        {
+          "afterMs": 5390,
+          "text": "ch and emp"
+        },
+        {
+          "afterMs": 5431,
+          "text": "ty it |\n\nThe wor"
+        },
+        {
+          "afterMs": 5486,
+          "text": "ker retries failed jobs"
+        },
+        {
+          "afterMs": 5542,
+          "text": " at"
+        },
+        {
+          "afterMs": 5591,
+          "text": " growing intervals so short"
+        },
+        {
+          "afterMs": 5640,
+          "text": "-l"
+        },
+        {
+          "afterMs": 5688,
+          "text": "ived faults can"
+        },
+        {
+          "afterMs": 5738,
+          "text": " res"
+        },
+        {
+          "afterMs": 5865,
+          "text": "olve without"
+        },
+        {
+          "afterMs": 5865,
+          "text": " fl"
+        },
+        {
+          "afterMs": 5888,
+          "text": "ooding the failing system,"
+        },
+        {
+          "afterMs": 5931,
+          "text": " and it records"
+        },
+        {
+          "afterMs": 5983,
+          "text": " each error"
+        },
+        {
+          "afterMs": 6038,
+          "text": " and counts att"
+        },
+        {
+          "afterMs": 6076,
+          "text": "empts so the retries"
+        },
+        {
+          "afterMs": 6141,
+          "text": " stay bounded and"
+        },
+        {
+          "afterMs": 6188,
+          "text": " can be tra"
+        },
+        {
+          "afterMs": 6237,
+          "text": "ced. After five fail"
+        },
+        {
+          "afterMs": 6376,
+          "text": "ures, the"
+        },
+        {
+          "afterMs": 6376,
+          "text": " dead-letter queue s"
+        },
+        {
+          "afterMs": 6385,
+          "text": "ends the"
+        },
+        {
+          "afterMs": 6430,
+          "text": " job to"
+        },
+        {
+          "afterMs": 6486,
+          "text": " a person instead of retrying"
+        },
+        {
+          "afterMs": 6533,
+          "text": " forever, at the cost of"
+        },
+        {
+          "afterMs": 6588,
+          "text": " man"
+        },
+        {
+          "afterMs": 6635,
+          "text": "ual work and a delay before"
+        },
+        {
+          "afterMs": 6686,
+          "text": " that job complet"
+        },
+        {
+          "afterMs": 6737,
+          "text": "es."
+        }
+      ]
+    }
+  ],
+  "script": [
+    {
+      "atMs": 1600,
+      "kind": "select",
+      "turnId": "turn-2",
+      "quote": "If the job throws, the worker records the error, increments the attempt count and puts the job back with a delay that doubles on each attempt: ten seconds, then twenty, then forty. After five failed attempts the job moves to a dead-letter queue instead, where it waits for a person rather than retrying forever."
+    },
+    {
+      "atMs": 2600,
+      "kind": "hover",
+      "target": "petal:diagram"
+    },
+    {
+      "atMs": 3600,
+      "kind": "click",
+      "target": "control:Table"
+    },
+    {
+      "atMs": 3900,
+      "kind": "deselect"
+    },
+    {
+      "atMs": 12000,
+      "kind": "end"
+    }
+  ]
+}
