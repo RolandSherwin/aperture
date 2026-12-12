@@ -10,6 +10,18 @@ export const VIEW_HEIGHT = 450;
 export const SCALE = 2.4;
 const OUTPUT = { width: 1920, height: 1080 };
 
+/**
+ * The stage's size: the page laid out `view` CSS px wide (default VIEW_WIDTH) behind a 16:9 window, filmed at
+ * `density` times 1920x1080. A wider view leaves room beside the answer for a panel that opens next to the
+ * Ring; a density of 2 films 3840x2160, so a composition can punch in to twice the size and stay sharp.
+ */
+export function stageSize(view = VIEW_WIDTH, density = 1) {
+  const height = (view * 9) / 16;
+  if (!Number.isInteger(view) || !Number.isInteger(height) || view < 640 || view > 1920) throw new Error(`a view of ${view} px is not a whole 16:9 window between 640 and 1920 px wide`);
+  if (density !== 1 && density !== 2) throw new Error(`a density of ${density} is not 1 or 2`);
+  return { width: view, height, scale: (OUTPUT.width * density) / view, output: { width: OUTPUT.width * density, height: OUTPUT.height * density } };
+}
+
 const CAMERA_OMEGA = 11; // rad/s; a critically damped spring at 11 settles a short move in about 0.7 s
 // At 60 fps CAMERA_MAX_SPEED moves the camera at most one CSS px (2.4 output px) a frame, so a camera move
 // alone stays under verify-motion's frame-jump gate (MAX_DIFF, a mean luma difference of 18 between frames).
@@ -58,8 +70,8 @@ export function springStep({ y, v }, target, dt) {
 }
 
 /** The window top that keeps TOP_ROOM_PX above the focus, moved down to fit its bottom while MIN_TOP_ROOM_PX stays. */
-export function framedTop(focus) {
-  const fitBottom = focus.bottom + BOTTOM_ROOM_PX - VIEW_HEIGHT;
+export function framedTop(focus, viewHeight = VIEW_HEIGHT) {
+  const fitBottom = focus.bottom + BOTTOM_ROOM_PX - viewHeight;
   return Math.min(Math.max(focus.top - TOP_ROOM_PX, fitBottom), focus.top - MIN_TOP_ROOM_PX);
 }
 
@@ -81,6 +93,10 @@ export function pointerPlan(script) {
       const arrive = step.atMs - CLICK_LEAD_MS;
       moves.push({ startMs: Math.max(free, arrive - MAX_TRAVEL_MS), endMs: arrive, to: { control: step.target }, ease: easeInOutCubic, waitFor: step, pressAt: step.atMs });
       free = step.atMs + PRESS_AFTER_MS;
+    } else if (step.kind === "hover") {
+      // the pointer comes to rest on the control with no press; a type step leaves it where it is
+      moves.push({ startMs: Math.max(free, step.atMs - MAX_TRAVEL_MS), endMs: step.atMs, to: { control: step.target }, ease: easeInOutCubic, waitFor: step });
+      free = step.atMs;
     }
   }
   if (!selects.length) throw new Error("the trace's script has no select step for the pointer to start at");
@@ -99,8 +115,8 @@ function pressScale(move, t) {
 }
 
 /**
- * Measured in the page each frame: one quote's range (its start, end and box), the next click's
- * control, the Ring, the Queue tray, a turn's edited rendering, and the document height. Uses the
+ * Measured in the page each frame: one quote's range (its start, end and box), the next click's or
+ * hover's control, the Ring, an open dialog (the Actions panel, the action editor), the Queue tray, a turn's edited rendering, and the document height. Uses the
  * replay host's published `__apertureReplay` for the quote range and the control. Self-contained,
  * since Playwright runs it in the page.
  */
@@ -135,7 +151,10 @@ function measurePage({ quote, control, turnId }) {
   let controlBox = null;
   if (control) {
     try {
-      controlBox = box(replay.findControl(control).getBoundingClientRect());
+      const found = replay.findControl(control);
+      // a default-skin petal is ring-sized and clipped to its wedge, so its box centres on the hub: point at its label
+      const label = found.matches("[data-aperture-petal]") ? found.querySelector(":scope > span") : null;
+      controlBox = box((label ?? found).getBoundingClientRect());
     } catch {
       controlBox = null; // the control is not showing yet: a normal state between frames
     }
@@ -147,6 +166,7 @@ function measurePage({ quote, control, turnId }) {
     quote: quoted,
     control: controlBox && { x: (controlBox.left + controlBox.right) / 2, y: (controlBox.top + controlBox.bottom) / 2 },
     ring: deepBox(inHost("[data-aperture-ring-anchor]")),
+    dialog: deepBox(inHost('[role="dialog"]')),
     tray: deepBox(inHost('[role="region"]')),
     message: box(message?.getBoundingClientRect()),
     scrollHeight: document.documentElement.scrollHeight,
@@ -180,14 +200,17 @@ const pngSize = (png) => ({ width: png.readUInt32BE(16), height: png.readUInt32B
  * the camera, and returns the 1920x1080 PNG. `landed(png, t)` is true once the change has landed
  * and the last HOLD_FRAMES frames are byte-identical.
  */
-export function createHookStage(page, trace, settle) {
+export function createHookStage(page, trace, settle, size = stageSize()) {
+  const { width: VIEW_WIDTH, height: VIEW_HEIGHT, scale: SCALE, output: OUTPUT } = size;
   const { script, exchanges } = trace;
   const selects = script.filter((step) => step.kind === "select");
   const clicks = script.filter((step) => step.kind === "click");
+  const points = script.filter((step) => step.kind === "click" || step.kind === "hover");
   const finalClick = clicks.at(-1);
   const sendAt = Math.max(...clicks.filter((step) => !step.shift).map((step) => step.atMs));
-  const landAt = sendAt + Math.max(...exchanges.map((exchange) => exchange.reply.at(-1).afterMs));
-  if (!finalClick || !Number.isFinite(landAt)) throw new Error("the trace's script never sends a prompt, so nothing lands");
+  // a trace with no exchange (the Actions panel) sends nothing: its change lands with its last click
+  const landAt = sendAt + Math.max(0, ...exchanges.map((exchange) => exchange.reply.at(-1).afterMs));
+  if (!finalClick || !Number.isFinite(landAt)) throw new Error("the trace's script never clicks, so nothing lands");
   const moves = pointerPlan(script);
   const art = pointerArt();
   const known = new Map(); // the last place each quote or control was seen
@@ -213,10 +236,11 @@ export function createHookStage(page, trace, settle) {
   async function measure(t) {
     const clicksDone = clicks.filter((step) => step.atMs <= t).length;
     const select = selects[Math.min(clicksDone, selects.length - 1)];
-    const next = clicks.find((step) => step.atMs >= t);
+    const next = points.find((step) => step.atMs >= t);
     const arg = { quote: clicksDone < clicks.length ? select : null, control: next?.target ?? null, turnId: finalClick && selects.at(-1).turnId };
     let measured = await page.evaluate(measurePage, arg);
-    const needed = Math.ceil(Math.max(measured.scrollHeight, measured.ring ? measured.ring.bottom + RING_ROOM_PX : 0));
+    const fixedBottom = Math.max(measured.ring?.bottom ?? 0, measured.dialog?.bottom ?? 0); // fixed, so they add no height
+    const needed = Math.ceil(Math.max(measured.scrollHeight, fixedBottom ? fixedBottom + RING_ROOM_PX : 0));
     if (needed > viewHeight) {
       viewHeight = needed;
       await page.setViewportSize({ width: VIEW_WIDTH, height: viewHeight });
@@ -229,7 +253,7 @@ export function createHookStage(page, trace, settle) {
   function focusRect({ measured, clicksDone }) {
     if (clicksDone < clicks.length) {
       if (measured.quote) lastQuote = measured.quote;
-      return union([measured.quote ?? lastQuote, measured.ring, measured.tray]);
+      return union([measured.quote ?? lastQuote, measured.ring, measured.dialog, measured.tray]);
     }
     const turn = measured.message;
     if (!turn) return lastQuote;
@@ -239,8 +263,8 @@ export function createHookStage(page, trace, settle) {
 
   function pointerAt(t, { measured, next }) {
     if (next?.atMs !== undefined && measured.control && !seenAt.has(next)) seenAt.set(next, t);
-    for (const step of clicks) {
-      if (step.atMs <= t && !seenAt.has(step)) throw new Error(`click at ${step.atMs} ms: the control "${step.target}" never showed before its step`);
+    for (const step of points) {
+      if (step.atMs <= t && !seenAt.has(step)) throw new Error(`${step.kind} at ${step.atMs} ms: the control "${step.target}" never showed before its step`);
     }
     if (!pointer) {
       const start = resolve(moves[0].to, measured);
@@ -265,7 +289,7 @@ export function createHookStage(page, trace, settle) {
 
   function cameraY(focus) {
     const quantum = 1 / SCALE;
-    const target = clamp(focus ? framedTop(focus) : 0, 0, viewHeight - VIEW_HEIGHT);
+    const target = clamp(focus ? framedTop(focus, VIEW_HEIGHT) : 0, 0, viewHeight - VIEW_HEIGHT);
     camera = camera ? springStep(camera, target, 1 / 60) : { y: target, v: 0 };
     if (Math.abs(camera.y - target) < quantum / 2 && Math.abs(camera.v) < quantum) camera = { y: target, v: 0 };
     return clamp(Math.round(camera.y / quantum) * quantum, 0, viewHeight - VIEW_HEIGHT);
@@ -295,5 +319,6 @@ export function createHookStage(page, trace, settle) {
     return t >= landAt && held >= HOLD_FRAMES;
   }
 
-  return { frame, landed };
+  // a trace that sends nothing may keep moving (an open ring idles), so it runs to its end step
+  return { frame, landed, sends: exchanges.length > 0 };
 }

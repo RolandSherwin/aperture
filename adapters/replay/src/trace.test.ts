@@ -59,7 +59,7 @@ describe("replay trace format", () => {
   });
 
   it("names the valid traces when asked for an unknown one", () => {
-    expect(() => pickReplayTrace("demo")).toThrow('No trace named "demo". Valid traces: rewrite, batch, diagram, customise, edit-prompt, variants.');
+    expect(() => pickReplayTrace("demo")).toThrow('No trace named "demo". Valid traces: rewrite, batch, diagram, customise, skins, edit-prompt, variants.');
   });
 
   it("reads hover and type steps on named controls, and keeps the next step until typing ends", () => {
@@ -80,9 +80,9 @@ describe("replay trace format", () => {
   });
 
   it("bundles six traces, each a 6 to 20 second script with a recorded reply for every prompt it sends", () => {
-    for (const name of ["rewrite", "batch", "diagram", "customise", "edit-prompt", "variants"]) {
+    for (const name of ["rewrite", "batch", "diagram", "customise", "skins", "edit-prompt", "variants"]) {
       const { trace } = pickReplayTrace(name);
-      expect(trace.exchanges.length).toBe(name === "customise" ? 0 : 1);
+      expect(trace.exchanges.length).toBe(name === "customise" || name === "skins" ? 0 : 1);
       expect(trace.script.at(-1)!.atMs).toBeGreaterThanOrEqual(6000);
       expect(trace.script.at(-1)!.atMs).toBeLessThanOrEqual(20000);
     }

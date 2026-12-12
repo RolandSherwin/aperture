@@ -9,19 +9,21 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { writeContactSheet } from "./contactSheet.mjs";
-import { createHookStage, SCALE, VIEW_HEIGHT, VIEW_WIDTH } from "./hookStage.mjs";
+import { createHookStage, stageSize } from "./hookStage.mjs";
 import { launchReplay } from "./replayBrowser.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const FPS = 60;
 const FRAME_MS = 1000 / FPS;
 const SCHEMES = ["light", "dark"];
-const USAGE = "usage: node scripts/capture.mjs <trace> [--hook] [--skin <id>] [--scheme light|dark] [--out <path>]\n" +
+const USAGE = "usage: node scripts/capture.mjs <trace> [--hook] [--view <px>] [--density 1|2] [--skin <id>] [--scheme light|dark] [--out <path>]\n" +
   "  Films adapters/replay/traces/<trace>.json in scripted play to build/<trace>.mp4 (1920x1080, 60 fps, h264),\n" +
   "  with the page seeing the OS colour scheme --scheme (default light), and writes a contact sheet\n" +
   "  (8 evenly spaced frames, 4x2) beside it as <name>.png.\n" +
   "  --hook  film it as a hook to build/<trace>-hook.mp4: the passage in play fills the frame, a drawn\n" +
-  "          pointer selects and clicks, and the clip ends one second after the change lands.";
+  "          pointer selects and clicks, and the clip ends one second after the change lands.\n" +
+  "  --view  with --hook, the page's width in CSS px (default 800): wider leaves room for a panel beside the Ring\n" +
+  "  --density  with --hook, 2 films 3840x2160 for a composition that punches in (default 1)";
 
 function usage(message) {
   console.error(`capture: ${message}\n${USAGE}`);
@@ -29,7 +31,7 @@ function usage(message) {
 }
 
 function parseArgs(argv) {
-  const options = { trace: undefined, skin: undefined, scheme: "light", out: undefined, hook: false };
+  const options = { trace: undefined, skin: undefined, scheme: "light", out: undefined, hook: false, view: undefined, density: undefined };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") {
@@ -38,14 +40,14 @@ function parseArgs(argv) {
     }
     if (arg === "--hook") {
       options.hook = true;
-    } else if (arg === "--skin" || arg === "--scheme" || arg === "--out") {
+    } else if (arg === "--skin" || arg === "--scheme" || arg === "--out" || arg === "--view" || arg === "--density") {
       const value = argv[++i];
-      const example = { "--skin": "halo", "--scheme": "dark", "--out": "build/clip.mp4" }[arg];
+      const example = { "--skin": "halo", "--scheme": "dark", "--out": "build/clip.mp4", "--view": "1440", "--density": "2" }[arg];
       if (!value || value.startsWith("--")) usage(`${arg} needs a value, e.g. ${arg} ${example}`);
       if (arg === "--scheme" && !SCHEMES.includes(value)) usage(`--scheme is light or dark, not "${value}"`);
-      options[arg.slice(2)] = value;
+      options[arg.slice(2)] = arg === "--view" || arg === "--density" ? Number(value) : value;
     } else if (arg.startsWith("-")) {
-      usage(`unknown option ${arg}; the options are --hook, --skin, --scheme and --out`);
+      usage(`unknown option ${arg}; the options are --hook, --view, --density, --skin, --scheme and --out`);
     } else if (options.trace) {
       usage(`one trace only (got "${options.trace}" and "${arg}")`);
     } else {
@@ -53,6 +55,12 @@ function parseArgs(argv) {
     }
   }
   if (!options.trace) usage("name a trace, e.g. `node scripts/capture.mjs rewrite`");
+  if (!options.hook && (options.view !== undefined || options.density !== undefined)) usage("--view and --density size the hook stage: add --hook");
+  try {
+    options.size = stageSize(options.view, options.density);
+  } catch (error) {
+    usage(error.message);
+  }
   if (!existsSync(join(root, "adapters/replay/traces", `${options.trace}.json`))) {
     usage(`no trace "${options.trace}" in adapters/replay/traces; pick one of its file names without .json`);
   }
@@ -177,7 +185,7 @@ function encoder(path) {
   return { write, end, kill: () => ffmpeg.kill("SIGKILL"), exited };
 }
 
-async function capture({ trace, skin, scheme, out, hook }) {
+async function capture({ trace, skin, scheme, out, hook, size }) {
   const target = resolve(out ?? join(root, "build", `${trace}${hook ? "-hook" : ""}.mp4`));
   mkdirSync(dirname(target), { recursive: true });
   const temp = `${target}.partial-${process.pid}.mp4`;
@@ -185,9 +193,9 @@ async function capture({ trace, skin, scheme, out, hook }) {
     trace,
     skin,
     play: "scripted",
-    viewport: hook ? { width: VIEW_WIDTH, height: VIEW_HEIGHT } : { width: 1920, height: 1080 },
+    viewport: hook ? { width: size.width, height: size.height } : { width: 1920, height: 1080 },
     colorScheme: scheme,
-    deviceScaleFactor: hook ? SCALE : 1,
+    deviceScaleFactor: hook ? size.scale : 1,
   });
   const settle = trackRequests(replay.page);
   const video = encoder(temp);
@@ -198,7 +206,7 @@ async function capture({ trace, skin, scheme, out, hook }) {
     const duration = Number(await page.evaluate(() => document.documentElement.dataset.replayDurationMs));
     const cap = Math.round((duration * FPS) / 1000);
     if (!(cap > 0)) throw new Error(`trace "${trace}" reports a replay duration of ${duration} ms`);
-    const stage = hook ? createHookStage(page, readTrace(trace), settle) : null;
+    const stage = hook ? createHookStage(page, readTrace(trace), settle, size) : null;
     let frames = 0;
     // Frame i shows t = i/60 s; the page clock only keeps whole milliseconds, so it runs to the nearest one.
     for (let i = 0; i < cap; i++) {
@@ -213,7 +221,7 @@ async function capture({ trace, skin, scheme, out, hook }) {
     }
     await settle();
     const state = await page.evaluate(() => document.documentElement.dataset.replay);
-    if (stage && frames === cap) {
+    if (stage?.sends && frames === cap) {
       throw new Error(`trace "${trace}" reached its end step at ${duration} ms before the change landed and held for 1 s`);
     }
     if (!stage && state !== "done") throw new Error(`the replay ended "${state}", not "done", at ${duration} ms`);
