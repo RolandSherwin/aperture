@@ -108,7 +108,18 @@ try {
     document.addEventListener("securitypolicyviolation", (event) => console.error(`[policy] ${event.violatedDirective} blocked ${event.blockedURI}`));
   }, DESKTOP_POLICY);
   page.on("console", (message) => message.text().startsWith("[policy]") && failures.push(message.text()));
-  const shot = (name) => page.screenshot({ path: join(shots, `${name}.png`) });
+  /** A screenshot of the page at rest: Aperture eases a block that grew, and a frame mid-ease is not the layout. */
+  const shot = async (name) => {
+    await page.evaluate(() =>
+      Promise.all(
+        [document, ...[...document.querySelectorAll("[data-aperture-slot]")].flatMap((slot) => slot.shadowRoot ?? [])]
+          .flatMap((root) => root.getAnimations())
+          .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+          .map((animation) => animation.finished.catch(() => {})),
+      ),
+    );
+    await page.screenshot({ path: join(shots, `${name}.png`) });
+  };
   await page.goto(`${base}/pair#token=${pairing.credential}`);
   await page.getByText("Aperture check").first().click({ timeout: 30_000 });
   const turn = page.locator("[data-aperture-turn]").first();
@@ -243,6 +254,20 @@ try {
   ok("a normal reply shows paragraph by paragraph while it arrives, with Aperture mounted");
   await waitForReplies(base, token, threadId, 4);
   await page.locator("[data-aperture-turn]").nth(1).waitFor({ timeout: 30_000 });
+  // The edited reply must be set exactly like T3 Code's own: same type size, line height and paragraph gap.
+  const type = await page.evaluate(() => {
+    const measure = (root) => {
+      const [first, second] = root.querySelectorAll("p");
+      const style = getComputedStyle(first);
+      return { size: style.fontSize, leading: style.lineHeight, family: style.fontFamily, gap: Math.round((second.getBoundingClientRect().top - first.getBoundingClientRect().bottom) * 10) / 10 };
+    };
+    const own = [...document.querySelectorAll("[data-aperture-original]:not([hidden])")].find((el) => el.querySelectorAll("p").length > 1);
+    const edited = [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot?.querySelector("[data-aperture-markdown]")).find((el) => el && el.querySelectorAll("p").length > 1);
+    return own && edited ? { own: measure(own), edited: measure(edited) } : null;
+  });
+  if (!type) throw new Error("no unedited and edited reply to compare type on");
+  if (JSON.stringify(type.own) !== JSON.stringify(type.edited)) throw new Error(`the edited reply is not set like T3 Code's own text: ${JSON.stringify(type)}`);
+  ok(`the edited reply is set like T3 Code's own text (${type.own.size} on ${type.own.leading}, ${type.own.gap}px between paragraphs)`);
   await shot("4-normal-message");
   ok("a normal message typed in T3 Code's composer got its own reply");
 
