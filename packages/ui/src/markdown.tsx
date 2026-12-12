@@ -168,6 +168,14 @@ function useBlockHeightEase(container: RefObject<HTMLElement | null>) {
   );
 }
 
+// A DOM host sets these on the turn's slot from its own text (`matchHostText`); elsewhere the defaults hold.
+const HOST_TEXT = {
+  gap: "var(--aperture-host-block-gap, 0.5rem)",
+  fontSize: "var(--aperture-host-text-size, 0.875rem)",
+  lineHeight: "var(--aperture-host-leading, 1.625)",
+  fontFamily: "var(--aperture-host-font, inherit)",
+};
+
 export function ApertureMarkdown({ text, streaming }: ApertureMarkdownProps) {
   const blocks = parseMarkdownBlocks(text);
   const container = useRef<HTMLDivElement>(null);
@@ -175,7 +183,7 @@ export function ApertureMarkdown({ text, streaming }: ApertureMarkdownProps) {
   // No preflight reaches the shadow root, and flex children's margins never collapse, so the
   // user agent's block margins (1em on p, pre, ul, blockquote, figure) are zeroed: the gap alone spaces blocks.
   return (
-    <div ref={container} className="flex min-w-0 flex-col gap-2 text-sm/relaxed [&>*]:m-0" data-aperture-markdown="">
+    <div ref={container} className="flex min-w-0 flex-col [&>*]:m-0" style={HOST_TEXT} data-aperture-markdown="">
       {blocks.map((block, index) => {
         switch (block.kind) {
           case "heading":

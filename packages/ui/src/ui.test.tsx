@@ -93,12 +93,15 @@ describe("markdown", () => {
         streaming={false}
       />,
     );
-    const container = (/^<div class="([^"]*)" data-aperture-markdown="">/u.exec(html)?.[1] ?? "")
+    const container = (/^<div class="([^"]*)" style="([^"]*)" data-aperture-markdown="">/u.exec(html)?.[1] ?? "")
       .replaceAll("&amp;", "&")
       .replaceAll("&gt;", ">")
       .split(" ");
-    expect(container).toEqual(expect.arrayContaining(["flex", "flex-col", "gap-2", "text-sm/relaxed", "[&>*]:m-0"]));
-    expect(container.filter((name) => /^gap-/u.test(name))).toEqual(["gap-2"]);
+    expect(container).toEqual(expect.arrayContaining(["flex", "flex-col", "[&>*]:m-0"]));
+    // The gap, size and line height follow the host's own text when a DOM host measured it, else these defaults.
+    expect(html).toContain("gap:var(--aperture-host-block-gap, 0.5rem)");
+    expect(html).toContain("font-size:var(--aperture-host-text-size, 0.875rem)");
+    expect(html).toContain("line-height:var(--aperture-host-leading, 1.625)");
     const blocks = [...html.matchAll(/<(p|blockquote|ul|ol|pre|div)\b(?: [^>]*?class="([^"]*)")?/gu)].slice(1);
     expect(blocks.map((match) => match[1])).toEqual(["p", "p", "blockquote", "ul", "ol", "pre", "div"]);
     for (const [, tag, names = ""] of blocks) {

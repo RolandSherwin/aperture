@@ -69,11 +69,33 @@ export function selectionFromQuote(input: {
   };
 }
 
+/**
+ * The edited turn must read as the host's own text, so the slot carries the host's font, type size, line
+ * height and the gap it leaves between two paragraphs, measured on the host's copy of the turn.
+ */
+function matchHostText(slot: HTMLElement, original: HTMLElement) {
+  const first = original.querySelector<HTMLElement>("p");
+  if (!first || slot.style.getPropertyValue("--aperture-host-text-size")) return;
+  const style = getComputedStyle(first);
+  const px = (value: string) => (value.endsWith("px") ? parseFloat(value) : NaN);
+  const next = first.nextElementSibling;
+  const [above, below] = [first.getBoundingClientRect(), next?.getBoundingClientRect()];
+  // Measured between two paragraphs when the host shows them; a hidden or lone paragraph gives its margins.
+  const measured = below && above.height > 0 && below.height > 0 ? below.top - above.bottom : NaN;
+  const gap = Number.isFinite(measured) && measured >= 0 ? measured : Math.max(px(style.marginTop), px(style.marginBottom));
+  const set = (name: string, value: number) => Number.isFinite(value) && slot.style.setProperty(name, `${value}px`);
+  slot.style.setProperty("--aperture-host-font", style.fontFamily);
+  set("--aperture-host-text-size", px(style.fontSize));
+  set("--aperture-host-leading", px(style.lineHeight));
+  set("--aperture-host-block-gap", gap);
+}
+
 function overlaySlot(turnId: string, root: ParentNode): ApertureTurnOverlay<HTMLElement> | null {
   const turn = root.querySelector<HTMLElement>(`[${APERTURE_TURN_ATTR}="${CSS.escape(turnId)}"]`);
   const slot = turn?.querySelector<HTMLElement>(`[${APERTURE_SLOT_ATTR}]`);
   const original = turn?.querySelector<HTMLElement>(`[${APERTURE_ORIGINAL_ATTR}]`);
   if (!turn || !slot) return null;
+  if (original) matchHostText(slot, original);
   return {
     container: slot,
     setOriginalHidden: (hidden) => {
