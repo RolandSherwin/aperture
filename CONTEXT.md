@@ -135,6 +135,6 @@ _Avoid_: miss, unrecorded error
 
 1. Select a passage of an answer in T3 Code, pick an action, and see only that passage rewritten (`npm run build:t3`, then load its output as a Custom Frontend, as `adapters/t3-custom-frontend/README.md` describes).
 2. See Aperture work in 10 seconds with no backend: `npm run demo`, then open the printed URL with `?trace=rewrite|batch|diagram`, `?skin=…` or `?play=scripted`.
-3. Film a trace: `node scripts/capture.mjs <trace>` records Scripted play to `build/<trace>.mp4`, and `scripts/verify-motion.py --no-audio` checks the clip.
+3. Film a trace: `node scripts/capture.mjs <trace>` records Scripted play to `build/<trace>.mp4`, and `scripts/verify-motion.py --no-audio` checks the clip. Cut filmed clips into the launch video: `npm run hf -- render <name>` builds `video/<name>/` with HyperFrames.
 4. Prove a change before it lands: `npm run verify` (or `.octo/test`) runs the typecheck, the builds, and the unit, boundary and replay tests.
 5. Bring Aperture to another chat product by writing one Host adapter.
