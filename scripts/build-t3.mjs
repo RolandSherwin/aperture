@@ -42,7 +42,7 @@ if (git("rev-parse", "HEAD") !== pin.commit) {
   process.exit(1);
 }
 // A rebuild starts from the tagged files, so the patch always applies to what it was written against.
-git("checkout", "--", ...pin.patched);
+git("checkout", pin.commit, "--", ...pin.patched);
 git("apply", join(adapter, "t3", pin.patch));
 const target = join(checkout, "apps/web/src/aperture");
 rmSync(target, { recursive: true, force: true });
