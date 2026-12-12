@@ -185,7 +185,7 @@ async function capture({ trace, skin, scheme, out, hook }) {
   const target = resolve(out ?? join(root, "build", `${trace}${hook ? "-hook" : ""}.mp4`));
   mkdirSync(dirname(target), { recursive: true });
   const temp = `${target}.partial-${process.pid}.mp4`;
-  const beats = hook ? readBeatSheet(root, trace).beats : null;
+  const sheetBeats = hook ? readBeatSheet(root, trace).beats : null;
   const replay = await launchReplay({
     trace,
     skin,
@@ -203,7 +203,8 @@ async function capture({ trace, skin, scheme, out, hook }) {
     const duration = Number(await page.evaluate(() => document.documentElement.dataset.replayDurationMs));
     const cap = Math.round((duration * FPS) / 1000);
     if (!(cap > 0)) throw new Error(`trace "${trace}" reports a replay duration of ${duration} ms`);
-    const stage = hook ? createHookStage(page, readTrace(trace), beats, settle) : null;
+    const stage = hook ? createHookStage(page, readTrace(trace), sheetBeats, settle) : null;
+    const beats = stage?.beats ?? null; // the sheet's beats with their anchors resolved to ms
     const lastOfBeat = []; // per beat, its last frame so far: { png, t }
     let frames = 0;
     // Frame i shows t = i/60 s; the page clock only keeps whole milliseconds, so it runs to the nearest one.

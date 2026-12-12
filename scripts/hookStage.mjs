@@ -35,23 +35,26 @@ const lerp = (from, to, k) => ({ x: from.x + (to.x - from.x) * k, y: from.y + (t
 const around = (box, room) => box && { left: box.left - room, top: box.top - room, right: box.right + room, bottom: box.bottom + room };
 const pointBox = (point) => point && { left: point.x, top: point.y, right: point.x, bottom: point.y };
 
-/** The pointer's moves, in script order, as times and targets the page resolves each frame. */
+/**
+ * The pointer's moves, in script order, as times and targets the page resolves each frame. Each
+ * move serving a select or click records that script step's index as `step`.
+ */
 export function pointerPlan(script) {
   const moves = [];
   const selects = script.filter((step) => step.kind === "select");
   let free = 0; // when the pointer is next free to move
   let quote = 0;
-  for (const step of script) {
+  for (const [index, step] of script.entries()) {
     if (step.kind === "select") {
       const dragFrom = step.atMs - DRAG_MS;
-      if (quote === 0) moves.push({ startMs: 0, endMs: dragFrom, to: { quoteStart: 0 }, ease: easeOutCubic });
-      else moves.push({ startMs: Math.max(free, dragFrom - MAX_TRAVEL_MS), endMs: dragFrom, to: { quoteStart: quote }, ease: easeInOutCubic });
-      moves.push({ startMs: dragFrom, endMs: step.atMs, to: { quoteEnd: quote }, ease: easeInOutCubic, pressed: true });
+      if (quote === 0) moves.push({ startMs: 0, endMs: dragFrom, to: { quoteStart: 0 }, ease: easeOutCubic, step: index });
+      else moves.push({ startMs: Math.max(free, dragFrom - MAX_TRAVEL_MS), endMs: dragFrom, to: { quoteStart: quote }, ease: easeInOutCubic, step: index });
+      moves.push({ startMs: dragFrom, endMs: step.atMs, to: { quoteEnd: quote }, ease: easeInOutCubic, pressed: true, step: index });
       free = step.atMs;
       quote = Math.min(quote + 1, selects.length - 1);
     } else if (step.kind === "click") {
       const arrive = step.atMs - CLICK_LEAD_MS;
-      moves.push({ startMs: Math.max(free, arrive - MAX_TRAVEL_MS), endMs: arrive, to: { control: step.target }, ease: easeInOutCubic, waitFor: step, pressAt: step.atMs });
+      moves.push({ startMs: Math.max(free, arrive - MAX_TRAVEL_MS), endMs: arrive, to: { control: step.target }, ease: easeInOutCubic, waitFor: step, pressAt: step.atMs, step: index });
       free = step.atMs + PRESS_AFTER_MS;
     }
   }
@@ -153,13 +156,14 @@ const pointerArt = () => {
 const pngSize = (png) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
 
 /**
- * The stage for one trace on an open replay page laid out at VIEW_WIDTH, framing `beats` (a Beat
- * sheet's, scripts/beatSheet.mjs). `frame(t)` measures the page at clock time t (ms), grows the
+ * The stage for one trace on an open replay page laid out at VIEW_WIDTH, framing `sheetBeats` (a
+ * Beat sheet's, scripts/beatSheet.mjs), whose anchors it resolves once against the trace's script
+ * and the pointer's moves; `beats` is the resolved list ({ atMs, line, frame }). `frame(t)` measures the page at clock time t (ms), grows the
  * viewport so the page never scrolls and the Queue tray never covers the Ring, moves the pointer
  * and the camera onto the beat's subjects, and returns the PNG of the camera's window.
  * `landed(png, t)` is true once the change has landed and the last HOLD_FRAMES frames are byte-identical.
  */
-export function createHookStage(page, trace, beats, settle) {
+export function createHookStage(page, trace, sheetBeats, settle) {
   const { script, exchanges } = trace;
   const selects = script.filter((step) => step.kind === "select");
   const clicks = script.filter((step) => step.kind === "click");
@@ -168,6 +172,22 @@ export function createHookStage(page, trace, beats, settle) {
   const landAt = sendAt + Math.max(...exchanges.map((exchange) => exchange.reply.at(-1).afterMs));
   if (!finalClick || !Number.isFinite(landAt)) throw new Error("the trace's script never sends a prompt, so nothing lands");
   const moves = pointerPlan(script);
+  const anchorMs = (at, field) => {
+    if (at === "start") return 0;
+    if (at === "landed") return landAt;
+    const [kind, index] = Object.entries(at)[0];
+    const step = script[index];
+    if (!step) throw new Error(`${field}: script step ${index} does not exist (the script has steps 0 to ${script.length - 1})`);
+    if (kind === "after") return step.atMs;
+    if (step.kind !== "select" && step.kind !== "click") throw new Error(`${field}: { reach: ${index} } needs a select or click step, and step ${index} is a ${step.kind}`);
+    return moves.find((move) => move.step === index).startMs;
+  };
+  const beats = sheetBeats.map(({ at, line, frame }, index) => ({ atMs: anchorMs(at, `beat ${index + 1} ("${line}")`), line, frame }));
+  for (const [index, beat] of beats.entries()) {
+    if (index > 0 && beat.atMs <= beats[index - 1].atMs) {
+      throw new Error(`beat ${index + 1} ("${beat.line}") starts at ${beat.atMs} ms, not after beat ${index}'s ${beats[index - 1].atMs} ms: the beats' anchors must fall in order in the trace's script`);
+    }
+  }
   const art = pointerArt();
   const camera = createCamera();
   const known = new Map(); // the last place each quote or control was seen
@@ -209,11 +229,15 @@ export function createHookStage(page, trace, beats, settle) {
     return { measured, next };
   }
 
-  /** The box of what the beat in play at t is about: its subjects on the page, each with ROOM_PX around it. */
+  /**
+   * The box of what the beat in play at t is about: its subjects on the page, each with ROOM_PX
+   * around it. The pointer's box spans its whole current move, so the camera holds still while the
+   * hand travels and moves only when a move, a beat or a page subject's box changes.
+   */
   function subjectsAt(t, measured, at) {
     if (measured.quote) lastQuote = measured.quote;
-    const pointerBox = { left: at.x - art.hotX, top: at.y - art.hotY, right: at.x - art.hotX + art.width, bottom: at.y - art.hotY + art.height };
-    const boxes = { passage: measured.quote ?? lastQuote, pointer: pointerBox, ring: measured.ring, press: pointBox(measured.control), queue: measured.tray, result: measured.result };
+    const pointerBox = (p) => ({ left: p.x - art.hotX, top: p.y - art.hotY, right: p.x - art.hotX + art.width, bottom: p.y - art.hotY + art.height });
+    const boxes = { passage: measured.quote ?? lastQuote, pointer: unionBox([pointerBox(at.from), pointerBox(at.to)]), ring: measured.ring, press: pointBox(measured.control), queue: measured.tray, result: measured.result };
     return unionBox(beats[beatAt(beats, t)].frame.map((subject) => around(boxes[subject], ROOM_PX)));
   }
 
@@ -226,6 +250,7 @@ export function createHookStage(page, trace, beats, settle) {
     return lastTarget;
   }
 
+  /** The pointer at t (x, y and press scale) and where its current move began (`from`) and ends (`to`). */
   function pointerAt(t, { measured, next }) {
     if (next?.atMs !== undefined && measured.control && !seenAt.has(next)) seenAt.set(next, t);
     for (const step of clicks) {
@@ -243,13 +268,13 @@ export function createHookStage(page, trace, beats, settle) {
       from = { ...pointer };
       effectiveStart = Math.max(move.startMs, move.waitFor ? seenAt.get(move.waitFor) : 0);
     }
-    if (active < 0) return { ...pointer, scale: 1 };
+    if (active < 0) return { ...pointer, scale: 1, from: { ...pointer }, to: { ...pointer } };
     const move = moves[active];
     const to = resolve(move.to, measured) ?? from;
     const end = Math.max(move.endMs, effectiveStart + (move.waitFor ? MIN_TRAVEL_MS : 0));
     const u = end > effectiveStart ? clamp((t - effectiveStart) / (end - effectiveStart), 0, 1) : 1;
     pointer = lerp(from, to, move.ease(u));
-    return { ...pointer, scale: pressScale(move, t) };
+    return { ...pointer, scale: pressScale(move, t), from, to };
   }
 
   async function frame(t) {
@@ -264,7 +289,7 @@ export function createHookStage(page, trace, beats, settle) {
     const target = cameraTarget(subjectsAt(t, state.measured, at), state.measured);
     if (!target) throw new Error(`frame at ${t} ms: none of beat ${beatAt(beats, t) + 1}'s subjects is on the page, and no earlier frame had any`);
     const { clip, device } = camera.step(target, viewHeight);
-    if (process.env.TUNE_LOG) console.error(`CAM ${t} ${beatAt(beats, t)} ${clip.x.toFixed(2)} ${clip.y.toFixed(2)} ${device.width / 16}`);
+    if (process.env.TMPLOG) console.error(`CAM ${t} ${beatAt(beats, t)} ${clip.x.toFixed(1)} ${clip.y.toFixed(1)} ${device.width} T ${target.x.toFixed(1)} ${target.y.toFixed(1)} ${target.zoom.toFixed(2)}`); // TEMP
     // A full-page shot keeps the clip's fractional CSS size (a viewport shot floors it to whole CSS
     // px); the page never scrolls, so the full page is the viewport.
     const png = await page.screenshot({ type: "png", clip, fullPage: true });
@@ -281,5 +306,5 @@ export function createHookStage(page, trace, beats, settle) {
     return t >= landAt && held >= HOLD_FRAMES;
   }
 
-  return { frame, landed };
+  return { frame, landed, beats };
 }
