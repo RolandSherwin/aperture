@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "beats": [
+    { "atMs": 0, "line": "The hand drags across a first sentence and selects it.", "frame": ["passage", "pointer"] },
+    { "atMs": 700, "line": "Shift-clicking Condense queues the edit instead of sending it.", "frame": ["passage", "ring", "press", "pointer", "queue"] },
+    { "atMs": 1350, "line": "A second sentence is queued with Zoom in.", "frame": ["passage", "ring", "press", "pointer", "queue"] },
+    { "atMs": 2550, "line": "A third sentence is queued with Condense.", "frame": ["passage", "ring", "press", "pointer", "queue"] },
+    { "atMs": 3800, "line": "Three edits are waiting in the queue.", "frame": ["queue"] },
+    { "atMs": 4700, "line": "The hand clicks Send all to send the three as one message.", "frame": ["queue", "press", "pointer"] },
+    { "atMs": 5200, "line": "All three sentences are rewritten in place; the rest of the answer stands.", "frame": ["result"] }
+  ]
+}

@@ -51,11 +51,11 @@
       "shift": true
     },
     {
-      "atMs": 3800,
+      "atMs": 3850,
       "kind": "deselect"
     },
     {
-      "atMs": 4200,
+      "atMs": 5100,
       "kind": "click",
       "target": "queue:send"
     },

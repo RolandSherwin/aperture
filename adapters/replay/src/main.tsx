@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 
 import "./page.css";
 import { createReplayFeed, createReplayStorage, pickReplaySkin, ReplayGapError } from "./replayFeed";
-import { findControl, playScript, pressPoint, quoteRange } from "./scriptedPlay";
+import { playScript, pressPoint, quoteRange } from "./scriptedPlay";
 import { pickReplayTrace, type ReplayTarget, type ReplayTrace } from "./trace";
 
 declare global {
@@ -13,7 +13,6 @@ declare global {
     /** Published in scripted play, so the capture's hook stage measures what the script acts on. */
     __apertureReplay?: {
       quoteRange: (turnId: string, quote: string) => Range;
-      findControl: (target: ReplayTarget) => HTMLElement;
       pressPoint: (target: ReplayTarget) => { x: number; y: number };
     };
   }
@@ -47,7 +46,6 @@ function ReplayThread({ name, trace, skin, scripted }: { name: string; trace: Re
     if (!scripted) return;
     window.__apertureReplay = {
       quoteRange: (turnId, quote) => quoteRange(document, turnId, quote),
-      findControl: (target) => findControl(document, target),
       pressPoint: (target) => pressPoint(document, target),
     };
     playScript(trace.script, (failure) => {

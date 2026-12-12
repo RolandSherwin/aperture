@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "beats": [
+    { "atMs": 0, "line": "The hand drags across a paragraph about retries and selects it.", "frame": ["passage", "pointer"] },
+    { "atMs": 1700, "line": "The action ring opens beside the selected paragraph.", "frame": ["passage", "ring"] },
+    { "atMs": 2400, "line": "The hand presses Diagram on the ring.", "frame": ["ring", "press", "pointer"] },
+    { "atMs": 3100, "line": "A diagram card starts drawing right under the paragraph.", "frame": ["passage", "result"] },
+    { "atMs": 4400, "line": "The retry flow is drawn as a diagram under its paragraph.", "frame": ["passage", "result"] }
+  ]
+}

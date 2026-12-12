@@ -1,24 +1,12 @@
 // The hook stage of scripts/capture.mjs: frames, scales and points at the real replay page, never
-// restyles it. A camera window follows the passage in play, a drawn pointer selects and clicks
-// along eased paths, and the landing test ends the clip once the change has held for a second.
-// Every frame is a pure function of the page state and the frame time.
+// restyles it. The camera (scripts/hookCamera.mjs) frames what the beat in play is about, a drawn
+// pointer selects and clicks along eased paths onto the point each click presses, and the landing
+// test ends the clip once the change has held for a second. Every frame is a pure function of the
+// page state and the frame time.
+import { beatAt } from "./beatSheet.mjs";
+import { createCamera, fitWindow, unionBox, VIEW_HEIGHT, VIEW_WIDTH } from "./hookCamera.mjs";
 
-/** The page is laid out at VIEW_WIDTH CSS px and filmed through a VIEW_WIDTH x VIEW_HEIGHT window. */
-export const VIEW_WIDTH = 800;
-export const VIEW_HEIGHT = 450;
-/** 1920 / 800: ApertureMarkdown's 14 px text films 33.6 px tall in the 1080p output, original and edited turn alike. */
-export const SCALE = 2.4;
-const OUTPUT = { width: 1920, height: 1080 };
-
-const CAMERA_OMEGA = 11; // rad/s; a critically damped spring at 11 settles a short move in about 0.7 s
-// At 60 fps CAMERA_MAX_SPEED moves the camera at most one CSS px (2.4 output px) a frame, so a camera move
-// alone stays under verify-motion's frame-jump gate (MAX_DIFF, a mean luma difference of 18 between frames).
-// CAMERA_MAX_ACCEL eases the camera's start.
-const CAMERA_MAX_SPEED = 60; // CSS px/s
-const CAMERA_MAX_ACCEL = 240; // CSS px/s^2
-const TOP_ROOM_PX = 60; // context kept above the passage in play
-const MIN_TOP_ROOM_PX = 24; // the least of it kept when the focus is tall
-const BOTTOM_ROOM_PX = 16;
+const ROOM_PX = 24; // the room kept around each subject a beat frames
 const RING_ROOM_PX = 16; // the viewport reaches this far below the Ring, which is fixed and adds no height
 const DRAG_MS = 350;
 const CLICK_LEAD_MS = 80;
@@ -44,24 +32,8 @@ export const easeInOutCubic = (u) => (u < 0.5 ? 4 * u ** 3 : 1 - (-2 * u + 2) **
 export const easeOutCubic = (u) => 1 - (1 - u) ** 3;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const lerp = (from, to, k) => ({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k });
-const union = (rects) => {
-  const shown = rects.filter(Boolean);
-  if (!shown.length) return null;
-  return { top: Math.min(...shown.map((r) => r.top)), bottom: Math.max(...shown.map((r) => r.bottom)) };
-};
-
-/** One step of `dt` seconds of a critically damped spring toward `target`, its speed and acceleration capped. */
-export function springStep({ y, v }, target, dt) {
-  const accel = clamp(CAMERA_OMEGA ** 2 * (target - y) - 2 * CAMERA_OMEGA * v, -CAMERA_MAX_ACCEL, CAMERA_MAX_ACCEL);
-  const speed = clamp(v + accel * dt, -CAMERA_MAX_SPEED, CAMERA_MAX_SPEED);
-  return { y: y + speed * dt, v: speed };
-}
-
-/** The window top that keeps TOP_ROOM_PX above the focus, moved down to fit its bottom while MIN_TOP_ROOM_PX stays. */
-export function framedTop(focus) {
-  const fitBottom = focus.bottom + BOTTOM_ROOM_PX - VIEW_HEIGHT;
-  return Math.min(Math.max(focus.top - TOP_ROOM_PX, fitBottom), focus.top - MIN_TOP_ROOM_PX);
-}
+const around = (box, room) => box && { left: box.left - room, top: box.top - room, right: box.right + room, bottom: box.bottom + room };
+const pointBox = (point) => point && { left: point.x, top: point.y, right: point.x, bottom: point.y };
 
 /** The pointer's moves, in script order, as times and targets the page resolves each frame. */
 export function pointerPlan(script) {
@@ -100,8 +72,9 @@ function pressScale(move, t) {
 
 /**
  * Measured in the page each frame: one quote's range (its start, end and box), the next click's
- * control, the Ring, the Queue tray, a turn's edited rendering, and the document height. Uses the
- * replay host's published `__apertureReplay` for the quote range and the control. Self-contained,
+ * press point, the Ring, the Queue tray, a turn's edited rendering (its attached cards if it has
+ * any, else the whole turn), the page's `main` box and the document height. Uses the replay
+ * host's published `__apertureReplay` for the quote range and the press point. Self-contained,
  * since Playwright runs it in the page.
  */
 function measurePage({ quote, control, turnId }) {
@@ -132,23 +105,28 @@ function measurePage({ quote, control, turnId }) {
       if (first) quoted = { ...box(range.getBoundingClientRect()), start: { x: first.left, y: (first.top + first.bottom) / 2 }, end: { x: last.right, y: (last.top + last.bottom) / 2 } };
     }
   }
-  let controlBox = null;
+  let pressAt = null;
   if (control) {
     try {
-      controlBox = box(replay.findControl(control).getBoundingClientRect());
+      pressAt = replay.pressPoint(control);
     } catch {
-      controlBox = null; // the control is not showing yet: a normal state between frames
+      pressAt = null; // the control is not showing yet: a normal state between frames
     }
   }
   const hosts = [...document.querySelectorAll("[data-aperture-host]")].map((host) => host.shadowRoot).filter(Boolean);
   const inHost = (sel) => hosts.map((root) => root.querySelector(sel)).find(Boolean) ?? null;
   const message = turnId ? (find(`[data-aperture-message="${CSS.escape(turnId)}"]`) ?? document.querySelector(`[data-aperture-turn="${CSS.escape(turnId)}"]`)) : null;
+  const cards = message ? [...message.querySelectorAll("section[aria-label]")].map((card) => box(card.getBoundingClientRect())).filter(Boolean) : [];
+  const result = cards.length
+    ? { left: Math.min(...cards.map((b) => b.left)), top: Math.min(...cards.map((b) => b.top)), right: Math.max(...cards.map((b) => b.right)), bottom: Math.max(...cards.map((b) => b.bottom)) }
+    : box(message?.getBoundingClientRect());
   return {
     quote: quoted,
-    control: controlBox && { x: (controlBox.left + controlBox.right) / 2, y: (controlBox.top + controlBox.bottom) / 2 },
+    control: pressAt,
     ring: deepBox(inHost("[data-aperture-ring-anchor]")),
     tray: deepBox(inHost('[role="region"]')),
-    message: box(message?.getBoundingClientRect()),
+    result,
+    main: box(document.querySelector("main")?.getBoundingClientRect()),
     scrollHeight: document.documentElement.scrollHeight,
   };
 }
@@ -169,18 +147,19 @@ function placePointer({ x, y, scale, svg, hotX, hotY, z }) {
 const pointerArt = () => {
   const k = POINTER_HEIGHT_PX / POINTER_VIEWBOX.height;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${POINTER_VIEWBOX.width * k}" height="${POINTER_HEIGHT_PX}" viewBox="0 0 ${POINTER_VIEWBOX.width} ${POINTER_VIEWBOX.height}"><path d="${POINTER_PATH}" fill="${POINTER_FILL}" stroke="${POINTER_OUTLINE}" stroke-width="${POINTER_OUTLINE_WIDTH}" stroke-linejoin="round"/></svg>`;
-  return { svg, hotX: POINTER_VIEWBOX.hotX * k, hotY: POINTER_VIEWBOX.hotY * k, z: POINTER_Z };
+  return { svg, hotX: POINTER_VIEWBOX.hotX * k, hotY: POINTER_VIEWBOX.hotY * k, width: POINTER_VIEWBOX.width * k, height: POINTER_HEIGHT_PX, z: POINTER_Z };
 };
 
 const pngSize = (png) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
 
 /**
- * The stage for one trace on an open replay page laid out at VIEW_WIDTH. `frame(t)` measures the
- * page at clock time t (ms), grows the viewport so the page never scrolls, moves the pointer and
- * the camera, and returns the 1920x1080 PNG. `landed(png, t)` is true once the change has landed
- * and the last HOLD_FRAMES frames are byte-identical.
+ * The stage for one trace on an open replay page laid out at VIEW_WIDTH, framing `beats` (a Beat
+ * sheet's, scripts/beatSheet.mjs). `frame(t)` measures the page at clock time t (ms), grows the
+ * viewport so the page never scrolls and the Queue tray never covers the Ring, moves the pointer
+ * and the camera onto the beat's subjects, and returns the PNG of the camera's window.
+ * `landed(png, t)` is true once the change has landed and the last HOLD_FRAMES frames are byte-identical.
  */
-export function createHookStage(page, trace, settle) {
+export function createHookStage(page, trace, beats, settle) {
   const { script, exchanges } = trace;
   const selects = script.filter((step) => step.kind === "select");
   const clicks = script.filter((step) => step.kind === "click");
@@ -190,15 +169,16 @@ export function createHookStage(page, trace, settle) {
   if (!finalClick || !Number.isFinite(landAt)) throw new Error("the trace's script never sends a prompt, so nothing lands");
   const moves = pointerPlan(script);
   const art = pointerArt();
+  const camera = createCamera();
   const known = new Map(); // the last place each quote or control was seen
   const seenAt = new Map();
   let viewHeight = 0;
-  let camera = null;
   let pointer = null;
   let active = -1;
   let from = null;
   let effectiveStart = 0;
   let lastQuote = null;
+  let lastTarget = null;
   let held = 0;
   let previous = null;
 
@@ -216,25 +196,34 @@ export function createHookStage(page, trace, settle) {
     const next = clicks.find((step) => step.atMs >= t);
     const arg = { quote: clicksDone < clicks.length ? select : null, control: next?.target ?? null, turnId: finalClick && selects.at(-1).turnId };
     let measured = await page.evaluate(measurePage, arg);
-    const needed = Math.ceil(Math.max(measured.scrollHeight, measured.ring ? measured.ring.bottom + RING_ROOM_PX : 0));
+    // The tray is fixed to the viewport's bottom, so it sits clear of the Ring when the viewport
+    // reaches past the Ring by RING_ROOM_PX plus the tray and the gap below it.
+    const below = measured.tray ? viewHeight - measured.tray.top : 0;
+    const needed = Math.ceil(Math.max(measured.scrollHeight, measured.ring ? measured.ring.bottom + RING_ROOM_PX + below : 0));
     if (needed > viewHeight) {
       viewHeight = needed;
       await page.setViewportSize({ width: VIEW_WIDTH, height: viewHeight });
       await settle();
       measured = await page.evaluate(measurePage, arg);
     }
-    return { measured, clicksDone, next };
+    return { measured, next };
   }
 
-  function focusRect({ measured, clicksDone }) {
-    if (clicksDone < clicks.length) {
-      if (measured.quote) lastQuote = measured.quote;
-      return union([measured.quote ?? lastQuote, measured.ring, measured.tray]);
-    }
-    const turn = measured.message;
-    if (!turn) return lastQuote;
-    const top = Math.max(turn.top, lastQuote?.top ?? turn.top);
-    return { top, bottom: Math.min(turn.bottom, top + VIEW_HEIGHT) };
+  /** The box of what the beat in play at t is about: its subjects on the page, each with ROOM_PX around it. */
+  function subjectsAt(t, measured, at) {
+    if (measured.quote) lastQuote = measured.quote;
+    const pointerBox = { left: at.x - art.hotX, top: at.y - art.hotY, right: at.x - art.hotX + art.width, bottom: at.y - art.hotY + art.height };
+    const boxes = { passage: measured.quote ?? lastQuote, pointer: pointerBox, ring: measured.ring, press: pointBox(measured.control), queue: measured.tray, result: measured.result };
+    return unionBox(beats[beatAt(beats, t)].frame.map((subject) => around(boxes[subject], ROOM_PX)));
+  }
+
+  function cameraTarget(subjects, measured) {
+    if (!subjects) return lastTarget;
+    // Kept to the page's content and the subjects, so the window never shows empty viewport past them.
+    const content = unionBox([measured.main, subjects]);
+    const bounds = { left: Math.max(0, content.left), top: Math.max(0, content.top), right: Math.min(VIEW_WIDTH, content.right), bottom: Math.min(viewHeight, content.bottom) };
+    lastTarget = fitWindow(subjects, bounds);
+    return lastTarget;
   }
 
   function pointerAt(t, { measured, next }) {
@@ -263,14 +252,6 @@ export function createHookStage(page, trace, settle) {
     return { ...pointer, scale: pressScale(move, t) };
   }
 
-  function cameraY(focus) {
-    const quantum = 1 / SCALE;
-    const target = clamp(focus ? framedTop(focus) : 0, 0, viewHeight - VIEW_HEIGHT);
-    camera = camera ? springStep(camera, target, 1 / 60) : { y: target, v: 0 };
-    if (Math.abs(camera.y - target) < quantum / 2 && Math.abs(camera.v) < quantum) camera = { y: target, v: 0 };
-    return clamp(Math.round(camera.y / quantum) * quantum, 0, viewHeight - VIEW_HEIGHT);
-  }
-
   async function frame(t) {
     if (!viewHeight) {
       viewHeight = Math.max(VIEW_HEIGHT, await page.evaluate(() => document.documentElement.scrollHeight));
@@ -280,11 +261,16 @@ export function createHookStage(page, trace, settle) {
     const state = await measure(t);
     const at = pointerAt(t, state);
     await page.evaluate(placePointer, { ...at, ...art });
-    const y = cameraY(focusRect(state));
-    const png = await page.screenshot({ type: "png", clip: { x: 0, y, width: VIEW_WIDTH, height: VIEW_HEIGHT } });
+    const target = cameraTarget(subjectsAt(t, state.measured, at), state.measured);
+    if (!target) throw new Error(`frame at ${t} ms: none of beat ${beatAt(beats, t) + 1}'s subjects is on the page, and no earlier frame had any`);
+    const { clip, device } = camera.step(target, viewHeight);
+    if (process.env.TUNE_LOG) console.error(`CAM ${t} ${beatAt(beats, t)} ${clip.x.toFixed(2)} ${clip.y.toFixed(2)} ${device.width / 16}`);
+    // A full-page shot keeps the clip's fractional CSS size (a viewport shot floors it to whole CSS
+    // px); the page never scrolls, so the full page is the viewport.
+    const png = await page.screenshot({ type: "png", clip, fullPage: true });
     const size = pngSize(png);
-    if (size.width !== OUTPUT.width || size.height !== OUTPUT.height) {
-      throw new Error(`frame at ${t} ms is ${size.width}x${size.height}, not ${OUTPUT.width}x${OUTPUT.height} (camera y ${y})`);
+    if (size.width !== device.width || size.height !== device.height) {
+      throw new Error(`frame at ${t} ms is ${size.width}x${size.height}, not ${device.width}x${device.height} (camera clip ${JSON.stringify(clip)})`);
     }
     return png;
   }

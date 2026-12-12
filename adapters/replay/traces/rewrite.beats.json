@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "beats": [
+    { "atMs": 0, "line": "The hand drags across one sentence of the answer and selects it.", "frame": ["passage", "pointer"] },
+    { "atMs": 1700, "line": "The action ring opens beside the selected sentence.", "frame": ["passage", "ring"] },
+    { "atMs": 2300, "line": "The hand presses Zoom in on the ring.", "frame": ["ring", "press", "pointer"] },
+    { "atMs": 2900, "line": "Zoom in rewrites only that sentence, streaming in place.", "frame": ["result"] },
+    { "atMs": 4000, "line": "The sentence is rewritten in place; the rest of the answer stands.", "frame": ["result"] }
+  ]
+}

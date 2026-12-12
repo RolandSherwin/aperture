@@ -8,8 +8,10 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { writeContactSheet } from "./contactSheet.mjs";
-import { createHookStage, SCALE, VIEW_HEIGHT, VIEW_WIDTH } from "./hookStage.mjs";
+import { beatAt, readBeatSheet } from "./beatSheet.mjs";
+import { writeBeatSheet, writeContactSheet } from "./contactSheet.mjs";
+import { DEVICE_SCALE, VIEW_HEIGHT, VIEW_WIDTH } from "./hookCamera.mjs";
+import { createHookStage } from "./hookStage.mjs";
 import { launchReplay } from "./replayBrowser.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -20,8 +22,10 @@ const USAGE = "usage: node scripts/capture.mjs <trace> [--hook] [--skin <id>] [-
   "  Films adapters/replay/traces/<trace>.json in scripted play to build/<trace>.mp4 (1920x1080, 60 fps, h264),\n" +
   "  with the page seeing the OS colour scheme --scheme (default light), and writes a contact sheet\n" +
   "  (8 evenly spaced frames, 4x2) beside it as <name>.png.\n" +
-  "  --hook  film it as a hook to build/<trace>-hook.mp4: the passage in play fills the frame, a drawn\n" +
-  "          pointer selects and clicks, and the clip ends one second after the change lands.";
+  "  --hook  film it as a hook to build/<trace>-hook.mp4: the camera frames each beat of the trace's beat\n" +
+  "          sheet (adapters/replay/traces/<trace>.beats.json), a drawn pointer selects and clicks, and the\n" +
+  "          clip ends one second after the change lands. Its contact sheet shows each beat's last frame\n" +
+  "          with the beat's line under it.";
 
 function usage(message) {
   console.error(`capture: ${message}\n${USAGE}`);
@@ -162,7 +166,7 @@ function encoder(path) {
   const ffmpeg = spawn("ffmpeg", [
     "-hide_banner", "-loglevel", "error", "-y",
     "-f", "image2pipe", "-framerate", String(FPS), "-i", "-",
-    "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "18",
+    "-an", "-vf", "scale=1920:1080:flags=lanczos", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "18",
     "-movflags", "+faststart", "-f", "mp4", path,
   ], { stdio: ["pipe", "inherit", "inherit"] });
   const exited = new Promise((ok, fail) => {
@@ -181,13 +185,14 @@ async function capture({ trace, skin, scheme, out, hook }) {
   const target = resolve(out ?? join(root, "build", `${trace}${hook ? "-hook" : ""}.mp4`));
   mkdirSync(dirname(target), { recursive: true });
   const temp = `${target}.partial-${process.pid}.mp4`;
+  const beats = hook ? readBeatSheet(root, trace).beats : null;
   const replay = await launchReplay({
     trace,
     skin,
     play: "scripted",
     viewport: hook ? { width: VIEW_WIDTH, height: VIEW_HEIGHT } : { width: 1920, height: 1080 },
     colorScheme: scheme,
-    deviceScaleFactor: hook ? SCALE : 1,
+    deviceScaleFactor: hook ? DEVICE_SCALE : 1,
   });
   const settle = trackRequests(replay.page);
   const video = encoder(temp);
@@ -198,7 +203,8 @@ async function capture({ trace, skin, scheme, out, hook }) {
     const duration = Number(await page.evaluate(() => document.documentElement.dataset.replayDurationMs));
     const cap = Math.round((duration * FPS) / 1000);
     if (!(cap > 0)) throw new Error(`trace "${trace}" reports a replay duration of ${duration} ms`);
-    const stage = hook ? createHookStage(page, readTrace(trace), settle) : null;
+    const stage = hook ? createHookStage(page, readTrace(trace), beats, settle) : null;
+    const lastOfBeat = []; // per beat, its last frame so far: { png, t }
     let frames = 0;
     // Frame i shows t = i/60 s; the page clock only keeps whole milliseconds, so it runs to the nearest one.
     for (let i = 0; i < cap; i++) {
@@ -207,6 +213,7 @@ async function capture({ trace, skin, scheme, out, hook }) {
       await page.evaluate(stepAnimations, i === 0 ? 0 : FRAME_MS);
       const png = stage ? await stage.frame(t) : await page.screenshot({ type: "png" });
       await video.write(png);
+      if (beats) lastOfBeat[beatAt(beats, t)] = { png, t };
       frames = i + 1;
       if (stage?.landed(png, t)) break;
       await page.clock.runFor(Math.round((i + 1) * FRAME_MS) - t);
@@ -220,7 +227,18 @@ async function capture({ trace, skin, scheme, out, hook }) {
     if (state === "failed" || replay.failures.length) throw new Error(`the replay page failed:\n${replay.failures.join("\n")}`);
     await video.end();
     renameSync(temp, target);
-    const sheet = await writeContactSheet(target, frames, target.replace(/\.mp4$/u, "") + ".png");
+    const sheetPath = target.replace(/\.mp4$/u, "") + ".png";
+    let sheet;
+    if (beats) {
+      const tiles = beats.map(({ atMs, line }, index) => {
+        const last = lastOfBeat[index];
+        if (!last) throw new Error(`beat ${index + 1} ("${line}") starts at ${atMs} ms, after the clip ends at ${Math.round((frames - 1) * FRAME_MS)} ms`);
+        return { png: last.png, atSeconds: last.t / 1000, line };
+      });
+      sheet = await writeBeatSheet(page.context(), tiles, sheetPath);
+    } else {
+      sheet = await writeContactSheet(target, frames, sheetPath);
+    }
     return { path: target, frames, seconds: frames / FPS, sheet };
   } catch (error) {
     video.kill();
