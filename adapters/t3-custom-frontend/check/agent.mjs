@@ -6,7 +6,7 @@
 // (as Antigravity does), and is often still busy when an edit arrives. Every prompt it gets is
 // appended to $APERTURE_AGENT_LOG, so the check can read what the agent was told.
 import { randomUUID } from "node:crypto";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 /** The first answer: long, with headings, a list, a quote and code, after a tool run as real agents do. */
@@ -42,7 +42,29 @@ const CONDENSE = "Failures retry with a doubling delay; five failures send the j
  * What one prompt gets: optional words before a tool run, the tool run, then the answer itself.
  * T3 shows the last message as the reply and folds what came before the tool into "Worked for".
  */
+/**
+ * Replay mode (APERTURE_AGENT_REPLAY = a thread-shape fixture): the n-th prompt gets the assistant
+ * messages that followed the n-th user message in that thread, a tool run between each, so a check can
+ * rebuild a real thread's shape on a fresh server.
+ */
+const replayGroups = (() => {
+  const path = process.env.APERTURE_AGENT_REPLAY;
+  if (!path) return null;
+  const { messages } = JSON.parse(readFileSync(path, "utf8"));
+  const groups = [];
+  for (const message of messages) {
+    if (message.role === "user") groups.push([]);
+    else groups.at(-1)?.push(message.text);
+  }
+  return groups;
+})();
+let replayed = 0;
+
 export function replyFor(prompt) {
+  if (replayGroups) {
+    const group = replayGroups[replayed++] ?? [];
+    return group.length === 0 ? { before: null, tool: false, text: "Ok." } : { replay: group };
+  }
   // T3 puts handed-over history (a fork's thread, a merged edit) before the person's own message;
   // only that message is the request.
   const request = (prompt.split("User message:\n").at(-1) ?? prompt).replace(/^[\s\S]*<user_request>\n?/u, "").trim();
@@ -104,6 +126,17 @@ async function handle(method, params) {
       const prompt = (params.prompt ?? []).map((part) => (part.type === "text" ? part.text : "")).join("\n");
       log({ kind: "prompt", sessionId: params.sessionId, prompt });
       const reply = replyFor(prompt);
+      if (reply.replay) {
+        for (const [index, text] of reply.replay.entries()) {
+          if (index > 0) {
+            const toolCallId = `tool-${randomUUID()}`;
+            send({ method: "session/update", params: { sessionId: params.sessionId, update: { toolCallId, sessionUpdate: "tool_call", title: "Read the thread", kind: "read", status: "in_progress" } } });
+            send({ method: "session/update", params: { sessionId: params.sessionId, update: { toolCallId, sessionUpdate: "tool_call_update", status: "completed" } } });
+          }
+          await stream(params.sessionId, text, 0);
+        }
+        return { stopReason: "end_turn" };
+      }
       if (reply.before) await stream(params.sessionId, reply.before, CHUNK_MS);
       if (reply.tool) {
         const toolCallId = `tool-${randomUUID()}`;
