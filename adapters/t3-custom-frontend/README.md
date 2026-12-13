@@ -34,7 +34,7 @@ T3 Code's cite, side-chat and read-from-here actions on selected reply text are 
 npm run check:t3
 ```
 
-It starts T3 Code's own server from `build/t3code` on a throwaway data folder, registers `check/agent.mjs` (a scripted agent with no model, network or login) as the provider, opens T3 Code's web app in headless Chromium and drives it the way a person does with a busy agent: select, ring, an edit asked mid-turn that runs in its own side chat and lands in place, two edits at once, each merged back into the main chat, ring skin, trigger, a long thread scrolled back, reload. Screenshots land in `build/t3-check`.
+It starts T3 Code's own server from `build/t3code` on a throwaway data folder, registers `check/agent.mjs` (a scripted agent with no model, network or login) as the provider, opens T3 Code's web app in headless Chromium and drives it the way a person does with a busy agent: select, ring, an edit asked mid-turn that runs in its own side chat and lands in place, two edits at once, each merged back into the main chat, an edit whose agent errors (the passage stays as it was and says so in one line), a Research note under its passage, a heading and a list item lighting their scope, an undone note that is never merged, the settings panel's layout, ring skin, trigger, a long thread scrolled back, reload. Screenshots land in `build/t3-check`.
 
 The page runs under the content policy the desktop app applies to a custom frontend, and selections are real mouse drags, one of them across a reply Aperture has already edited. Replies arrive a paragraph at a time, T3 Code's default, and the check fails if an edit does not grow in place or shows as its own message at any moment.
 

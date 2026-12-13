@@ -44,13 +44,37 @@ export const APERTURE_GLASS_PILL =
 
 export function ApertureEditStatus({
   effects,
+  onDismiss,
 }: {
   effects: ReadonlyArray<ApertureProjectedEffect>;
+  onDismiss: (id: string) => void;
 }) {
+  const gt = useGT();
   const progressLabel = useApertureProgressLabel();
   const streaming = effects.findLast(
     (effect) => effect.streaming && !effect.undone && effect.mode === "replace",
   );
+  // An edit that ended without a reply leaves the passage as it was and says why, in one line.
+  const failed = effects.findLast(
+    (effect) => !effect.streaming && !effect.undone && effect.notice && !effect.replyText.trim(),
+  );
+  if (!streaming && failed) {
+    return (
+      <div role="status" data-aperture-notice="" className={classes(APERTURE_GLASS_PILL, "max-w-full ps-2.5")}>
+        <span className="min-w-0 truncate py-0.5">
+          {gt({ context: "an in-place edit did not land; {label} names the action, {reason} says why" })`${failed.label} did not land: ${failed.notice}`}
+        </span>
+        <button
+          type="button"
+          aria-label={gt`Dismiss`}
+          className="grid size-5 shrink-0 place-items-center rounded-full hover:bg-(--aperture-edge)"
+          onClick={() => onDismiss(failed.id)}
+        >
+          <XIcon aria-hidden="true" className="size-3" />
+        </button>
+      </div>
+    );
+  }
   if (!streaming) return null;
   return (
     <div role="status" className={classes(APERTURE_GLASS_PILL, "px-2.5 py-1")}>
@@ -58,7 +82,7 @@ export function ApertureEditStatus({
         aria-hidden="true"
         className="size-1.5 rounded-full bg-(--aperture-glow) motion-safe:animate-pulse"
       />
-      <span className="ps-1.5">{progressLabel(streaming)}</span>
+      <span className="ps-1.5">{streaming.notice ?? progressLabel(streaming)}</span>
     </div>
   );
 }
@@ -282,7 +306,7 @@ export function ApertureAttachedCard({
       aria-label={effect.label}
       className="aperture-glass rounded-2xl border border-(--aperture-edge) bg-(--aperture-glass) text-foreground shadow-aperture-card"
     >
-      <header className="flex items-center gap-1 py-1 ps-3 pe-1 text-(--aperture-ink-muted) text-xs">
+      <header data-aperture-chrome="" className="flex items-center gap-1 py-1 ps-3 pe-1 text-(--aperture-ink-muted) text-xs">
         <span className="font-medium text-(--aperture-ink)">{effect.label}</span>
         {effect.streaming ? (
           <span role="status" className="motion-safe:animate-pulse">

@@ -188,7 +188,18 @@ export function ApertureMarkdown({ text, streaming }: ApertureMarkdownProps) {
         switch (block.kind) {
           case "heading":
             return (
-              <p key={index} role="heading" aria-level={Math.min(block.level + 2, 6)} className="font-semibold">
+              <p
+                key={index}
+                role="heading"
+                aria-level={Math.min(block.level + 2, 6)}
+                className="font-semibold"
+                // Set like the host's own heading of this level, as measured on its copy of the turn.
+                style={{
+                  fontSize: `var(--aperture-host-h${block.level}-size, inherit)`,
+                  lineHeight: `var(--aperture-host-h${block.level}-leading, inherit)`,
+                  fontWeight: `var(--aperture-host-h${block.level}-weight, 600)`,
+                }}
+              >
                 {renderInline(block.text)}
               </p>
             );

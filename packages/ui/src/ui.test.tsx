@@ -133,3 +133,15 @@ describe("@aperture/ui boundary", () => {
     expect(leaks).toEqual([]);
   });
 });
+
+describe("snapToWords", () => {
+  it("widens a quote that starts or ends inside a word to the whole word, and leaves word edges alone", async () => {
+    const { snapToWords } = await import("./domHost");
+    const text = "A worker leases it for thirty seconds.";
+    const at = (from: string, to: string) => snapToWords(text, text.indexOf(from), text.indexOf(to) + to.length);
+    const cut = (span: { start: number; end: number }) => text.slice(span.start, span.end);
+    expect(cut(at("orker", "lea"))).toBe("worker leases");
+    expect(cut(at("worker", "leases"))).toBe("worker leases");
+    expect(cut(at(" worker", "seconds."))).toBe(" worker leases it for thirty seconds.");
+  });
+});

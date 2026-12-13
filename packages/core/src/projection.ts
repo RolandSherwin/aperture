@@ -38,6 +38,8 @@ export interface ApertureProjectedEffect {
   readonly batchSlot: ApertureBatchSlot | null;
   readonly streaming: boolean;
   readonly undone: boolean;
+  /** What the edit waits on while it runs, or why it did not land; null when there is nothing to say. */
+  readonly notice: string | null;
 }
 
 export type ApertureEffectsByMessageId = ReadonlyMap<
@@ -65,7 +67,8 @@ function apertureReply(turns: ReadonlyArray<ApertureTurn>, userIndex: number) {
   const turn = turns.slice(userIndex + 1, end);
   const reply = turn.findLast((entry) => entry.role === "assistant");
   const live = turn.some((entry) => entry.role === "activity" && entry.streaming === true);
-  return reply || live ? { end, reply, live } : null;
+  const notice = turn.findLast((entry) => entry.role === "activity" && entry.notice)?.notice ?? null;
+  return reply || live || notice ? { end, reply, live, notice } : null;
 }
 
 /** The part of a reply that belongs to one effect: its own `aperture:out` block in a batch. */
@@ -130,7 +133,7 @@ export function projectApertureTurns(
       index++;
       continue;
     }
-    const { end, reply, live } = folded;
+    const { end, reply, live, notice } = folded;
     for (const { id, marker, batchSlot } of requests) {
       const effect: ApertureProjectedEffect = {
         id,
@@ -148,6 +151,7 @@ export function projectApertureTurns(
         batchSlot,
         streaming: reply ? reply.streaming === true : live,
         undone: undoneIds.has(id),
+        notice,
       };
       const effects = effectsByMessageId.get(marker.target) ?? [];
       effects.push(effect);

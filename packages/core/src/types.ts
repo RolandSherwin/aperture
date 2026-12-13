@@ -120,6 +120,11 @@ export interface ApertureTurn {
   readonly role: "user" | "assistant" | "activity";
   readonly text: string;
   readonly streaming?: boolean | undefined;
+  /**
+   * One plain line about where an edit stands, on the activity turn that stands in for its reply:
+   * what it waits on while it runs, or why it did not land once it ended.
+   */
+  readonly notice?: string | undefined;
   readonly meta?:
     | { readonly messageId?: string | undefined; readonly streamKey?: string | undefined }
     | undefined;

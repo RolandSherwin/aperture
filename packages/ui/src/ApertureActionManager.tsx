@@ -88,12 +88,10 @@ export function ApertureActionManager({
           <XIcon aria-hidden="true" />
         </Button>
       </header>
-      <div
-        role="radiogroup"
-        aria-label={gt`Ring skin`}
-        className="flex items-center gap-0.5 text-xs"
-      >
-        <span className="me-auto text-(--aperture-ink-muted)">{gt`Skin`}</span>
+      <div className="flex flex-col gap-1 text-xs">
+        <span className="text-(--aperture-ink-muted)">{gt`Skin`}</span>
+        {/* However many skins there are, they sit in even columns inside the panel. */}
+        <div role="radiogroup" aria-label={gt`Ring skin`} className="grid grid-cols-4 gap-0.5">
         {APERTURE_SKINS.map((skin) => (
           <Button
             key={skin.id}
@@ -103,6 +101,7 @@ export function ApertureActionManager({
             role="radio"
             aria-checked={selectedSkinId === skin.id}
             title={m(skin.summary)}
+            className="w-full min-w-0 justify-center truncate"
             onClick={() => {
               onSelectSkin(skin.id);
               if (!dialogRef.current?.contains(document.activeElement)) keepFocus();
@@ -111,6 +110,7 @@ export function ApertureActionManager({
             {m(skin.name)}
           </Button>
         ))}
+        </div>
       </div>
       {mode === "add" ? (
         <ApertureActionForm
@@ -143,7 +143,7 @@ export function ApertureActionManager({
         />
       ) : (
         <>
-          <ol aria-label={gt`Ring actions`} className="flex max-h-48 flex-col overflow-y-auto">
+          <ol aria-label={gt`Ring actions`} className="m-0 flex max-h-48 list-none flex-col overflow-y-auto p-0">
             {petals.map((petal, index) => {
               const Icon = APERTURE_ICONS[petal.icon];
               return (

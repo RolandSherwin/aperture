@@ -40,6 +40,7 @@ interface Turn {
   readonly role: "user" | "assistant" | "activity";
   readonly text: string;
   readonly streaming: boolean;
+  readonly notice?: string;
 }
 
 interface EditRequest {
@@ -59,8 +60,10 @@ interface EditChat {
   readonly streaming: boolean;
   /** The run whose result merge-back hands to the main chat, once it has ended well. */
   readonly settledRunId: string | null;
-  /** Why the edit did not land, in one plain line. */
+  /** Why the edit did not land, in one plain line; the passage stays as it was. */
   readonly failure: string | null;
+  /** What a running edit waits on, in one plain line. */
+  readonly waiting: string | null;
 }
 
 type MessageEntry = Extract<TimelineEntry, { kind: "message" }>;
@@ -88,15 +91,34 @@ function turnsOf(entries: ReadonlyArray<TimelineEntry>, working: boolean, live?:
   return turns;
 }
 
-/** An edit's side chat as two turns after the main thread's: its request, then its reply or a stand-in while it works. */
+/**
+ * An edit's side chat as two turns after the main thread's: its request, then its reply, or a stand-in
+ * while it works or once it failed. A failed edit never shows its partial reply: the passage stays as it was.
+ */
 function editTurns(chat: EditChat): Turn[] {
   const request: Turn = { id: `aperture-edit:${chat.id}`, role: "user", text: chat.prompt, streaming: false };
-  if (chat.reply) return [request, { id: `aperture-edit:${chat.id}:reply`, role: "assistant", text: chat.reply, streaming: chat.streaming }];
-  if (chat.streaming) return [request, { id: `aperture-edit:${chat.id}:working`, role: "activity", text: "", streaming: true }];
+  const standIn = (streaming: boolean, notice: string | null): Turn => ({
+    id: `aperture-edit:${chat.id}:working`,
+    role: "activity",
+    text: "",
+    streaming,
+    ...(notice ? { notice } : {}),
+  });
+  if (chat.failure) return [request, standIn(false, chat.failure)];
+  if (chat.reply && !chat.waiting) return [request, { id: `aperture-edit:${chat.id}:reply`, role: "assistant", text: chat.reply, streaming: chat.streaming }];
+  if (chat.streaming) return [request, standIn(true, chat.waiting)];
   return [request];
 }
 
 const ENDED = new Set(["completed", "failed", "interrupted", "cancelled", "rolled_back"]);
+const DETAILS = "Its side chat keeps the details.";
+const FAILED: Readonly<Record<string, string>> = {
+  failed: `the agent stopped with an error. ${DETAILS}`,
+  interrupted: `it was stopped before it finished. ${DETAILS}`,
+  cancelled: `it was stopped before it finished. ${DETAILS}`,
+  rolled_back: `it was rolled back. ${DETAILS}`,
+  completed: `the agent finished without an answer. ${DETAILS}`,
+};
 
 /** Reads an edit out of its side chat: the request's record, every reply message after it joined, and the run. */
 function readEditChat(id: ThreadId, createdAt: string, projection: Projection): EditChat | null {
@@ -114,8 +136,11 @@ function readEditChat(id: ThreadId, createdAt: string, projection: Projection): 
   const run = projection.runs.find((entry) => entry.userMessageId === request.id) ?? projection.runs.at(-1);
   const ended = run ? ENDED.has(run.status) : false;
   const settledRunId = run && run.status === "completed" && reply ? run.id : null;
-  const failure = ended && !settledRunId ? (reply ? null : "The edit's side chat ended without an answer.") : null;
-  return { id, createdAt, prompt, reply, streaming: !ended, settledRunId, failure };
+  const failure = ended && !settledRunId ? (FAILED[run!.status] ?? FAILED.failed!) : null;
+  // A side chat asks before it acts, so a run can stop on a question only a person can answer.
+  const asking = !ended && projection.runtimeRequests.some((entry) => entry.status === "pending");
+  const waiting = asking ? "Waiting for your answer in its side chat" : null;
+  return { id, createdAt, prompt, reply, streaming: !ended, settledRunId, failure, waiting };
 }
 
 /** Feeds one side chat's edit up to the timeline; a component so each chat subscribes to its own thread. */
@@ -206,17 +231,17 @@ export function ApertureTimeline(props: {
     const { environmentId, threadId } = threadRef;
     const id = newThreadId();
     const createdAt = new Date().toISOString();
-    const start: EditChat = { id, createdAt, prompt: edit.prompt, reply: "", streaming: true, settledRunId: null, failure: null };
+    const start: EditChat = { id, createdAt, prompt: edit.prompt, reply: "", streaming: true, settledRunId: null, failure: null, waiting: null };
     const fail = (failure: string) => setPending((current) => new Map(current).set(id, { ...start, streaming: false, failure }));
     setPending((current) => new Map(current).set(id, start));
     const fork = await forkSideChat({
       environmentId,
       input: { commandId: CommandId.make(randomUUID()), sourceThreadId: threadId, targetThreadId: id, title: `Aperture: ${edit.marker.label}` },
     });
-    if (fork._tag === "Failure") return fail("Could not open a side chat for this edit.");
-    if (!(await waitForThreadShell(scopeThreadRef(environmentId, id)))) return fail("The edit's side chat did not reach this window.");
+    if (fork._tag === "Failure") return fail(`no side chat could be opened for it.`);
+    if (!(await waitForThreadShell(scopeThreadRef(environmentId, id)))) return fail(`its side chat did not reach this window. ${DETAILS}`);
     const mode = await setRuntimeMode({ environmentId, input: { threadId: id, runtimeMode: EDIT_RUNTIME_MODE, createdAt } });
-    if (mode._tag === "Failure") return fail("Could not make the edit's side chat ask before acting.");
+    if (mode._tag === "Failure") return fail(`its side chat could not be set to ask before acting. ${DETAILS}`);
     const source = latestEntries.current.find((entry): entry is MessageEntry => entry.kind === "message" && entry.message.id === edit.marker.target)?.message.text;
     const turn = await startTurn({
       environmentId,
@@ -239,12 +264,14 @@ export function ApertureTimeline(props: {
         resendUntilAnswered: true,
       },
     });
-    if (turn._tag === "Failure") return fail("The edit's request did not reach its side chat.");
+    if (turn._tag === "Failure") return fail(`the request did not reach its side chat. ${DETAILS}`);
   };
 
   const send = useStableCallback((prompt: string) => {
     const edits = splitAperturePrompt(prompt) as ReadonlyArray<EditRequest> | null;
     if (!edits || !threadRef) {
+      // Aperture's wire text is never a message: a request this glue cannot read is dropped, not shown raw.
+      if (/<!-- aperture:/u.test(prompt)) return console.error("[aperture] an edit request this window cannot read was not sent");
       props.send?.(prompt).catch((error: unknown) => console.error("[aperture] the request was not sent", error));
       return;
     }
@@ -277,6 +304,8 @@ export function ApertureTimeline(props: {
     return [...main, ...[...known, ...waiting].flatMap(editTurns)];
   }, [entries, working, streaming, liveText, editThreads, chats, pending]);
 
+  // Edits the reader undid; an undone edit is not handed to the main chat (a redo hands it over again).
+  const [undone, setUndone] = useState<ReadonlySet<string>>(new Set());
   // Merge-back holds one edit at a time: hand the oldest settled one over whenever the slot is free.
   const mainThread = useThreadProjection(threadRef);
   const merging = useRef(new Set<string>());
@@ -287,7 +316,7 @@ export function ApertureTimeline(props: {
     const handed = new Set(transfers.filter((transfer) => transfer.status !== "failed").map((transfer) => transfer.sourceThreadId as string));
     const next = editThreads
       .map((shell) => chats.get(shell.id))
-      .find((chat) => chat?.settledRunId && !handed.has(chat.id) && !merging.current.has(chat.id));
+      .find((chat) => chat?.settledRunId && !handed.has(chat.id) && !merging.current.has(chat.id) && !undone.has(`aperture-edit:${chat.id}`));
     if (!next?.settledRunId) return;
     merging.current.add(next.id);
     void mergeBack({
@@ -297,7 +326,7 @@ export function ApertureTimeline(props: {
       // A refused merge (another one slipped in first) is tried again when the slot frees.
       if (result._tag === "Failure") merging.current.delete(next.id);
     });
-  }, [threadRef, mainThread, editThreads, chats, mergeBack]);
+  }, [threadRef, mainThread, editThreads, chats, mergeBack, undone]);
 
   const mounted = useRef<{ setTurns: (turns: ReadonlyArray<Turn>) => void } | null>(null);
   const latest = useRef(turns);
@@ -309,7 +338,14 @@ export function ApertureTimeline(props: {
     const mount = mountApertureInT3({ threadKey, send: canSend ? send : undefined });
     mounted.current = mount;
     mount.setTurns(latest.current);
+    const readUndone = () => setUndone((current) => {
+      const next: ReadonlySet<string> = mount.undoneIds();
+      return next.size === current.size && [...next].every((id) => current.has(id)) ? current : next;
+    });
+    readUndone();
+    const stopUndone = mount.subscribeStored(readUndone);
     return () => {
+      stopUndone();
       mounted.current = null;
       mount.dispose();
     };

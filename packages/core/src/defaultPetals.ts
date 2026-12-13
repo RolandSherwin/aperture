@@ -61,10 +61,10 @@ export const DEFAULT_APERTURE_PETALS: ReadonlyArray<AperturePetalDefault> = [
     label: "Research",
     icon: "research",
     shortcut: "a",
-    mode: "sideChat",
+    mode: "attach",
     scope: "selection",
     prompt:
-      "Research the cited passage. Check it against current documentation and primary sources, flag anything outdated or wrong, and cite what you find.",
+      "Research the cited passage. Check it against current documentation and primary sources, flag anything outdated or wrong, and cite what you find, as a short note.",
   },
   {
     id: "diagram",
