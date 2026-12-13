@@ -138,11 +138,12 @@
 
 /* The iris opens a little under the pointer: the hub is where you ask. */
 .op-blades { transform-box: view-box; transform-origin: 200px 200px; transition: rotate 420ms var(--ease-aperture); }
-.op-hub:hover .op-blades, .op-hub:focus-visible .op-blades { rotate: 22deg; }
+.op-blades { rotate: var(--op-iris, 0deg); }
+.op-hub:hover .op-blades, .op-hub[data-near] .op-blades, .op-hub:focus-visible .op-blades { rotate: calc(var(--op-iris, 0deg) + 22deg); }
 .op-hub:active { scale: 0.96; }
 
 @media (prefers-reduced-motion: reduce) {
-  .op-focus, .op-blades, .op-icon, [data-aperture-skin] .op-on, [data-aperture-skin] .op-off { transition: none; }
+  .op-focus, .op-blades, .op-icon, .op-glide, .op-seg path, .op-seg-text, [data-aperture-skin] .op-on, [data-aperture-skin] .op-off { transition: none; }
 }
 
 /* ── The outer arc: the key's name, its options, the pencil ── */
@@ -158,25 +159,33 @@
   letter-spacing: 0.06em; text-transform: uppercase;
 }
 .op-seg[data-on] .op-seg-text { color: var(--op-seg-ink-on); font-weight: 600; }
-.op-seg path { fill: none; stroke: none; }
+.op-seg path { fill: none; stroke: none; transition: fill 160ms var(--ease-aperture), stroke 160ms var(--ease-aperture); }
+.op-seg-text { transition: color 140ms var(--ease-aperture); }
+
+/* One mark glides to the lit option on a slight overshoot, like a detent settling. */
+.op-glide {
+  stroke: none; stroke-linecap: round; opacity: 0;
+  transition: rotate 240ms cubic-bezier(0.3, 1.35, 0.5, 1), stroke-dasharray 240ms cubic-bezier(0.3, 1.35, 0.5, 1), opacity 160ms;
+}
+.op-glide[data-on] { opacity: 1; }
+[data-aperture-skin="lens"] .op-glide-in { stroke: var(--op-accent); stroke-width: 1.6; }
+[data-aperture-skin="liquid"] .op-glide-out { stroke: rgb(255 255 255 / 0.55); stroke-width: 1; }
+[data-aperture-skin="frost"] .op-glide-out { stroke: var(--op-accent-hi); stroke-opacity: 0.8; stroke-width: 1; }
 .op-seg { transition: scale 150ms var(--ease-aperture); }
 .op-seg:active { scale: 0.97; }
 
 [data-aperture-skin="lens"] .op-seg .op-seg-band { fill: color-mix(in srgb, var(--op-seg-from) 55%, var(--op-seg-to)); stroke: var(--op-seg-edge); }
 [data-aperture-skin="lens"] .op-seg[data-on] .op-seg-band { stroke: color-mix(in srgb, var(--op-accent) 60%, transparent); }
-[data-aperture-skin="lens"] .op-seg[data-on] .op-seg-mark-in { stroke: var(--op-accent); stroke-width: 1.6; stroke-linecap: round; }
 
 [data-aperture-skin="liquid"] .op-seg .op-seg-capsule-rim { stroke: var(--op-seg-rim); stroke-width: 22; stroke-linecap: round; }
 [data-aperture-skin="liquid"] .op-seg .op-seg-capsule { stroke: var(--op-seg-base); stroke-width: 20.5; stroke-linecap: round; }
 [data-aperture-skin="liquid"] .op-seg[data-on] .op-seg-capsule-rim { stroke: var(--op-accent); }
 [data-aperture-skin="liquid"] .op-seg[data-on] .op-seg-capsule { stroke: var(--op-seg-base-on); }
 [data-aperture-skin="liquid"] .op-seg .op-seg-mark-out { stroke: rgb(255 255 255 / 0.3); stroke-width: 1; stroke-linecap: round; }
-[data-aperture-skin="liquid"] .op-seg[data-on] .op-seg-mark-out { stroke: rgb(255 255 255 / 0.55); }
 
 [data-aperture-skin="frost"] .op-seg .op-seg-band { fill: var(--op-seg-fill); stroke: var(--op-seg-edge); }
 [data-aperture-skin="frost"] .op-seg { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 [data-aperture-skin="frost"] .op-seg[data-on] .op-seg-band { fill: color-mix(in srgb, var(--op-accent) 18%, transparent); stroke: color-mix(in srgb, var(--op-accent) 75%, transparent); }
-[data-aperture-skin="frost"] .op-seg[data-on] .op-seg-mark-out { stroke: var(--op-accent-hi); stroke-opacity: 0.8; }
 
 .op-pencil {
   background: var(--op-pencil); color: var(--aperture-ink);
