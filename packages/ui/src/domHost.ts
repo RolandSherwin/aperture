@@ -21,12 +21,16 @@ export interface ApertureTurnFeed {
 const boxOf = (rect: DOMRect) => ({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
 
 /** The nearest scrolling ancestor's box: the pane of the host a turn is read in. */
-const paneOf = (element: Element) => {
+const scrollerOf = (element: Element) => {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
     const overflow = getComputedStyle(parent).overflowY;
-    if (overflow === "auto" || overflow === "scroll") return boxOf(parent.getBoundingClientRect());
+    if (overflow === "auto" || overflow === "scroll") return parent;
   }
   return undefined;
+};
+const paneOf = (element: Element) => {
+  const pane = scrollerOf(element);
+  return pane ? boxOf(pane.getBoundingClientRect()) : undefined;
 };
 
 export const APERTURE_HOST_ATTR = "data-aperture-host";
@@ -247,6 +251,8 @@ export function createDomHostAdapter(options: {
   readonly send: (prompt: string) => void;
   readonly storage: ApertureStorage;
   readonly root?: Document;
+  /** False where no ring can open (a read-only view): selections are read, and nothing is painted. */
+  readonly highlightScope?: boolean;
 }): ApertureHostAdapter<ApertureSelection, HTMLElement> {
   const doc = options.root ?? document;
   const turnsNow = { current: [] as ReadonlyArray<ApertureTurn> };
@@ -286,7 +292,10 @@ export function createDomHostAdapter(options: {
         const turn = turnEl ? turnsNow.current.find((entry) => entry.id === turnEl.getAttribute(APERTURE_TURN_ATTR)) : undefined;
         // Focus moving into Aperture's own controls (the action editor's prompt field) collapses the page
         // selection; the passage the ring acts on still holds until focus or a selection returns to the page.
-        if (!host && doc.activeElement?.closest(`[${APERTURE_HOST_ATTR}]`)) return;
+        if (!host && doc.activeElement?.closest(`[${APERTURE_HOST_ATTR}]`)) {
+          if (holding) apertureTrail.record({ kind: "selection", step: "held", detail: "focus is in Aperture's own controls, so the passage stands" });
+          return;
+        }
         const spot = () => {
           const lines = range ? [...range.getClientRects()].filter((line) => line.width > 0) : [];
           const box = lines.at(-1) ?? range?.getBoundingClientRect();
@@ -304,12 +313,22 @@ export function createDomHostAdapter(options: {
         };
         if (!range || !host) return lose("the page's selection is empty or collapsed");
         if (!turnEl) {
-          if (ended) apertureTrail.record({ kind: "selection", step: "outside", detail: "finished outside any reply Aperture marks" });
+          // Only inside the thread, the pane that holds marked replies (an agent's work rows, say): a
+          // selection in a sidebar or the composer is none of Aperture's business.
+          const pane = element ? scrollerOf(element) : undefined;
+          const inThread = pane?.querySelector(`[${APERTURE_TURN_ATTR}]`) != null;
+          const at = spot();
+          if (ended && inThread) {
+            apertureTrail.record({ kind: "selection", step: "outside", detail: "finished in the thread, outside any reply Aperture marks", why: { kind: "notMarked" }, ...(at ? { spot: at } : {}) });
+          }
           return lose("the selection is outside any reply Aperture marks");
         }
         if (!turn) {
           const id = turnEl.getAttribute(APERTURE_TURN_ATTR) ?? "";
-          if (ended && !holding) apertureTrail.record({ kind: "selection", step: "unknownTurn", detail: `turn ${id} is not in this overlay's feed` });
+          const at = spot();
+          if (ended && !holding) {
+            apertureTrail.record({ kind: "selection", step: "unknownTurn", detail: `turn ${id} is not in this overlay's feed`, why: { kind: "notLoaded" }, ...(at ? { spot: at } : {}) });
+          }
           return lose(`its turn ${id} is not in the feed this read`);
         }
         if (turn.role !== "assistant") return drop("notReply", `turn ${turn.id} is a ${turn.role} turn`);
@@ -326,7 +345,7 @@ export function createDomHostAdapter(options: {
         const block = element?.closest(BLOCK_SELECTOR);
         const context = block?.textContent ?? raw;
         const scope = scopeOf(range, textRoot, raw.replace(/\s+/gu, " ").trim());
-        showScope(doc, scope?.range ?? null);
+        if (options.highlightScope !== false) showScope(doc, scope?.range ?? null);
         const quote = scope?.quote ?? raw.replace(/\s+/gu, " ").trim();
         // A note or diagram Aperture added is not part of the turn's text: it is named, not refused silently.
         const outside = Boolean(element?.closest("[data-aperture-note]"));

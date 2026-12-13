@@ -45,6 +45,8 @@ export function mountApertureInT3(options: {
     },
     send: send ?? (() => {}),
     storage,
+    // A read-only view reads selections only to say the ring is off; it paints nothing on the page.
+    highlightScope: send !== undefined,
   });
   const mount = mountAperture(host, { threadKey: options.threadKey, renderMermaid, canSend: send !== undefined, build: BUILD });
   return {

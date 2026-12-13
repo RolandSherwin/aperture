@@ -7,7 +7,7 @@ import {
   type ApertureTurn,
   DEFAULT_APERTURE_RING_CONFIG,
 } from "@aperture/core";
-import { createDomHostAdapter, mountAperture } from "@aperture/ui";
+import { apertureTrail, createDomHostAdapter, mountAperture } from "@aperture/ui";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,13 +16,20 @@ import { mountApertureInT3 } from "../adapters/t3-custom-frontend/src/entry";
 const SENTENCE = "The system deploys a distributed Redis cache in front of the database.";
 const TURN: ApertureTurn = { id: "a1", role: "assistant", text: SENTENCE };
 
+const ITEM = "Cache the hot keys near the readers";
 const PAGE = `
   <div style="overflow-y:auto">
     <div data-aperture-turn="a1">
-      <div data-aperture-original=""><p>${SENTENCE}</p><button type="button">Copy</button></div>
+      <div data-aperture-original=""><p>${SENTENCE}</p><ul><li>${ITEM}</li></ul><button type="button">Copy</button></div>
       <div data-aperture-slot=""></div>
     </div>
-  </div>`;
+    <div data-work-row=""><p>Thinking about which cache to use first</p></div>
+    <div data-aperture-turn="a2">
+      <div data-aperture-original=""><p>A reply this overlay has not been given yet.</p></div>
+      <div data-aperture-slot=""></div>
+    </div>
+  </div>
+  <aside><p>Sidebar text that is not part of the thread</p></aside>`;
 
 const autoConfig = JSON.stringify({ ...DEFAULT_APERTURE_RING_CONFIG, shortcuts: { ...DEFAULT_APERTURE_RING_CONFIG.shortcuts, trigger: "auto" } });
 
@@ -73,11 +80,35 @@ async function advance(ms: number) {
   }
 }
 
+/** Every trail event recorded from now on, as `kind step`. */
+function watchTrail() {
+  const seen: string[] = [];
+  const stop = apertureTrail.subscribe((event) => seen.push(`${event.kind} ${event.step}`));
+  return { seen, stop };
+}
+const press = (target: Element) => target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
+const textOf = (selector: string) => document.querySelector(selector)!.querySelector("p")!.firstChild!;
+
 const sentence = () => document.querySelector("p")!.firstChild!;
 const words = (word: string) => [SENTENCE.indexOf(word), SENTENCE.indexOf(word) + word.length] as const;
 
+/** Layout happy-dom does not do: how big an element is drawn, and where the selection sits. */
+const layout = { size: 120, selectionTop: 200 };
+const box = (top: number) => ({ x: 40, y: top, left: 40, top, width: 200, height: 20, right: 240, bottom: top + 20, toJSON: () => ({}) }) as DOMRect;
+
 let dispose: (() => void) | null = null;
 beforeEach(() => {
+  layout.size = 120;
+  layout.selectionTop = 200;
+  for (const name of ["offsetWidth", "offsetHeight"]) {
+    Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => layout.size });
+  }
+  vi.spyOn(Range.prototype, "getBoundingClientRect").mockImplementation(() => box(layout.selectionTop));
+  vi.spyOn(Range.prototype, "getClientRects").mockImplementation(() => [box(layout.selectionTop)] as unknown as DOMRectList);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    // The scrolling pane fills the window; everything else is a line of text inside it.
+    return this.style.overflowY === "auto" ? ({ ...box(0), height: 768, bottom: 768 } as DOMRect) : box(200);
+  });
   // React schedules its work on setImmediate, which stays real; the page's own timers are faked.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "requestAnimationFrame", "cancelAnimationFrame"] });
   localStorage.clear();
@@ -87,6 +118,7 @@ afterEach(() => {
   dispose?.();
   dispose = null;
   document.getSelection()?.removeAllRanges();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -159,7 +191,8 @@ describe("the one line that says why no ring opened", () => {
     overlay().querySelector<HTMLElement>("[data-aperture-copy-trail]")!.click();
     await advance(10);
     const copied = await navigator.clipboard.readText();
-    expect(copied.split("\n")[0]).toMatch(/^Aperture trail · build dev · /u);
+    expect(copied.split("\n")[0]).toMatch(/^Aperture trail: /u);
+    expect(copied).toMatch(/^Build: dev$/mu);
     expect(copied).toMatch(/ring off: this view has no way to send/u);
     expect(copied).not.toContain("distributed Redis");
   });
@@ -186,5 +219,148 @@ describe("the one line that says why no ring opened", () => {
     await advance(1500);
     expect(overlay().querySelector("[data-aperture-handle]")).not.toBeNull();
     expect(whyLine()).toBeNull();
+  });
+
+  it("a crash at boot shows its line with no selection, cut to the error's first line, and gives up after three", async () => {
+    const trail = watchTrail();
+    const broken: ApertureStorage = {
+      ...memoryStorage(),
+      get: () => {
+        throw new TypeError("storage is broken\nsecond line quoting a message");
+      },
+    };
+    const adapter = createDomHostAdapter({ feed: { subscribe: (listener) => (listener([TURN]), () => {}) }, send: () => {}, storage: broken });
+    const silenced = vi.spyOn(console, "error").mockImplementation(() => {});
+    dispose = mountAperture(adapter, { threadKey: "t" }).dispose;
+    await advance(10);
+    expect(whyLine()).toContain("TypeError: storage is broken");
+    expect(whyLine()).not.toContain("second line");
+
+    // Typing in the host's composer does not start the overlay again (it would crash on every key).
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    await advance(10);
+    expect(trail.seen.filter((event) => event === "crash render")).toHaveLength(1);
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      press(document.querySelector("aside p")!);
+      await advance(10);
+    }
+    expect(trail.seen.filter((event) => event === "crash render")).toHaveLength(3);
+    expect(whyLine()).toMatch(/stopped trying/u);
+    press(document.querySelector("aside p")!);
+    await advance(10);
+    expect(trail.seen.filter((event) => event === "crash render")).toHaveLength(3);
+    trail.stop();
+    silenced.mockRestore();
+  });
+
+  it("a selection in the thread outside any marked reply says it is not a reply Aperture edits; one outside the thread says nothing", async () => {
+    const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
+    dispose = mount.dispose;
+    mount.setTurns([TURN]);
+    await advance(0);
+
+    const work = textOf("[data-work-row]");
+    await drag(work, 0, 8);
+    await advance(1500);
+    expect(whyLine()).toMatch(/isn't marked as an agent reply/u);
+
+    await drag(document.querySelector("aside p")!.firstChild!, 0, 7);
+    await advance(1500);
+    expect(whyLine()).toBeNull();
+  });
+
+  it("a selection in a reply this overlay was not given says the reply isn't loaded", async () => {
+    const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
+    dispose = mount.dispose;
+    mount.setTurns([TURN]);
+    await advance(0);
+
+    await drag(textOf('[data-aperture-turn="a2"]'), 0, 12);
+    await advance(1500);
+    expect(whyLine()).toMatch(/isn't loaded/u);
+  });
+
+  it("a ring that opens and is put away at once by a scroll-out says so, naming the scroll", async () => {
+    localStorage.setItem(`aperture-t3:${APERTURE_RING_CONFIG_KEY}`, autoConfig);
+    const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
+    dispose = mount.dispose;
+    mount.setTurns([TURN]);
+    await advance(0);
+
+    await drag(sentence(), ...words("distributed Redis"));
+    await advance(400);
+    expect(ringShown()).toBe(true);
+    // The agent streams and the thread scrolls itself: the selection leaves the pane.
+    layout.selectionTop = -600;
+    document.dispatchEvent(new Event("scroll"));
+    await advance(1500);
+    expect(ringShown()).toBe(false);
+    expect(whyLine()).toMatch(/closed at once because the selection scrolled out of view/u);
+  });
+
+  it("a ring that opens with no size says it could not be seen", async () => {
+    localStorage.setItem(`aperture-t3:${APERTURE_RING_CONFIG_KEY}`, autoConfig);
+    layout.size = 0;
+    const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
+    dispose = mount.dispose;
+    mount.setTurns([TURN]);
+    await advance(0);
+
+    await drag(sentence(), ...words("distributed Redis"));
+    await advance(1500);
+    expect(whyLine()).toMatch(/opened but could not be seen/u);
+  });
+
+  it("the copied trail always heads with the build, boot, host, trigger, settings shape and counts, however long the page ran", async () => {
+    localStorage.setItem(`aperture-t3:${APERTURE_RING_CONFIG_KEY}`, autoConfig);
+    const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
+    dispose = mount.dispose;
+    mount.setTurns([TURN]);
+    mount.noteHost({ threadKnown: true });
+    await advance(0);
+
+    await drag(sentence(), ...words("distributed Redis"));
+    // Hundreds of re-reads push the boot and host events out of the kept events.
+    for (let tick = 0; tick < 120; tick++) {
+      mount.setTurns([]);
+      document.dispatchEvent(new Event("scroll"));
+      await advance(20);
+      mount.setTurns([TURN]);
+      document.dispatchEvent(new Event("scroll"));
+      await advance(20);
+    }
+    await advance(1000);
+    overlay().querySelector<HTMLElement>("[data-aperture-copy-trail]")!.click();
+    await advance(10);
+    const copied = await navigator.clipboard.readText();
+    const header = copied.split("\n+")[0]!;
+    expect(header).toMatch(/^Build: dev$/mu);
+    expect(header).toMatch(/^Latest boot: .*overlay started/mu);
+    expect(header).toMatch(/^Host: can send: yes; thread known: yes/mu);
+    expect(header).toMatch(/^Trigger: auto$/mu);
+    expect(header).toMatch(/^Saved settings: .*shortcuts: \{[^}]*trigger: string/mu);
+    expect(header).toMatch(/^Events by kind: .*selection \d+/mu);
+    expect(copied).not.toContain("distributed Redis");
+  });
+
+  it("a read-only view reads selections for the line but paints no scope on the page", async () => {
+    const painted = new Map<string, unknown>();
+    // happy-dom has no CSS Custom Highlight API; this stands in for the page's highlight registry.
+    vi.stubGlobal("Highlight", class {});
+    vi.stubGlobal("CSS", { escape: CSS.escape, supports: CSS.supports, highlights: painted });
+    try {
+      const mount = mountApertureInT3({ threadKey: "t", send: undefined });
+      dispose = mount.dispose;
+      mount.setTurns([TURN]);
+      await advance(0);
+      const item = document.querySelector("li")!.firstChild!;
+      await drag(item, 0, 20);
+      await advance(1500);
+      expect(whyLine()).toMatch(/ring is off/u);
+      expect(painted.has("aperture-scope")).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

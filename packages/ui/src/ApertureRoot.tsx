@@ -228,6 +228,28 @@ function RingAtSelection({
     return () => observer.disconnect();
   }, [open]);
 
+  // Where the open ring was placed and how big it is drawn, for the trail; set at each render once open.
+  const placed = useRef<{ left: number; top: number; width: number; height: number; viewport: Size } | null>(null);
+  const reported = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      reported.current = false;
+      return;
+    }
+    const spot = placed.current;
+    if (!size || !spot || reported.current) return;
+    reported.current = true;
+    const { left, top, width, height, viewport } = spot;
+    const detail = `ring at left ${Math.round(left)}, top ${Math.round(top)}, ${Math.round(width)}×${Math.round(height)}, in a ${viewport.width}×${viewport.height} window`;
+    const zero = width <= 0 || height <= 0;
+    const offscreen = left >= viewport.width || top >= viewport.height || left + width <= 0 || top + height <= 0;
+    apertureTrail.record(
+      zero || offscreen
+        ? { kind: "ring", step: "hidden", detail, why: { kind: "hidden", cause: zero ? "zeroSize" : "offscreen" } }
+        : { kind: "ring", step: "placed", detail },
+    );
+  }, [open, size]);
+
   if (selection.outside) {
     // Not the turn's own text: say so where the handle would stand, rather than show nothing.
     return (
@@ -281,6 +303,7 @@ function RingAtSelection({
     reach: ARC_REACH,
     covered: (spot) => pageCover(document, spot),
   });
+  placed.current = { left: at.left, top: at.top, width: sizes.ring.width, height: sizes.ring.height, viewport };
   const growFrom = opened?.fromHandle
     ? { x: handle.left + handleSize.width / 2 - at.left, y: handle.top + handleSize.height / 2 - at.top }
     : undefined;

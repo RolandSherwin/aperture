@@ -4,6 +4,8 @@ import {
   type ApertureNoRingWhy,
   type ApertureStorage,
   type ApertureTrailSpot,
+  apertureCrashMessage,
+  apertureJsonShape,
   apertureNoRingWhy,
   apertureTrailSpot,
   apertureTrailText,
@@ -61,7 +63,30 @@ export async function copyApertureText(text: string): Promise<boolean> {
   }
 }
 
-export const copyApertureTrail = (build: string) => copyApertureText(apertureTrailText(apertureTrail.events(), build, Date.now()));
+/** The saved Trigger, read without trusting the stored config to parse. */
+function triggerOf(storage: ApertureStorage): string {
+  try {
+    const trigger: unknown = JSON.parse(readSafely(storage, APERTURE_RING_CONFIG_KEY) ?? "{}")?.shortcuts?.trigger;
+    return typeof trigger === "string" ? trigger : "handle (nothing saved)";
+  } catch {
+    return "handle (the saved settings do not parse)";
+  }
+}
+
+/** Copies the trail: the facts that name the build and setup first, then the last 50 events. */
+export const copyApertureTrail = (build: string, storage: ApertureStorage) =>
+  copyApertureText(
+    apertureTrailText(
+      apertureTrail.snapshot(),
+      {
+        build,
+        trigger: triggerOf(storage),
+        settings: apertureJsonShape(readSafely(storage, APERTURE_RING_CONFIG_KEY)),
+        whyLine: readSafely(storage, APERTURE_WHY_LINE_KEY) !== "off",
+      },
+      Date.now(),
+    ),
+  );
 
 function useWhyText() {
   const gt = useGT();
@@ -69,6 +94,22 @@ function useWhyText() {
     switch (why.kind) {
       case "ringOff":
         return gt`The ring is off here: this view can't send messages.`;
+      case "notMarked":
+        return gt`Aperture can't edit this part of the thread: it isn't marked as an agent reply.`;
+      case "notLoaded":
+        return gt`This reply isn't loaded into Aperture yet, so no ring opens on it.`;
+      case "hidden":
+        return why.cause === "zeroSize"
+          ? gt`The ring opened but could not be seen: it had no size.`
+          : gt`The ring opened but could not be seen: it was placed off screen.`;
+      case "closedSoon":
+        return {
+          blur: gt`The ring opened but closed at once because the window lost focus.`,
+          scrollOut: gt`The ring opened but closed at once because the selection scrolled out of view.`,
+          clickAway: gt`The ring opened but closed at once on a click elsewhere.`,
+          escape: gt`The ring opened and was put away.`,
+          gone: gt`The ring opened but closed at once: the page lost the selection when it read it again.`,
+        }[why.cause];
       case "dropped":
         return why.cause === "short"
           ? gt`Too short to edit. Select a few more letters.`
@@ -86,7 +127,9 @@ function useWhyText() {
       case "waiting":
         return gt({ context: "{count} is how many times the page moved under the selection" })`The ring kept waiting: the page moved under the selection ${{ count: why.restarts }} times.`;
       case "crash":
-        return gt({ context: "{message} is the error, as the code gave it" })`Aperture hit a problem and reset: ${{ message: why.message }}`;
+        return why.stopped
+          ? gt({ context: "{message} is the error's name and first line" })`Aperture hit a problem three times in a row and stopped trying until the window reloads: ${{ message: why.message }}`
+          : gt({ context: "{message} is the error's name and first line" })`Aperture hit a problem and will start again on your next click: ${{ message: why.message }}`;
       case "unknown":
         return gt`The ring didn't open, and Aperture couldn't tell why.`;
     }
@@ -107,9 +150,9 @@ export function ApertureWhyLine({ storage }: { storage: ApertureStorage }) {
 
   useEffect(() => {
     let check: ReturnType<typeof setTimeout> | undefined;
-    const say = () => {
+    const say = (given?: ApertureNoRingWhy) => {
       const events = apertureTrail.events();
-      const why = apertureNoRingWhy(events);
+      const why = given ?? apertureNoRingWhy(events);
       if (!why) return;
       const text = whyText(why);
       apertureTrail.record({ kind: "line", step: "shown", detail: text });
@@ -123,12 +166,25 @@ export function ApertureWhyLine({ storage }: { storage: ApertureStorage }) {
         clearTimeout(check);
         check = setTimeout(say, APERTURE_WHY_WINDOW_MS);
       }
-      // A crash says so at once: nothing else of the overlay is left to show for it.
+      // A crash says so at once, selection or not: nothing else of the overlay is left to show for it.
       if (event.kind === "crash") {
         clearTimeout(check);
-        say();
+        say(event.why ?? { kind: "crash", message: event.detail });
+      }
+      // A ring that opened unseen, or was put away at once, says so as soon as that is known.
+      if (event.kind === "ring" && (event.step === "hidden" || event.step === "closed")) {
+        const why = apertureNoRingWhy(apertureTrail.events());
+        if (why?.kind === "hidden" || why?.kind === "closedSoon") {
+          clearTimeout(check);
+          say(why);
+        }
       }
     });
+    // A crash during the overlay's first render came before this line was listening: say it now.
+    const events = apertureTrail.events();
+    const booted = events.findLastIndex((event) => event.kind === "boot" && event.step === "booted");
+    const early = events.slice(booted + 1).findLast((event) => event.kind === "crash");
+    if (booted !== -1 && early) say(early.why ?? { kind: "crash", message: early.detail });
     // A press anywhere but on Aperture's own controls puts the line away.
     const press = (event: PointerEvent) => {
       if (!(event.target instanceof Element && event.target.closest(`[${APERTURE_HOST_ATTR}]`))) setLine(null);
@@ -161,7 +217,7 @@ export function ApertureWhyLine({ storage }: { storage: ApertureStorage }) {
           data-aperture-copy-trail=""
           className="cursor-pointer rounded-full border-0 bg-transparent px-2 py-0.5 text-(--aperture-accent) text-xs hover:bg-(--aperture-active)"
           onPointerDown={(event) => event.preventDefault()}
-          onClick={() => void copyApertureTrail(build).then(setCopied)}
+          onClick={() => void copyApertureTrail(build, storage).then(setCopied)}
         >
           {copied ? gt`Copied` : gt`Copy details`}
         </button>
@@ -180,38 +236,56 @@ function lookOf(storage: ApertureStorage): string {
   }
 }
 
+/** A crash that comes back this many times in a row, with no ring shown between, is not retried. */
+const CRASHES_BEFORE_STOPPING = 3;
+
 /**
- * Catches a crash anywhere in the overlay: the trail records its message (the line shows it) and the
- * overlay comes back on the reader's next press or key, instead of staying dead for the page's life.
+ * Catches a crash anywhere in the overlay: the trail records its error's name and first line (the line
+ * shows it) and the overlay starts again on the reader's next press, not on keys, which would crash it
+ * again on every keystroke in the host's composer. Three crashes in a row and it stops trying.
  */
 export class ApertureErrorBoundary extends Component<{ children: ReactNode }, { readonly crashed: boolean }> {
   override state = { crashed: false };
   private release: (() => void) | null = null;
+  private crashes = 0;
+  private stopWatching: (() => void) | null = null;
 
   static getDerivedStateFromError() {
     return { crashed: true };
   }
 
+  override componentDidMount() {
+    // A ring or handle shown means the overlay works again: the next crash starts a new count.
+    this.stopWatching = apertureTrail.subscribe((event) => {
+      if (event.kind === "ring" && (event.step === "open" || event.step === "handle")) this.crashes = 0;
+    });
+  }
+
   override componentDidCatch(error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    apertureTrail.record({ kind: "crash", step: "render", detail: message, why: { kind: "crash", message } });
+    const message = apertureCrashMessage(error);
+    this.crashes += 1;
+    const stopped = this.crashes >= CRASHES_BEFORE_STOPPING;
+    apertureTrail.record({
+      kind: "crash",
+      step: "render",
+      detail: `${message}${stopped ? " (stopped retrying)" : ""}`,
+      why: { kind: "crash", message, ...(stopped ? { stopped } : {}) },
+    });
+    this.stopListening();
+    if (stopped) return;
     const recover = (event: Event) => {
       if (event.target instanceof Element && event.target.closest(`[${APERTURE_HOST_ATTR}]`)) return;
       this.stopListening();
-      apertureTrail.record({ kind: "boot", step: "recovered", detail: "overlay started again after a crash" });
+      apertureTrail.record({ kind: "boot", step: "recovered", detail: `overlay started again after crash ${this.crashes}` });
       this.setState({ crashed: false });
     };
-    this.stopListening();
     document.addEventListener("pointerdown", recover, true);
-    document.addEventListener("keydown", recover, true);
-    this.release = () => {
-      document.removeEventListener("pointerdown", recover, true);
-      document.removeEventListener("keydown", recover, true);
-    };
+    this.release = () => document.removeEventListener("pointerdown", recover, true);
   }
 
   override componentWillUnmount() {
     this.stopListening();
+    this.stopWatching?.();
   }
 
   private stopListening() {

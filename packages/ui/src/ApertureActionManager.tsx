@@ -295,7 +295,7 @@ export function ApertureActionManager({
                 size="xs"
                 variant="ghost"
                 data-aperture-copy-trail=""
-                onClick={() => void copyApertureTrail(build).then(setTrailCopied)}
+                onClick={() => void copyApertureTrail(build, storage).then(setTrailCopied)}
               >
                 {trailCopied ? gt`Copied` : gt`Copy what happened`}
               </Button>
