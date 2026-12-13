@@ -27,6 +27,7 @@
      held in effect after it ends keeps its element a backdrop root, and glass inside it would blur
      an empty layer instead of the page. */
   --animate-aperture-bloom: aperture-bloom 220ms var(--ease-aperture) backwards;
+  --animate-aperture-grow: aperture-grow 260ms var(--ease-aperture) backwards;
   --animate-aperture-chip: aperture-chip 200ms var(--ease-aperture) backwards;
   --animate-aperture-morph: aperture-morph 360ms var(--ease-aperture) backwards;
   --animate-aperture-reveal: aperture-reveal 1.2s var(--ease-aperture) backwards;
@@ -50,6 +51,13 @@
   from {
     opacity: 0;
     scale: 0.86;
+  }
+}
+/* The ring growing out of its handle: the transform origin is the handle's own centre. */
+@keyframes aperture-grow {
+  from {
+    opacity: 0;
+    scale: 0.08;
   }
 }
 @keyframes aperture-chip {

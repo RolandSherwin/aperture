@@ -2,7 +2,7 @@ import { DEFAULT_APERTURE_PETALS, DEFAULT_APERTURE_SHORTCUTS } from "./defaultPe
 import { isSingleKeyShortcut, normalizeShortcut } from "./shortcuts.ts";
 import {
   APERTURE_DEFAULT_SKIN_ID,
-  APERTURE_HOVER_TRIGGERS,
+  APERTURE_RING_TRIGGERS,
   APERTURE_ICON_IDS,
   APERTURE_PETAL_MODES,
   APERTURE_PETAL_SCOPES,
@@ -88,8 +88,8 @@ function asBuiltInAction(value: unknown): ApertureBuiltInAction | null {
 }
 
 function asShortcuts(value: unknown): ApertureShortcuts | null {
-  if (!isObj(value) || !oneOf(APERTURE_HOVER_TRIGGERS, value["hoverTrigger"])) return null;
-  const { editActivePetal, toggleDiff, undoEdit } = value;
+  if (!isObj(value)) return null;
+  const { trigger, openRing, editActivePetal, toggleDiff, undoEdit } = value;
   if (
     typeof editActivePetal !== "string" ||
     typeof toggleDiff !== "string" ||
@@ -97,7 +97,14 @@ function asShortcuts(value: unknown): ApertureShortcuts | null {
   ) {
     return null;
   }
-  return { hoverTrigger: value["hoverTrigger"], editActivePetal, toggleDiff, undoEdit };
+  // A config saved before the trigger existed keeps its actions and skin and takes the defaults.
+  return {
+    trigger: oneOf(APERTURE_RING_TRIGGERS, trigger) ? trigger : DEFAULT_APERTURE_SHORTCUTS.trigger,
+    openRing: typeof openRing === "string" ? openRing : DEFAULT_APERTURE_SHORTCUTS.openRing,
+    editActivePetal,
+    toggleDiff,
+    undoEdit,
+  };
 }
 
 /** Decodes a saved v2 config; a missing skin reads as the default, an unknown skin is kept. */
@@ -299,7 +306,7 @@ export function resetAperturePetal(config: ApertureRingConfig, id: string): Aper
 
 export function rebindApertureShortcut(
   config: ApertureRingConfig,
-  name: Exclude<keyof ApertureShortcuts, "hoverTrigger">,
+  name: Exclude<keyof ApertureShortcuts, "trigger">,
   binding: string,
 ): ApertureConfigResult {
   const refusal = checkShortcut(config, binding, name);

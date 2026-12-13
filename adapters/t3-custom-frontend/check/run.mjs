@@ -61,6 +61,7 @@ const note = (fact) => console.log(`note ${fact}`);
 let server;
 let browser;
 let page;
+const failures = [];
 try {
   const token = await cli("auth", "session", "issue", "--token-only");
   const port = await freePort();
@@ -91,8 +92,7 @@ try {
   const pairing = JSON.parse(await cli("auth", "pairing", "create", "--json"));
   browser = await chromium.launch({ executablePath: findChrome(), headless: true });
   page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
-  const failures = [];
-  page.on("pageerror", (error) => failures.push(String(error)));
+  page.on("pageerror", (error) => failures.push(`${error} at ${(error.stack ?? "").split("\n").slice(1, 7).map((line) => line.trim().slice(0, 140)).join(" < ")}`));
   // The desktop app serves a custom frontend under this policy (T3 Code's ElectronProtocol.ts), so the
   // page gets the same one here, as a meta tag set before any of its scripts run: no eval, inline styles allowed.
   await page.addInitScript((policy) => {
@@ -128,10 +128,20 @@ try {
   ok("T3 Code's own layout shows the thread, and Aperture is mounted on the assistant reply");
 
   /** Drags the mouse across `quote` where it shows: in a reply's own text, or in an edited reply's slot. */
-  const drag = async (quote, where = "first") => {
+  const showing = () =>
+    page.evaluate(() => {
+      const roots = [...document.querySelectorAll("[data-aperture-host]")].flatMap((host) => host.shadowRoot ?? []);
+      const has = (selector) => roots.some((root) => root.querySelector(selector) !== null);
+      return { handle: has("[data-aperture-handle]"), ring: has("[data-aperture-ring-anchor]") };
+    });
+  /**
+   * Drags the mouse across `quote` (or from `quote` to the end of `until`) where it shows: in a reply's
+   * own text, or in an edited reply's slot. Nothing of Aperture's may show while the button is down.
+   */
+  const drag = async (quote, where = "first", until = quote) => {
     const ends = await page.evaluate(
-      async ([text, pick]) => {
-        const locate = () => {
+      async ([text, pick, last]) => {
+        const locate = (text) => {
           const roots =
             pick === "slot"
               ? [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot).filter(Boolean)
@@ -150,20 +160,23 @@ try {
           return null;
         };
         // A mouse can only drag what is on screen, and a virtualized list may rebuild the row as it scrolls.
-        locate()?.startContainer.parentElement.scrollIntoView({ block: "center" });
+        locate(text)?.startContainer.parentElement.scrollIntoView({ block: "center" });
         await new Promise((settled) => setTimeout(settled, 400));
-        const rects = [...(locate()?.getClientRects() ?? [])];
-        const first = rects[0];
-        const last = rects.at(-1);
-        return first ? { from: { x: first.left + 1, y: first.top + first.height / 2 }, to: { x: last.right - 1, y: last.top + last.height / 2 } } : null;
+        const from = locate(text)?.getClientRects()[0];
+        const to = [...(locate(last)?.getClientRects() ?? [])].at(-1);
+        return from && to ? { from: { x: from.left + 1, y: from.top + from.height / 2 }, to: { x: to.right - 1, y: to.top + to.height / 2 } } : null;
       },
-      [quote, where],
+      [quote, where, until],
     );
     if (!ends) return false;
     await page.mouse.move(ends.from.x, ends.from.y);
     await page.mouse.down();
     await page.mouse.move(ends.to.x, ends.to.y, { steps: 12 });
+    // A person pauses at the end of a drag before letting go; nothing may have appeared by then.
+    await page.waitForTimeout(450);
+    const during = await showing();
     await page.mouse.up();
+    if (during.handle || during.ring) throw new Error(`Aperture showed ${during.ring ? "the ring" : "its handle"} while the mouse was still dragging`);
     return true;
   };
   /** Types a normal message into T3 Code's own composer and waits for its reply to finish. */
@@ -189,18 +202,96 @@ try {
     const at = await petal(id).evaluate((button) => {
       const box = button.getBoundingClientRect();
       const [x, y] = getComputedStyle(button).transformOrigin.split(" ").map(Number.parseFloat);
-      return { x: box.left + x, y: box.top + y };
+      // The dial is scaled as one piece; a length inside it is that much shorter on the page.
+      const zoom = button.currentCSSZoom ?? 1;
+      return { x: box.left + x * zoom, y: box.top + y * zoom };
     });
     await page.mouse.click(at.x, at.y);
   };
   const deselect = () => page.evaluate(() => document.getSelection().removeAllRanges());
+  const handle = page.locator("[data-aperture-handle]").first();
+  const ringBox = page.locator("[data-aperture-ring-anchor]").first();
+  /** Opens the ring from its handle, the way a person does with the default trigger. */
+  const openRing = async () => {
+    await handle.waitFor({ timeout: 5_000 });
+    const box = await handle.boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await ringBox.waitFor({ timeout: 5_000 });
+    await page.waitForTimeout(500);
+  };
+  /**
+   * The ring as painted, against the selection it stands at. The dial may take a fifth of the shorter
+   * side of the reading column, or the size its labels stay readable at when that is larger, and it
+   * never covers a selected line or the line above or below it.
+   */
+  const ringFits = async (what) => {
+    const facts = await page.evaluate(() => {
+      const root = [...document.querySelectorAll("[data-aperture-host]")].flatMap((host) => host.shadowRoot ?? []).find((shadow) => shadow.querySelector("[data-aperture-ring-anchor]"));
+      const plain = (rect) => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height });
+      const box = (el) => plain(el.getBoundingClientRect());
+      const selection = document.getSelection();
+      const range = selection.getComposedRanges
+        ? selection.getComposedRanges({ shadowRoots: [...document.querySelectorAll("[data-aperture-slot]")].flatMap((slot) => slot.shadowRoot ?? []) })[0]
+        : selection.getRangeAt(0);
+      const live = document.createRange();
+      live.setStart(range.startContainer, range.startOffset);
+      live.setEnd(range.endContainer, range.endOffset);
+      const from = live.commonAncestorContainer;
+      const turn = (from.getRootNode() instanceof ShadowRoot ? from.getRootNode().host : from.nodeType === 1 ? from : from.parentElement).closest("[data-aperture-turn]");
+      return {
+        dial: box(root.querySelector("[data-aperture-skin]").parentElement),
+        placed: { ...box(root.querySelector("[data-aperture-ring-anchor]")), side: root.querySelector("[data-aperture-ring-anchor]").dataset.side, column: box(root.querySelector("[data-aperture-dial]")) },
+        lines: [...live.getClientRects()].filter((line) => line.width > 0).map(plain),
+        column: turn.getBoundingClientRect().width,
+        window: { width: window.innerWidth, height: window.innerHeight },
+      };
+    });
+    const { dial, lines, column, window: view } = facts;
+    const allowed = Math.max(0.2 * Math.min(column, view.height), 0.8 * 236);
+    if (dial.width > allowed + 1) throw new Error(`${what}: the dial is ${dial.width}px across, more than the ${allowed}px it may take in a ${column}px column`);
+    if (dial.left < 0 || dial.top < 0 || dial.right > view.width || dial.bottom > view.height) throw new Error(`${what}: the dial is off the window: ${JSON.stringify({ dial, placed: facts.placed, lines })}`);
+    const line = lines.at(-1).height;
+    const covered = lines.find((rect) => dial.left < rect.right && rect.left < dial.right && dial.top < rect.bottom + line * 0.9 && rect.top - line * 0.9 < dial.bottom);
+    if (covered) throw new Error(`${what}: the dial covers the selection or a line right beside it: ${JSON.stringify({ dial, covered })}`);
+    return `${Math.round(dial.width)}px dial in a ${Math.round(column)}px column`;
+  };
 
   const leased = "A worker leases it for thirty seconds, runs it, and acknowledges it on success, which removes it for good.";
+  // A plain click, and a slip across two characters, are not passages: nothing shows.
+  await page.locator("[data-aperture-original]").first().click({ position: { x: 40, y: 12 } });
+  await page.waitForTimeout(500);
+  if (!(await drag("Ea"))) throw new Error("the reply does not hold the two characters to slip across");
+  await page.waitForTimeout(500);
+  const slip = await showing();
+  if (slip.handle || slip.ring) throw new Error("Aperture showed for a click or a two-character selection");
+  ok("a plain click and a two-character selection show nothing");
+
   if (!(await drag(leased))) throw new Error("the reply does not hold the sentence to select");
-  await petal("zoomIn").waitFor({ timeout: 5_000 });
-  await page.waitForTimeout(600);
+  await handle.waitFor({ timeout: 5_000 });
+  if ((await showing()).ring) throw new Error("the ring opened by itself with the handle trigger");
+  await page.waitForTimeout(300);
+  await shot("1-handle");
+  ok("nothing shows during a drag; after mouse-up a small handle stands at the end of the selection");
+
+  await openRing();
+  const short = await ringFits("one sentence");
   await shot("1-ring");
-  ok("dragging the mouse across a passage opens the ring");
+  ok(`a click on the handle opens the ring within its size, clear of the selection (${short})`);
+
+  await page.keyboard.press("Escape");
+  await ringBox.waitFor({ state: "detached", timeout: 5_000 });
+  if ((await showing()).handle) throw new Error("Escape left the handle behind");
+  await deselect();
+  if (!(await drag("Each job enters the queue", "first", "then twenty, then forty."))) throw new Error("the reply does not hold the two paragraphs to select");
+  await openRing();
+  const long = await ringFits("two paragraphs");
+  await shot("1-ring-long-selection");
+  await page.mouse.click(40, 400);
+  await ringBox.waitFor({ state: "detached", timeout: 5_000 });
+  ok(`Escape and a click away put the ring away, and it stays clear of a long selection (${long})`);
+
+  if (!(await drag(leased))) throw new Error("the reply does not hold the sentence to select");
+  await openRing();
 
   await press("zoomIn");
   // While the reply is arriving: does it grow in place, and does anything of the request show as a row?
@@ -229,6 +320,7 @@ try {
   // The reply now shows in Aperture's overlay. A person must still be able to select the rest of it.
   const retry = "After five failed attempts the job moves to a dead-letter queue instead.";
   if (!(await drag(retry, "slot"))) throw new Error("the edited reply does not show the passage to diagram");
+  await openRing();
   await press("diagram");
   await page.locator("[data-aperture-mermaid] svg").first().waitFor({ timeout: 30_000 });
   await deselect();
@@ -273,16 +365,40 @@ try {
 
   const crash = "That is why every job must be safe to run twice.";
   if (!(await drag(crash, "last"))) throw new Error("the new reply does not hold the passage to open the ring on");
-  await page.waitForTimeout(600);
+  await openRing();
+  const latest = await ringFits("the newest reply");
   await shot("5-ring-on-latest-reply");
-  await page.getByLabel("Customize actions").first().click({ timeout: 5_000 });
-  await page.locator("[data-aperture-host]").getByText("Lens", { exact: true }).first().click({ timeout: 5_000 });
-  await page.getByLabel("Close actions").first().click({ timeout: 5_000 });
+  /** Picks a value in the ring's own controls, which is where the trigger lives beside the skins. */
+  const customize = async (pick) => {
+    await page.getByLabel("Customize actions").first().click({ timeout: 5_000 });
+    await pick();
+    await page.getByLabel("Close actions").first().click({ timeout: 5_000 });
+  };
+  const trigger = (mode) => customize(() => page.locator(`[data-aperture-trigger-option="${mode}"]`).first().click({ timeout: 5_000 }));
+  await customize(() => page.locator("[data-aperture-host]").getByText("Lens", { exact: true }).first().click({ timeout: 5_000 }));
   await page.locator("[data-aperture-lens-pill]").first().waitFor({ timeout: 5_000 });
   await page.waitForTimeout(600);
   await shot("5-dial");
+  ok(`the ring switched to the Lens dial (${latest})`);
+
+  // The trigger is a setting with three values. Handle is the default and has run until here.
+  await trigger("auto");
   await deselect();
-  ok("the ring switched to the Lens dial");
+  if (!(await drag(crash, "last"))) throw new Error("the new reply does not hold the passage for the auto trigger");
+  await ringBox.waitFor({ timeout: 3_000 });
+  if ((await showing()).handle) throw new Error("the auto trigger showed the handle");
+  await page.waitForTimeout(400);
+  await trigger("key");
+  await deselect();
+  if (!(await drag(crash, "last"))) throw new Error("the new reply does not hold the passage for the key trigger");
+  await page.waitForTimeout(1_200);
+  const quiet = await showing();
+  if (quiet.handle || quiet.ring) throw new Error("the key trigger showed something before the key");
+  await page.keyboard.press("Alt+a");
+  await ringBox.waitFor({ timeout: 3_000 });
+  await page.waitForTimeout(400);
+  await deselect();
+  ok("the trigger setting works in all three values: handle, auto (opens by itself after a pause), key (nothing until Alt+A)");
 
   // T3 Code's timeline unmounts rows that scroll far away; the edit has to come back with its row.
   for (const [index, text] of ["Who gets the alert?", "How long do dead letters stay?", "Can a job skip the queue?"].entries()) {
@@ -299,6 +415,12 @@ try {
   await page.locator("[data-aperture-turn]").first().waitFor({ timeout: 30_000 });
   if (page.url() !== url) throw new Error(`reload moved from ${url} to ${page.url()}`);
   if (!(await drag(crash, "last"))) throw new Error("the last reply does not hold the passage after reload");
+  // The trigger was left on key: it has to come back from storage, so nothing shows until the key.
+  await page.waitForTimeout(1_200);
+  const kept = await showing();
+  if (kept.handle || kept.ring) throw new Error("the key trigger did not survive the reload");
+  await page.keyboard.press("Alt+a");
+  await ringBox.waitFor({ timeout: 3_000 });
   await page.locator("[data-aperture-lens-pill]").first().waitFor({ timeout: 5_000 });
   await page.waitForTimeout(600);
   await shot("7-reload");
@@ -306,13 +428,14 @@ try {
   await scrollToTop();
   await page.getByText(EDITED).first().waitFor({ timeout: 10_000 });
   await page.locator("[data-aperture-mermaid] svg").first().waitFor({ timeout: 30_000 });
-  ok("reload returns to the thread with the dial, the edit and the diagram still there");
+  ok("reload returns to the thread with the saved key trigger, the dial, the edit and the diagram still there");
 
   if (failures.length > 0) throw new Error(`the page threw: ${failures.join("; ").slice(0, 600)}`);
   console.log(`\nAperture works inside T3 Code. Screenshots: ${shots}`);
 } catch (error) {
   await page?.screenshot({ path: join(shots, "failed.png") }).catch(() => {});
   console.error(`\nFAILED: ${error.message}\n(the page as it stood: ${join(shots, "failed.png")})`);
+  if (failures.length > 0) console.error(`the page threw: ${failures.join("; ").slice(0, 600)}`);
   process.exitCode = 1;
 } finally {
   await browser?.close();

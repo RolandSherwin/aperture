@@ -107,9 +107,18 @@ export function pickReplaySkin(name: string | null): ApertureSkinId | null {
   return name as ApertureSkinId;
 }
 
-/** A fresh store, with the ring config set to the chosen skin when one is named. */
-export function createReplayStorage(skin: ApertureSkinId | null): ApertureStorage {
+/**
+ * A fresh store, with the ring config set to the chosen skin when one is named. A scripted play
+ * selects and then acts on the ring on a clock, so there the ring opens by itself; a person driving
+ * the page gets the handle, as in any host.
+ */
+export function createReplayStorage(skin: ApertureSkinId | null, scripted: boolean): ApertureStorage {
   const storage = createMemoryStorage();
-  if (skin) storage.set(APERTURE_RING_CONFIG_KEY, JSON.stringify({ ...DEFAULT_APERTURE_RING_CONFIG, skin }));
+  const config = {
+    ...DEFAULT_APERTURE_RING_CONFIG,
+    ...(skin ? { skin } : {}),
+    ...(scripted ? { shortcuts: { ...DEFAULT_APERTURE_RING_CONFIG.shortcuts, trigger: "auto" } } : {}),
+  };
+  storage.set(APERTURE_RING_CONFIG_KEY, JSON.stringify(config));
   return storage;
 }

@@ -19,11 +19,11 @@ import {
   moveApertureAction,
   rebindApertureShortcut,
 } from "@aperture/core";
-import { APERTURE_HOVER_TRIGGERS, type ApertureShortcuts } from "@aperture/core";
+import { APERTURE_RING_TRIGGERS, type ApertureRingTrigger, type ApertureShortcuts } from "@aperture/core";
 import type { useApertureRingConfig } from "./useApertureStorage";
 
 type Mode = "list" | "add" | "import";
-type RebindableShortcut = Exclude<keyof ApertureShortcuts, "hoverTrigger">;
+type RebindableShortcut = Exclude<keyof ApertureShortcuts, "trigger">;
 
 export function ApertureActionManager({
   ring,
@@ -56,7 +56,13 @@ export function ApertureActionManager({
     ring.replace(result.config);
     return true;
   };
+  const triggerNames: Readonly<Record<ApertureRingTrigger, string>> = {
+    handle: gt({ context: "how the ring opens: a small handle at the end of the selection" })`Handle`,
+    auto: gt({ context: "how the ring opens: by itself after a pause" })`Auto`,
+    key: gt({ context: "how the ring opens: only when its key is pressed" })`Key`,
+  };
   const shortcutRows: ReadonlyArray<readonly [RebindableShortcut, string]> = [
+    ["openRing", gt`Open the ring`],
     ["editActivePetal", gt`Edit hovered action`],
     ["toggleDiff", gt`Toggle diff`],
     ["undoEdit", gt`Undo last edit`],
@@ -198,26 +204,23 @@ export function ApertureActionManager({
           <div className="flex flex-col gap-1">
             <div
               role="radiogroup"
-              aria-label={gt`Hover trigger`}
+              aria-label={gt`Ring opens with`}
               className="flex items-center gap-0.5 text-xs"
+              data-aperture-trigger={config.shortcuts.trigger}
             >
-              <span className="me-auto text-(--aperture-ink-muted)">{gt`Hover trigger`}</span>
-              {APERTURE_HOVER_TRIGGERS.map((trigger) => (
+              <span className="me-auto text-(--aperture-ink-muted)">{gt`Ring opens with`}</span>
+              {APERTURE_RING_TRIGGERS.map((trigger) => (
                 <Button
                   key={trigger}
                   type="button"
                   size="xs"
-                  variant={config.shortcuts.hoverTrigger === trigger ? "default" : "ghost"}
+                  variant={config.shortcuts.trigger === trigger ? "default" : "ghost"}
                   role="radio"
-                  aria-checked={config.shortcuts.hoverTrigger === trigger}
-                  onClick={() =>
-                    ring.replace({
-                      ...config,
-                      shortcuts: { ...config.shortcuts, hoverTrigger: trigger },
-                    })
-                  }
+                  aria-checked={config.shortcuts.trigger === trigger}
+                  data-aperture-trigger-option={trigger}
+                  onClick={() => ring.replace({ ...config, shortcuts: { ...config.shortcuts, trigger } })}
                 >
-                  <kbd className="font-mono">{trigger}</kbd>
+                  {triggerNames[trigger]}
                 </Button>
               ))}
             </div>

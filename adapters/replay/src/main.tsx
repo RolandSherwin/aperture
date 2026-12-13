@@ -38,10 +38,10 @@ function ReplayThread({ name, trace, skin, scripted }: { name: string; trace: Re
         setMessage(messageOf(failure));
       }
     };
-    const adapter = createDomHostAdapter({ feed: replay.feed, send, storage: createReplayStorage(skin) });
+    const adapter = createDomHostAdapter({ feed: replay.feed, send, storage: createReplayStorage(skin, scripted) });
     const mount = mountAperture(adapter, { threadKey: `replay:${name}`, renderMermaid });
     return mount.dispose;
-  }, [replay, name, skin]);
+  }, [replay, name, skin, scripted]);
   useEffect(() => {
     if (!scripted) return;
     window.__apertureReplay = {

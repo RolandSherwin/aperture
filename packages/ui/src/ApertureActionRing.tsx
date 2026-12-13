@@ -18,8 +18,13 @@ export function ApertureActionRing<Selection extends ApertureSelection>(props: {
   selection: Selection;
   disabled?: boolean;
   showActions?: boolean;
+  /** How much the dial and its footer are scaled down from their drawn size. */
+  scale?: number;
+  /** The handle's centre, measured from the ring's top-left corner: the ring grows out of it. */
+  growFrom?: { readonly x: number; readonly y: number } | undefined;
   onDismiss: () => void;
 }) {
+  const scale = props.scale ?? 1;
   const gt = useGT();
   const ring = useApertureRingController(props);
   const optics = useApertureOpticalIds();
@@ -59,9 +64,11 @@ export function ApertureActionRing<Selection extends ApertureSelection>(props: {
         aria-label={gt`Aperture actions`}
         aria-keyshortcuts={claimedShortcuts}
         data-blooming={blooming ? "" : undefined}
-        className="pointer-events-none flex animate-aperture-bloom items-start gap-3 outline-none text-(--aperture-ink) data-blooming:will-change-[transform,scale,opacity] motion-reduce:animate-none motion-reduce:will-change-auto"
+        className={`pointer-events-none flex items-start gap-3 outline-none text-(--aperture-ink) data-blooming:will-change-[transform,scale,opacity] motion-reduce:animate-none motion-reduce:will-change-auto ${props.growFrom ? "animate-aperture-grow" : "animate-aperture-bloom"}`}
         style={{
-          transformOrigin: `${RING_OUTER_RADIUS}px ${RING_OUTER_RADIUS + RING_PENCIL_CLEARANCE}px`,
+          transformOrigin: props.growFrom
+            ? `${props.growFrom.x}px ${props.growFrom.y}px`
+            : `${RING_OUTER_RADIUS * scale}px ${(RING_OUTER_RADIUS + RING_PENCIL_CLEARANCE) * scale}px`,
         }}
         onAnimationEnd={(event) => {
           if (event.target === event.currentTarget) setBlooming(false);
@@ -78,7 +85,9 @@ export function ApertureActionRing<Selection extends ApertureSelection>(props: {
           ring.dismiss();
         }}
       >
-        <div className="flex flex-col items-center gap-8">
+        {/* The dial column is scaled as one piece; its wrapper carries the size it takes on the page. */}
+        <div data-aperture-dial="">
+        <div className="flex flex-col items-center gap-8" style={scale === 1 ? undefined : { zoom: scale }}>
           {ring.showActions ? (
             <div className="relative size-59" style={{ marginTop: RING_PENCIL_CLEARANCE }}>
               {/* Paint containment keeps blur and glow repaints off the chat timeline behind
@@ -107,6 +116,7 @@ export function ApertureActionRing<Selection extends ApertureSelection>(props: {
             onMore={ring.showActions && ring.overflowPetals.length > 0 ? ring.openMore : undefined}
             onCustomize={ring.showActions ? ring.openManager : undefined}
           />
+        </div>
         </div>
         <div className="pointer-events-auto w-72">
           {editedPetal ? (

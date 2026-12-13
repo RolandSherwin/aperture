@@ -73,11 +73,36 @@ describe("ring config v1 → v2 migration", () => {
     });
     expect(petals[0]?.customized).toBe(false);
     expect(migrated.shortcuts).toEqual({
-      hoverTrigger: "Control",
+      trigger: "handle",
+      openRing: "Alt+a",
       editActivePetal: "f",
       toggleDiff: "Shift+d",
       undoEdit: "Alt+Shift+z",
     });
+  });
+});
+
+describe("ring trigger in the saved config", () => {
+  const savedBeforeTrigger = {
+    version: 2,
+    actions: [{ kind: "builtIn", id: "condense", label: "Shrink" }],
+    shortcuts: { hoverTrigger: "Alt", editActivePetal: "e", toggleDiff: "Shift+d", undoEdit: "Alt+Shift+z" },
+    skin: "lens",
+  };
+
+  it("reads a config saved before the trigger existed with the handle and its key, keeping actions, keys and skin", () => {
+    const config = decodeApertureRingConfig(savedBeforeTrigger);
+
+    expect(config?.shortcuts).toEqual({ trigger: "handle", openRing: "Alt+a", editActivePetal: "e", toggleDiff: "Shift+d", undoEdit: "Alt+Shift+z" });
+    expect(config?.actions).toEqual(savedBeforeTrigger.actions);
+    expect(config?.skin).toBe("lens");
+  });
+
+  it("keeps a saved trigger and key, and takes the default for a trigger it does not know", () => {
+    const saved = (trigger: string) => ({ ...savedBeforeTrigger, shortcuts: { ...savedBeforeTrigger.shortcuts, trigger, openRing: "Alt+r" } });
+
+    expect(decodeApertureRingConfig(saved("key"))?.shortcuts).toMatchObject({ trigger: "key", openRing: "Alt+r" });
+    expect(decodeApertureRingConfig(saved("hover"))?.shortcuts.trigger).toBe("handle");
   });
 });
 
