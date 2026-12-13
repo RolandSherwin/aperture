@@ -224,7 +224,7 @@ try {
    * side of the reading column, or the size its labels stay readable at when that is larger, and it
    * never covers a selected line or the line above or below it.
    */
-  const ringFits = async (what) => {
+  const ringFits = async (what, { offText = false } = {}) => {
     const facts = await page.evaluate(() => {
       const root = [...document.querySelectorAll("[data-aperture-host]")].flatMap((host) => host.shadowRoot ?? []).find((shadow) => shadow.querySelector("[data-aperture-ring-anchor]"));
       const plain = (rect) => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height });
@@ -244,15 +244,19 @@ try {
         lines: [...live.getClientRects()].filter((line) => line.width > 0).map(plain),
         column: turn.getBoundingClientRect().width,
         window: { width: window.innerWidth, height: window.innerHeight },
+        replies: [...document.querySelectorAll("[data-aperture-turn]")].map(box),
       };
     });
     const { dial, lines, column, window: view } = facts;
-    const allowed = Math.max(0.2 * Math.min(column, view.height), 0.8 * 236);
+    // The compact dial is 146px however narrow the column; a wider column gets its fifth.
+    const allowed = Math.max(0.2 * Math.min(column, view.height), 146);
     if (dial.width > allowed + 1) throw new Error(`${what}: the dial is ${dial.width}px across, more than the ${allowed}px it may take in a ${column}px column`);
     if (dial.left < 0 || dial.top < 0 || dial.right > view.width || dial.bottom > view.height) throw new Error(`${what}: the dial is off the window: ${JSON.stringify({ dial, placed: facts.placed, lines })}`);
     const line = lines.at(-1).height;
     const covered = lines.find((rect) => dial.left < rect.right && rect.left < dial.right && dial.top < rect.bottom + line * 0.9 && rect.top - line * 0.9 < dial.bottom);
     if (covered) throw new Error(`${what}: the dial covers the selection or a line right beside it: ${JSON.stringify({ dial, covered })}`);
+    const onText = facts.replies.find((reply) => dial.left < reply.right && reply.left < dial.right && dial.top < reply.bottom && reply.top < dial.bottom);
+    if (offText && onText) throw new Error(`${what}: the dial stands on a reply though the page has empty space: ${JSON.stringify({ dial, onText })}`);
     return `${Math.round(dial.width)}px dial in a ${Math.round(column)}px column`;
   };
 
@@ -274,9 +278,9 @@ try {
   ok("nothing shows during a drag; after mouse-up a small handle stands at the end of the selection");
 
   await openRing();
-  const short = await ringFits("one sentence");
+  const short = await ringFits("one sentence", { offText: true });
   await shot("1-ring");
-  ok(`a click on the handle opens the ring within its size, clear of the selection (${short})`);
+  ok(`a click on the handle opens the ring within its size, on empty space (${short})`);
 
   await page.keyboard.press("Escape");
   await ringBox.waitFor({ state: "detached", timeout: 5_000 });
@@ -284,7 +288,7 @@ try {
   await deselect();
   if (!(await drag("Each job enters the queue", "first", "then twenty, then forty."))) throw new Error("the reply does not hold the two paragraphs to select");
   await openRing();
-  const long = await ringFits("two paragraphs");
+  const long = await ringFits("two paragraphs", { offText: true });
   await shot("1-ring-long-selection");
   await page.mouse.click(40, 400);
   await ringBox.waitFor({ state: "detached", timeout: 5_000 });

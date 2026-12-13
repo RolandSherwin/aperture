@@ -153,11 +153,11 @@ async function expectLegible(scheme: Scheme, what: string, target: Locator) {
 }
 
 /** True once a Ring is open with a petal label laid out. Runs in the page. */
-function ringShowsLabel() {
+function ringIsOpen() {
   for (const host of document.querySelectorAll("[data-aperture-host]")) {
     const ring = host.shadowRoot?.querySelector("[data-aperture-ring-anchor]");
     for (const petal of ring?.querySelectorAll("[data-aperture-petal]") ?? []) {
-      if (petal.textContent?.trim() && petal.getClientRects().length > 0) return true;
+      if (petal.getClientRects().length > 0) return true;
     }
   }
   return false;
@@ -175,11 +175,22 @@ function apertureSettled() {
   );
 }
 
-/** Stops the script while the Ring is open and checks the "Zoom in" petal label is legible. */
+/**
+ * Stops the script while the Ring is open and checks the "Zoom in" action's name is legible. The demo's
+ * column gets the compact dial, which names an action beside its petal on hover or focus; a skin with labels always on needs neither.
+ */
 const ringLabelLegible = (scheme: Scheme) => async (replay: Replay) => {
-  await playUntil(replay.page, ringShowsLabel);
+  await playUntil(replay.page, ringIsOpen);
   await settled(replay);
-  const label = replay.page.locator("[data-aperture-ring-anchor]").getByText("Zoom in", { exact: true }).filter({ visible: true });
+  const ring = replay.page.locator("[data-aperture-ring-anchor]");
+  const always = ring.getByText("Zoom in", { exact: true }).filter({ visible: true });
+  const named = ring.locator("[data-aperture-micro-label]").filter({ hasText: "Zoom in", visible: true });
+  if ((await always.count()) === 0) {
+    await ring.locator('[data-aperture-petal="zoomIn"]').focus();
+    await named.first().waitFor({ timeout: 5_000 });
+    await settled(replay);
+  }
+  const label = (await always.count()) > 0 ? always : named;
   expect(await label.count()).toBeGreaterThan(0);
   await expectLegible(scheme, "Ring petal label", label.first());
 };

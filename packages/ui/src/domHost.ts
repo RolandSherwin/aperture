@@ -16,6 +16,17 @@ export interface ApertureTurnFeed {
 }
 
 /** Marks the element whose shadow root holds the ring, queue tray and edit chrome. */
+const boxOf = (rect: DOMRect) => ({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+
+/** The nearest scrolling ancestor's box: the pane of the host a turn is read in. */
+const paneOf = (element: Element) => {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    const overflow = getComputedStyle(parent).overflowY;
+    if (overflow === "auto" || overflow === "scroll") return boxOf(parent.getBoundingClientRect());
+  }
+  return undefined;
+};
+
 export const APERTURE_HOST_ATTR = "data-aperture-host";
 export const APERTURE_TURN_ATTR = "data-aperture-turn";
 export const APERTURE_ORIGINAL_ATTR = "data-aperture-original";
@@ -164,7 +175,8 @@ export function createDomHostAdapter(options: {
               width: rect.width,
               height: rect.height,
               focus: { left: last.right, top: last.top, height: last.height },
-              columnWidth: turnEl.getBoundingClientRect().width,
+              column: boxOf(turnEl.getBoundingClientRect()),
+              pane: paneOf(turnEl),
             },
           }),
         );
