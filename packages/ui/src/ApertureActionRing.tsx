@@ -6,7 +6,8 @@ import { ApertureAskInput } from "./ApertureAskInput";
 import { ApertureOverflowList } from "./ApertureOverflowList";
 import { AperturePromptEditor } from "./AperturePromptEditor";
 import { ApertureRingFooter } from "./ApertureRingFooter";
-import { RING_OUTER_RADIUS, RING_PENCIL_CLEARANCE } from "@aperture/core";
+import { RING_PENCIL_CLEARANCE, RING_SIZE } from "@aperture/core";
+import { RING_COMPACT_SIZE } from "./ringPlacement";
 import { ApertureOpticalDefs, useApertureOpticalIds } from "./skins/ApertureOpticalDefs";
 import { resolveApertureSkin } from "./skins/registry";
 import type { ApertureSelection } from "@aperture/core";
@@ -20,17 +21,27 @@ export function ApertureActionRing<Selection extends ApertureSelection>(props: {
   showActions?: boolean;
   /** How much the dial and its footer are scaled down from their drawn size. */
   scale?: number;
+  /** The column cannot afford the labelled dial: the standard skin is drawn as the compact dial. */
+  compact?: boolean;
+  /** The panel column opens before the dial instead of after it. */
+  panelBefore?: boolean;
   /** The handle's centre, measured from the ring's top-left corner: the ring grows out of it. */
   growFrom?: { readonly x: number; readonly y: number } | undefined;
   onDismiss: () => void;
 }) {
-  const scale = props.scale ?? 1;
   const gt = useGT();
   const ring = useApertureRingController(props);
   const optics = useApertureOpticalIds();
   const [blooming, setBlooming] = useState(true);
   const toolbarRef = useRef<HTMLDivElement>(null);
-  const skin = resolveApertureSkin(ring.selectedSkinId);
+  // Only the standard skin has a compact form; a skin the reader chose keeps its own drawing.
+  const compact = props.compact === true && resolveApertureSkin(ring.selectedSkinId).id === "default";
+  const skin = resolveApertureSkin(compact ? "micro" : ring.selectedSkinId);
+  const scale = compact ? 1 : (props.scale ?? 1);
+  // The compact dial is drawn in the middle of the full dial's square; its box is cut to what it paints.
+  const clearance = compact ? 0 : RING_PENCIL_CLEARANCE;
+  const extent = compact ? RING_COMPACT_SIZE : RING_SIZE;
+  const inset = (extent - RING_SIZE) / 2;
   const { panel, editedPetal } = ring;
   // Claim active ring shortcuts via standard aria-keyshortcuts so host type-to-composer
   // handlers never steal a printable action key when focus returns to the toolbar.
@@ -64,11 +75,11 @@ export function ApertureActionRing<Selection extends ApertureSelection>(props: {
         aria-label={gt`Aperture actions`}
         aria-keyshortcuts={claimedShortcuts}
         data-blooming={blooming ? "" : undefined}
-        className={`pointer-events-none flex items-start gap-3 outline-none text-(--aperture-ink) data-blooming:will-change-[transform,scale,opacity] motion-reduce:animate-none motion-reduce:will-change-auto ${props.growFrom ? "animate-aperture-grow" : "animate-aperture-bloom"}`}
+        className={`pointer-events-none flex items-start gap-3 ${props.panelBefore ? "flex-row-reverse" : ""} outline-none text-(--aperture-ink) data-blooming:will-change-[transform,scale,opacity] motion-reduce:animate-none motion-reduce:will-change-auto ${props.growFrom ? "animate-aperture-grow" : "animate-aperture-bloom"}`}
         style={{
           transformOrigin: props.growFrom
             ? `${props.growFrom.x}px ${props.growFrom.y}px`
-            : `${RING_OUTER_RADIUS * scale}px ${(RING_OUTER_RADIUS + RING_PENCIL_CLEARANCE) * scale}px`,
+            : `${(extent / 2) * scale}px ${(extent / 2 + clearance) * scale}px`,
         }}
         onAnimationEnd={(event) => {
           if (event.target === event.currentTarget) setBlooming(false);
@@ -89,12 +100,14 @@ export function ApertureActionRing<Selection extends ApertureSelection>(props: {
         <div data-aperture-dial="">
         <div className="flex flex-col items-center gap-8" style={scale === 1 ? undefined : { zoom: scale }}>
           {ring.showActions ? (
-            <div className="relative size-59" style={{ marginTop: RING_PENCIL_CLEARANCE }}>
+            <div className="relative" style={{ width: extent, height: extent, marginTop: clearance }}>
               {/* Paint containment keeps blur and glow repaints off the chat timeline behind
                   the ring; the margin leaves room for fan chips and the outer arcs. */}
               <div
                 data-aperture-skin={skin.id}
-                className="pointer-events-none absolute -inset-48 isolate [contain:layout_style_paint]"
+                data-aperture-compact={compact ? "" : undefined}
+                className="pointer-events-none absolute isolate [contain:layout_style_paint]"
+                style={{ inset: `calc(${inset}px - 12rem)` }}
               >
                 <div className="absolute inset-48">
                   <ApertureOpticalDefs ids={optics} />

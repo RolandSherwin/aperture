@@ -109,8 +109,8 @@ export interface ApertureAnchor {
   readonly height: number;
   /** Where the selection ends: the trailing edge of its last line. The handle sits here. */
   readonly focus?: { readonly left: number; readonly top: number; readonly height: number } | undefined;
-  /** The width of the column of text the selection is read in. The ring is sized against it. */
-  readonly columnWidth?: number | undefined;
+  /** The reading column the selection is in: the ring is sized to it and looks for empty space around it. */
+  readonly column?: { readonly left: number; readonly top: number; readonly width: number; readonly height: number } | undefined;
 }
 
 export interface ApertureTurn {

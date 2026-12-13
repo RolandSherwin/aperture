@@ -1,3 +1,4 @@
+import { ApertureIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { APERTURE_PROMPT_MAX_LENGTH, type ApertureSelection, type ApertureTurnOverlay, matchesShortcut } from "@aperture/core";
@@ -9,14 +10,18 @@ import { APERTURE_HOST_ATTR, APERTURE_TURN_ATTR } from "./domHost";
 import { shadowMountPoint } from "./shadow";
 import { MermaidContext } from "./mermaidBlock";
 import { useGT } from "./i18n";
-import { placeRing, ringScale } from "./ringPlacement";
+import { pageCover } from "./pageCover";
+import { placeRing, ringFit } from "./ringPlacement";
 import { TurnEffects } from "./TurnEffects";
 import { type ApertureDomAdapter, type UseApertureOptions, useAperture } from "./useAperture";
 import { useApertureShortcuts } from "./useApertureStorage";
 import { useApertureTimelineShortcuts } from "./useApertureTimelineShortcuts";
 
 const RING_MARGIN = 12;
-const RING_HANDLE_SIZE = 12;
+/** The handle is a pill one line of the selected text tall; this is how much wider than tall it is. */
+const RING_HANDLE_ASPECT = 1.35;
+/** The gap between the end of the selection and the handle. */
+const RING_HANDLE_GAP = 4;
 /** With the `auto` trigger, how long a finished selection stands before the ring opens on it. */
 const RING_AUTO_PAUSE_MS = 320;
 
@@ -143,8 +148,12 @@ function RingAtSelection({
 
   const anchor = selection.anchor ?? { left: RING_MARGIN, top: RING_MARGIN, width: 0, height: 0 };
   const focus = anchor.focus ?? { left: anchor.left + anchor.width, top: anchor.top, height: anchor.height };
-  // The handle hangs off the trailing corner of the last selected line, clear of the words themselves.
-  const handle = { left: focus.left + 1, top: focus.top + focus.height - 3 };
+  // The handle stands just past the end of the selection, one line of its text tall, kept in the window.
+  const handleSize = { width: Math.round(focus.height * RING_HANDLE_ASPECT), height: focus.height };
+  const handle = {
+    left: Math.max(RING_MARGIN, Math.min(focus.left + RING_HANDLE_GAP, window.innerWidth - RING_MARGIN - handleSize.width)),
+    top: focus.top,
+  };
 
   const box = useRef<HTMLDivElement>(null);
   // Layout sizes, which the opening animation's scale does not change; null until the ring is laid out.
@@ -178,31 +187,32 @@ function RingAtSelection({
         type="button"
         aria-label={label}
         title={`${label} (${keyLabel(openRing)})`}
-        className="pointer-events-auto fixed z-50 grid animate-aperture-bloom cursor-pointer place-items-center rounded-full border-0 bg-(--aperture-surface) p-0 shadow-aperture-chip ring-1 ring-(--aperture-edge) transition-[scale] duration-150 ease-(--ease-aperture) hover:scale-125 motion-reduce:animate-none"
-        style={{ left: handle.left, top: handle.top, width: RING_HANDLE_SIZE, height: RING_HANDLE_SIZE }}
+        className="aperture-glass pointer-events-auto fixed z-50 grid animate-aperture-bloom cursor-pointer place-items-center rounded-full border border-(--aperture-edge) bg-(--aperture-surface) p-0 text-(--aperture-accent) shadow-aperture-chip transition-[scale,background-color] duration-150 ease-(--ease-aperture) hover:scale-110 hover:bg-(--aperture-active) focus-visible:scale-110 motion-reduce:animate-none"
+        style={{ left: handle.left, top: handle.top, ...handleSize }}
         data-aperture-handle=""
         // A press on the handle must not take the selection it stands for.
         onPointerDown={(event) => event.preventDefault()}
         onClick={() => setOpened({ passage, fromHandle: true })}
       >
-        <span aria-hidden="true" className="size-[5px] rounded-full bg-(--aperture-accent)" />
+        <ApertureIcon aria-hidden="true" strokeWidth={1.75} style={{ width: focus.height * 0.68, height: focus.height * 0.68 }} />
       </button>
     );
   }
 
   const viewport = { width: window.innerWidth, height: window.innerHeight };
-  const scale = ringScale({ width: anchor.columnWidth ?? viewport.width, height: viewport.height });
+  const fit = ringFit({ width: anchor.column?.width ?? viewport.width, height: viewport.height });
+  const sizes = size ?? { dial: { width: 0, height: 0 }, ring: { width: 0, height: 0 } };
   const at = placeRing({
     anchor,
-    focusLeft: focus.left,
-    line: focus.height,
-    dial: size?.dial ?? { width: 0, height: 0 },
-    ring: size?.ring ?? { width: 0, height: 0 },
+    focus,
+    column: anchor.column,
+    ...sizes,
     viewport,
     margin: RING_MARGIN,
+    covered: (spot) => pageCover(document, spot),
   });
   const growFrom = opened?.fromHandle
-    ? { x: handle.left + RING_HANDLE_SIZE / 2 - at.left, y: handle.top + RING_HANDLE_SIZE / 2 - at.top }
+    ? { x: handle.left + handleSize.width / 2 - at.left, y: handle.top + handleSize.height / 2 - at.top }
     : undefined;
   return (
     <div
@@ -218,7 +228,9 @@ function RingAtSelection({
         adapter={controller.ringAdapter}
         selection={selection}
         disabled={selection.text.length > APERTURE_PROMPT_MAX_LENGTH}
-        scale={scale}
+        scale={fit.scale}
+        compact={fit.compact}
+        panelBefore={at.panel === "before"}
         growFrom={growFrom}
         onDismiss={onDismiss}
       />
