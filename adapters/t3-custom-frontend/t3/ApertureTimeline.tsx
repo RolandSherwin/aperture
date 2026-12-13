@@ -19,7 +19,7 @@ import { threadEnvironment } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 // @ts-expect-error -- Aperture's bundle ships as plain JavaScript.
-import { foldedTurnIds, mountApertureInT3, shownWhileStreaming, splitAperturePrompt } from "./bundle/aperture.js";
+import { apertureReplaceDirective, foldedTurnIds, mountApertureInT3, shownWhileStreaming, splitAperturePrompt } from "./bundle/aperture.js";
 
 // Aperture takes its ink, surface and accent from T3 Code's theme, so an edited passage reads like the rest.
 const THEME = {
@@ -181,9 +181,7 @@ function editMessage(edit: EditRequest, environmentId: EnvironmentId, threadId: 
   const form =
     marker.mode === "attach"
       ? "Reply with only what should follow the quoted passage, in the same Markdown style."
-      : marker.scope === "section"
-        ? "The quote is a whole section, heading included. Reply with only the new section, heading included, in the same Markdown style, so it can take the old one's place."
-        : "Reply with only the new version of the quoted passage, in the same Markdown style, so it can take the old one's place.";
+      : apertureReplaceDirective(marker.mode, marker.scope);
   const note = edit.note ? `\n\n${edit.note}` : "";
   return `${marker.label}: ${edit.instruction}${note}\n\n${quote}\n\n${form}`;
 }

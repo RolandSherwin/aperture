@@ -6,7 +6,11 @@ export const APERTURE_OP_PATTERN = /^[a-zA-Z0-9_-]{1,48}$/u;
 const APERTURE_REPLACE_DIRECTIVE =
   "Respond with ONLY the exact replacement text for the cited passage (matching the surrounding markdown style, with no preamble, no surrounding quotes, and no meta-commentary) so it can replace the passage directly in place.";
 const APERTURE_SECTION_DIRECTIVE =
-  "The quoted markdown is a whole section: its heading and every paragraph under it. Rewrite the heading and its body coherently in one pass. Respond with ONLY the replacement markdown for that section (heading included, no preamble, no surrounding quotes, no code fence) so it can replace the section directly in place.";
+  "The quoted markdown is one whole topic: its heading or bold lead and everything under it (paragraphs, bullets, sub-bullets). Read it all, then rewrite it coherently in one pass: carry the change through the title, its body and its sub-points, and adjust any line in the topic that depends on what changed. Respond with ONLY the replacement markdown for the whole topic (its heading or lead included, the same markdown structure, no preamble, no surrounding quotes, no code fence) so it can replace the topic directly in place.";
+/** Directives earlier builds wrote into prompts still stored in threads; read back, never sent. */
+const LEGACY_DIRECTIVES = [
+  "The quoted markdown is a whole section: its heading and every paragraph under it. Rewrite the heading and its body coherently in one pass. Respond with ONLY the replacement markdown for that section (heading included, no preamble, no surrounding quotes, no code fence) so it can replace the section directly in place.",
+];
 
 const MARKER_FIELDS = String.raw`mode=(replace|attach) op=([a-zA-Z0-9_-]{1,48}) scope=(phrase|section) target=(\S+) start=(\d+) end=(\d+) label=(\S*)`;
 const APERTURE_MARKER_V2 = new RegExp(String.raw`^\s*<!-- aperture:v2 ${MARKER_FIELDS} -->`, "u");
@@ -55,12 +59,14 @@ const quotedRequest = ({ marker, citation, citedText, instruction }: ApertureInP
     ? `${apertureBlockquote(citedText)}\n\n${instruction}`
     : `${citation}${instruction}`;
 
+/** How the agent should answer an edit: the one wording every host sends. Empty for an attach edit. */
+export const apertureReplaceDirective = (mode: ApertureInPlaceMode, scope: ApertureMarkerScope) =>
+  mode === "replace" ? (scope === "section" ? APERTURE_SECTION_DIRECTIVE : APERTURE_REPLACE_DIRECTIVE) : "";
+
 export function encodeApertureInPlacePrompt(request: ApertureInPlaceRequest): string {
   const { mode, scope } = request.marker;
-  const directive =
-    mode === "replace"
-      ? `\n\n${scope === "section" ? APERTURE_SECTION_DIRECTIVE : APERTURE_REPLACE_DIRECTIVE}`
-      : "";
+  const form = apertureReplaceDirective(mode, scope);
+  const directive = form ? `\n\n${form}` : "";
   return `${encodeApertureMarker(request.marker)}\n${quotedRequest(request)}${directive}`;
 }
 
@@ -150,6 +156,7 @@ const batchDirective = (count: number) =>
   [
     `Apply all ${count} edits in one response. Wrap each edit's exact output between \`<!-- aperture:out i=k -->\` and \`${APERTURE_OUT_CLOSE}\` (with no preamble or extra prose outside the tags) so each edit applies directly in place.`,
     "For a mode=replace edit, the output is ONLY the replacement text for its cited passage, matching the surrounding markdown style. For a mode=attach edit, it is ONLY the content to add right after its passage.",
+    "A scope=section edit quotes one whole topic (its heading or bold lead and everything under it): rewrite the whole topic coherently, carrying the change through its title, body and sub-points, and output the whole topic's markdown, its heading or lead included.",
   ].join("\n");
 
 export interface ApertureBatchItem extends ApertureMarker {
@@ -260,7 +267,7 @@ export interface ApertureEditRequest {
   readonly prompt: string;
 }
 
-const DIRECTIVES = [APERTURE_REPLACE_DIRECTIVE, APERTURE_SECTION_DIRECTIVE];
+const DIRECTIVES = [APERTURE_REPLACE_DIRECTIVE, APERTURE_SECTION_DIRECTIVE, ...LEGACY_DIRECTIVES];
 const BATCH_NOTE = /^Applies to every edit: (.*)$/mu;
 
 /** The instruction in an edit's body: what follows its blockquote, without the reply-format directive. */

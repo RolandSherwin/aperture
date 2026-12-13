@@ -9,10 +9,10 @@ import {
 } from "./codec.ts";
 import {
   blockSpan,
-  isHeadingSpan,
   locateCitedSpan,
   markdownBlockEnds,
   sectionSpan,
+  topicSpan,
 } from "./markdownSpans.ts";
 import { reanchorQuote } from "./reanchor.ts";
 import type { AperturePetalScope, ApertureTurn } from "./types.ts";
@@ -266,10 +266,10 @@ export function expandSelectionScope(
   // Quote plus surrounding context, so a repeated phrase and shifted offsets still find their place.
   const span = reanchorQuote(markdown, { text, start, context: selection.context ?? "" });
   if (!span) return phrase;
-  if (scope !== "section" && !isHeadingSpan(markdown, span)) {
-    return { ...phrase, start: span.start, end: span.end };
-  }
-  const section = sectionSpan(markdown, span) ?? blockSpan(markdown, span);
+  // A selection that starts on a topic's title (a heading, a bold lead) acts on the whole topic.
+  const topic = topicSpan(markdown, span);
+  if (scope !== "section" && !topic) return { ...phrase, start: span.start, end: span.end };
+  const section = topic ?? sectionSpan(markdown, span) ?? blockSpan(markdown, span);
   return {
     scope: "section",
     text: markdown.slice(section.start, section.end),

@@ -1,6 +1,6 @@
 import { type ApertureTurn, extractBlockquoteCitation, projectApertureTurns } from "@aperture/core";
 
-export { shownWhileStreaming, splitAperturePrompt } from "@aperture/core";
+export { apertureReplaceDirective, shownWhileStreaming, splitAperturePrompt } from "@aperture/core";
 import { apertureTrail, createDomHostAdapter, createDomStorage, createMermaidRenderer, mountAperture } from "@aperture/ui";
 
 /** The commit this bundle was built at, baked in by its vite config; `dev` when nothing stamped it. */

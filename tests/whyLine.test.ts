@@ -463,3 +463,29 @@ describe("the one line that says why no ring opened", () => {
     }
   });
 });
+
+describe("the scope a selection lights before anything is asked", () => {
+  it("a bold lead on a list item lights the item with its sub-items, the topic core sends", async () => {
+    const markdown = "- **Caching**: put Redis in front.\n  - warm the hot keys\n- **Storage**: keep Postgres.";
+    document.body.innerHTML = `
+      <div style="overflow-y:auto"><div data-aperture-turn="a1"><div data-aperture-original="">
+        <ul><li><strong>Caching</strong>: put Redis in front.<ul><li>warm the hot keys</li></ul></li><li><strong>Storage</strong>: keep Postgres.</li></ul>
+      </div><div data-aperture-slot=""></div></div></div>`;
+    const painted = new Map<string, { ranges: Range[] }>();
+    vi.stubGlobal("Highlight", class { ranges: Range[]; constructor(...ranges: Range[]) { this.ranges = ranges; } });
+    vi.stubGlobal("CSS", { escape: CSS.escape, supports: CSS.supports, highlights: painted });
+    try {
+      const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
+      dispose = mount.dispose;
+      mount.setTurns([{ id: "a1", role: "assistant", text: markdown }]);
+      await advance(0);
+      await drag(document.querySelector("strong")!.firstChild!, 0, 7);
+      await advance(400);
+      const lit = painted.get("aperture-scope")?.ranges[0]?.toString() ?? "";
+      expect(lit).toContain("warm the hot keys");
+      expect(lit).not.toContain("Storage");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

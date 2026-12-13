@@ -191,8 +191,8 @@ const LIST_ITEM_SHARE = 0.5;
 
 /**
  * The part of the turn an edit on this selection acts on, when it is more than the selection: a selected
- * heading means its whole section (up to the next heading of its level or above), and most of one list
- * item means the whole item. `quote` is the item's text when it takes the item.
+ * heading means its whole section (up to the next heading of its level or above), a bold lead its topic,
+ * and most of one list item means the whole item. `quote` is the item's text when it takes the item.
  */
 function scopeOf(range: Range, textRoot: Node, quote: string): { range: Range; quote: string } | null {
   const within = (node: Node) => {
@@ -214,6 +214,29 @@ function scopeOf(range: Range, textRoot: Node, quote: string): { range: Range; q
     section.setStartBefore(heading);
     section.setEndAfter(last);
     return { range: section, quote };
+  }
+  // A bold lead names its topic, as core reads it: a list item's lead takes the item and its sub-items;
+  // a bold line standing alone takes what follows up to the next heading or bold line like it.
+  const strong = start?.closest("strong, b");
+  const leadBlock = strong?.parentElement?.closest("li, p");
+  const flatText = (element: Element) => (element.textContent ?? "").replace(/\s+/gu, " ").trim();
+  if (strong && leadBlock && textRoot.contains(leadBlock) && flatText(strong) && flatText(leadBlock).startsWith(flatText(strong))) {
+    const topic = (range.startContainer.ownerDocument ?? document).createRange();
+    const standsAlone = (block: Element) => {
+      const lead = block.querySelector("strong, b");
+      return block.tagName === "P" && lead !== null && /^[:.]?$/u.test(flatText(block).slice(flatText(lead).length).trim()) && flatText(block).startsWith(flatText(lead));
+    };
+    if (leadBlock.tagName === "LI") {
+      topic.selectNodeContents(leadBlock);
+    } else if (standsAlone(leadBlock)) {
+      let last: Element = leadBlock;
+      for (let next = leadBlock.nextElementSibling; next && headingLevel(next) === null && !standsAlone(next); next = next.nextElementSibling) last = next;
+      topic.setStartBefore(leadBlock);
+      topic.setEndAfter(last);
+    } else {
+      topic.selectNodeContents(leadBlock);
+    }
+    return { range: topic, quote };
   }
   const item = start?.closest("li");
   const endItem = within(range.endContainer)?.closest("li");
