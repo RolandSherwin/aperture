@@ -6,11 +6,9 @@ import { useApertureHost } from "./ApertureHost";
 import {
   APERTURE_RING_CONFIG_KEY,
   APERTURE_RING_CONFIG_V1_KEY,
-  decodeApertureRingConfig,
-  decodeApertureRingConfigV1,
   type ApertureRingConfig,
   DEFAULT_APERTURE_RING_CONFIG,
-  migrateApertureRingConfigV1,
+  loadApertureRingConfig,
   resetAperturePetal,
   resolveAperturePetals,
   saveAperturePetalText,
@@ -51,10 +49,7 @@ const asStringList = (raw: unknown): string[] | null =>
   Array.isArray(raw) && raw.every((entry) => typeof entry === "string") ? raw : null;
 
 function parseRingConfig(raw: string | null, rawV1: string | null): ApertureRingConfig {
-  const v2 = decode(decodeApertureRingConfig, raw);
-  if (v2) return v2;
-  const v1 = decode(decodeApertureRingConfigV1, rawV1);
-  return v1 ? migrateApertureRingConfigV1(v1) : DEFAULT_APERTURE_RING_CONFIG;
+  return loadApertureRingConfig(raw, rawV1).config;
 }
 
 function useStoredRingConfig(): ApertureRingConfig {

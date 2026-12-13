@@ -7,6 +7,7 @@ import {
   type ApertureTurnOverlay,
   extractBlockquoteCitation,
   formatBlockquoteCitation,
+  apertureCrashMessage,
   reanchorQuote,
 } from "@aperture/core";
 
@@ -272,6 +273,22 @@ export function createDomHostAdapter(options: {
        * change). The trail records why a finished selection was dropped, and why a held one was lost.
        */
       const read = (ended: boolean) => {
+        try {
+          readNow(ended);
+        } catch (error) {
+          // A reader that throws (an API an older browser lacks, say) is said, not left to the console.
+          let spot: { left: number; top: number } | undefined;
+          try {
+            const box = doc.getSelection()?.focusNode?.parentElement?.getBoundingClientRect();
+            if (box) spot = { left: Math.round(box.left), top: Math.round(box.bottom) };
+          } catch {
+            spot = undefined;
+          }
+          const message = apertureCrashMessage(error);
+          apertureTrail.record({ kind: "crash", step: "reader", detail: message, why: { kind: "crash", message, reader: true }, ...(spot ? { spot } : {}) });
+        }
+      };
+      const readNow = (ended: boolean) => {
         const selection = doc.getSelection();
         // An edited turn is drawn in its overlay's shadow root, where the document's own selection
         // cannot see; the composed range can, given the overlays' roots.
@@ -315,8 +332,11 @@ export function createDomHostAdapter(options: {
         if (!turnEl) {
           // Only inside the thread, the pane that holds marked replies (an agent's work rows, say): a
           // selection in a sidebar or the composer is none of Aperture's business.
-          const pane = element ? scrollerOf(element) : undefined;
-          const inThread = pane?.querySelector(`[${APERTURE_TURN_ATTR}]`) != null;
+          // Any scrolling ancestor counts: the nearest may be a code or tool-output block scrolling sideways.
+          let inThread = false;
+          for (let pane = element ? scrollerOf(element) : undefined; pane && !inThread; pane = scrollerOf(pane)) {
+            inThread = pane.querySelector(`[${APERTURE_TURN_ATTR}]`) !== null;
+          }
           const at = spot();
           if (ended && inThread) {
             apertureTrail.record({ kind: "selection", step: "outside", detail: "finished in the thread, outside any reply Aperture marks", why: { kind: "notMarked" }, ...(at ? { spot: at } : {}) });

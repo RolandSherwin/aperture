@@ -1,12 +1,14 @@
 import {
   APERTURE_SKIN_IDS,
   APERTURE_RING_CONFIG_KEY,
+  APERTURE_RING_CONFIG_V1_KEY,
   type ApertureNoRingWhy,
   type ApertureStorage,
   type ApertureTrailSpot,
   apertureCrashMessage,
   apertureJsonShape,
   apertureNoRingWhy,
+  loadApertureRingConfig,
   apertureTrailSpot,
   apertureTrailText,
   endsApertureSelection,
@@ -63,14 +65,21 @@ export async function copyApertureText(text: string): Promise<boolean> {
   }
 }
 
-/** The saved Trigger, read without trusting the stored config to parse. */
-function triggerOf(storage: ApertureStorage): string {
-  try {
-    const trigger: unknown = JSON.parse(readSafely(storage, APERTURE_RING_CONFIG_KEY) ?? "{}")?.shortcuts?.trigger;
-    return typeof trigger === "string" ? trigger : "handle (nothing saved)";
-  } catch {
-    return "handle (the saved settings do not parse)";
-  }
+/** The settings the overlay runs, through the overlay's own loader, and how the saved ones fared. */
+function settingsOf(storage: ApertureStorage) {
+  const raw = readSafely(storage, APERTURE_RING_CONFIG_KEY);
+  const { config, source } = loadApertureRingConfig(raw, readSafely(storage, APERTURE_RING_CONFIG_V1_KEY));
+  const shape = apertureJsonShape(raw);
+  const note = {
+    saved: "",
+    migrated: " (from settings an older build saved, migrated)",
+    default: " (nothing saved, defaults)",
+    rejected: " (saved settings rejected, defaults in use)",
+  }[source];
+  return {
+    trigger: `${config.shortcuts.trigger}${note}`,
+    settings: source === "rejected" ? `rejected by this build, defaults in use; saved shape: ${shape}` : shape,
+  };
 }
 
 /** Copies the trail: the facts that name the build and setup first, then the last 50 events. */
@@ -80,8 +89,7 @@ export const copyApertureTrail = (build: string, storage: ApertureStorage) =>
       apertureTrail.snapshot(),
       {
         build,
-        trigger: triggerOf(storage),
-        settings: apertureJsonShape(readSafely(storage, APERTURE_RING_CONFIG_KEY)),
+        ...settingsOf(storage),
         whyLine: readSafely(storage, APERTURE_WHY_LINE_KEY) !== "off",
       },
       Date.now(),
@@ -99,9 +107,13 @@ function useWhyText() {
       case "notLoaded":
         return gt`This reply isn't loaded into Aperture yet, so no ring opens on it.`;
       case "hidden":
-        return why.cause === "zeroSize"
-          ? gt`The ring opened but could not be seen: it had no size.`
-          : gt`The ring opened but could not be seen: it was placed off screen.`;
+        return {
+          zeroSize: gt`The ring opened but could not be seen: it had no size.`,
+          offscreen: gt`The ring opened but could not be seen: it was off screen.`,
+          transparent: gt`The ring opened but could not be seen: it was fully transparent.`,
+          invisible: gt`The ring opened but could not be seen: it was set invisible.`,
+          covered: gt({ context: "{by} names the page element on top of the ring" })`The ring opened but something on the page covers it (${{ by: why.by ?? "unknown" }}).`,
+        }[why.cause];
       case "closedSoon":
         return {
           blur: gt`The ring opened but closed at once because the window lost focus.`,
@@ -127,6 +139,7 @@ function useWhyText() {
       case "waiting":
         return gt({ context: "{count} is how many times the page moved under the selection" })`The ring kept waiting: the page moved under the selection ${{ count: why.restarts }} times.`;
       case "crash":
+        if (why.reader) return gt({ context: "{message} is the error's name and first line" })`Aperture couldn't read that selection: ${{ message: why.message }}`;
         return why.stopped
           ? gt({ context: "{message} is the error's name and first line" })`Aperture hit a problem three times in a row and stopped trying until the window reloads: ${{ message: why.message }}`
           : gt({ context: "{message} is the error's name and first line" })`Aperture hit a problem and will start again on your next click: ${{ message: why.message }}`;
@@ -150,6 +163,11 @@ export function ApertureWhyLine({ storage }: { storage: ApertureStorage }) {
 
   useEffect(() => {
     let check: ReturnType<typeof setTimeout> | undefined;
+    // Set once this overlay has stopped after repeated crashes.
+    let stoppedWhy: ApertureNoRingWhy | null = null;
+    const noteStop = (why: ApertureNoRingWhy | undefined) => {
+      if (why?.kind === "crash" && why.stopped) stoppedWhy = why;
+    };
     const say = (given?: ApertureNoRingWhy) => {
       const events = apertureTrail.events();
       const why = given ?? apertureNoRingWhy(events);
@@ -168,6 +186,7 @@ export function ApertureWhyLine({ storage }: { storage: ApertureStorage }) {
       }
       // A crash says so at once, selection or not: nothing else of the overlay is left to show for it.
       if (event.kind === "crash") {
+        noteStop(event.why);
         clearTimeout(check);
         say(event.why ?? { kind: "crash", message: event.detail });
       }
@@ -184,7 +203,18 @@ export function ApertureWhyLine({ storage }: { storage: ApertureStorage }) {
     const events = apertureTrail.events();
     const booted = events.findLastIndex((event) => event.kind === "boot" && event.step === "booted");
     const early = events.slice(booted + 1).findLast((event) => event.kind === "crash");
-    if (booted !== -1 && early) say(early.why ?? { kind: "crash", message: early.detail });
+    if (booted !== -1 && early) {
+      noteStop(early.why);
+      say(early.why ?? { kind: "crash", message: early.detail });
+    }
+    // Once the overlay has stopped after repeated crashes, every later selection gets the stopped line.
+    const release = (event: PointerEvent) => {
+      const stopped = stoppedWhy;
+      if (!stopped) return;
+      setCopied(false);
+      setLine({ text: whyText(stopped), spot: { left: Math.round(event.clientX), top: Math.round(event.clientY) + 8 } });
+    };
+    document.addEventListener("pointerup", release, true);
     // A press anywhere but on Aperture's own controls puts the line away.
     const press = (event: PointerEvent) => {
       if (!(event.target instanceof Element && event.target.closest(`[${APERTURE_HOST_ATTR}]`))) setLine(null);
@@ -194,6 +224,7 @@ export function ApertureWhyLine({ storage }: { storage: ApertureStorage }) {
       stop();
       clearTimeout(check);
       document.removeEventListener("pointerdown", press, true);
+      document.removeEventListener("pointerup", release, true);
     };
   }, []);
 

@@ -109,11 +109,11 @@ _Avoid_: theme, dark mode, palette
 ### Diagnosis
 
 **Trail**:
-The page's flight recorder: a ring buffer of plain events about each attempt to open the Ring (the overlay starting, what the host can do, each Selection kept, dropped or lost and why, the Trigger's decision, the auto pause starting, restarting or ending, the Ring opening, where it was placed, or closing and why, a crash). It records lengths, ids, reasons and box numbers, never message text; a crash keeps only its error's name and first line. A copied Trail heads with the Build stamp, the latest boot, host and crash, the Trigger, the saved Ring config's shape and counts per kind, then the last 50 events. `packages/core/src/trail.ts:84`
+The page's flight recorder: a ring buffer of plain events about each attempt to open the Ring (the overlay starting, what the host can do, each Selection kept, dropped or lost and why, the Trigger's decision, the auto pause starting, restarting or ending, the Ring opening, where it was placed and what the page really shows of it (box, opacity, visibility, what is on top), or closing and why, a crash, a selection reader that threw). It records lengths, ids, reasons and box numbers, never message text; a crash keeps only its error's name and first line. A copied Trail heads with the Build stamp, the latest boot, host and crash, the Trigger, the saved Ring config's shape and counts per kind, then the last 50 events. `packages/core/src/trail.ts:84`
 _Avoid_: log, telemetry
 
 **Why line**:
-One quiet line near a finished Selection that got no usable Ring (none opened, it opened unseen, or it was put away within 800 ms), or at once on a crash, saying why in plain words, with a control that copies the Trail. A setting in the settings panel turns it off; it is on by default. `packages/ui/src/ApertureTrail.tsx:143`
+One quiet line near a finished Selection that got no usable Ring (none opened, it opened but measured unseen: no size, off screen, transparent, invisible or covered; or it was put away within 800 ms), or at once on a crash, saying why in plain words, with a control that copies the Trail. A setting in the settings panel turns it off; it is on by default. `packages/ui/src/ApertureTrail.tsx:143`
 _Avoid_: toast, error banner, debug panel
 
 **Build stamp**:

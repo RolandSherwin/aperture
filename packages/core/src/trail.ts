@@ -17,9 +17,9 @@ export type ApertureNoRingWhy =
   | { readonly kind: "notLoaded" }
   | { readonly kind: "closed"; readonly cause: ApertureRingCloseCause }
   | { readonly kind: "closedSoon"; readonly cause: ApertureRingCloseCause }
-  | { readonly kind: "hidden"; readonly cause: "offscreen" | "zeroSize" }
+  | { readonly kind: "hidden"; readonly cause: "offscreen" | "zeroSize" | "transparent" | "invisible" | "covered"; readonly by?: string }
   | { readonly kind: "waiting"; readonly restarts: number }
-  | { readonly kind: "crash"; readonly message: string; readonly stopped?: boolean }
+  | { readonly kind: "crash"; readonly message: string; readonly stopped?: boolean; readonly reader?: boolean }
   | { readonly kind: "unknown" };
 
 /** Where the line goes: just below the end of the selection, in the page's coordinates. */

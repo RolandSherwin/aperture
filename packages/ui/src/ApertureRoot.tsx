@@ -113,6 +113,55 @@ function useTurnOverlays(adapter: ApertureDomAdapter, turnIds: ReadonlyArray<str
   return overlays;
 }
 
+/** How long after the ring is placed it is measured: past its 220 ms opening, so it should be fully drawn. */
+const RING_MEASURE_MS = 400;
+
+/**
+ * Measures the ring as the page draws it and records what was seen: its box, its opacity (with every
+ * ancestor's, across the shadow root), its visibility, and what the hit test finds over its petals.
+ * A ring that is there but cannot be seen is recorded as hidden, with the measure.
+ */
+function recordRingSeen(anchor: HTMLElement) {
+  const dial = anchor.querySelector<HTMLElement>("[data-aperture-dial]") ?? anchor;
+  const rect = dial.getBoundingClientRect();
+  let opacity = 1;
+  for (let at: Element | null = dial; at; at = at.parentElement ?? ((at.getRootNode() as ShadowRoot).host ?? null)) {
+    const value = Number.parseFloat(getComputedStyle(at).opacity);
+    if (Number.isFinite(value)) opacity *= value;
+  }
+  const visibility = getComputedStyle(dial).visibility;
+  // The petals take presses, so the hit test should find them, or another of our own controls, on top.
+  const root = anchor.getRootNode() as ShadowRoot | Document;
+  const hitTest = typeof (root as { elementFromPoint?: unknown }).elementFromPoint === "function" ? root : document;
+  const targets = [...anchor.querySelectorAll<HTMLElement>("button")].filter((button) => button.getBoundingClientRect().width > 0);
+  const points = (targets.length ? targets : [dial]).map((element) => {
+    const box = element.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  });
+  const hits = points.map((point) => hitTest.elementFromPoint(point.x, point.y)).filter((hit): hit is Element => hit !== null);
+  const ours = (hit: Element) => anchor.contains(hit) || hit.closest(`[${APERTURE_HOST_ATTR}]`) !== null || hit.getRootNode() === root;
+  const cover = hits.length > 0 && !hits.some(ours) ? hits[0]! : null;
+  const coverName = cover ? `${cover.tagName.toLowerCase()}${cover.id ? `#${cover.id}` : ""}` : null;
+  const detail = `ring measured at left ${Math.round(rect.left)}, top ${Math.round(rect.top)}, ${Math.round(rect.width)}×${Math.round(rect.height)}, opacity ${opacity.toFixed(2)}, ${visibility}, on top: ${coverName ?? (hits.length ? "the ring" : "not known")}`;
+  const cause =
+    rect.width <= 0 || rect.height <= 0
+      ? "zeroSize"
+      : rect.right <= 0 || rect.bottom <= 0 || rect.left >= window.innerWidth || rect.top >= window.innerHeight
+        ? "offscreen"
+        : opacity < 0.05
+          ? "transparent"
+          : visibility === "hidden" || visibility === "collapse"
+            ? "invisible"
+            : cover
+              ? "covered"
+              : null;
+  apertureTrail.record(
+    cause
+      ? { kind: "ring", step: "hidden", detail, why: { kind: "hidden", cause, ...(coverName ? { by: coverName } : {}) } }
+      : { kind: "ring", step: "seen", detail },
+  );
+}
+
 const passageOf = (selection: ApertureSelection) => `${selection.targetId}:${selection.start}:${selection.end}`;
 const keyLabel = (binding: string) => binding.replace(/(^|\+)([a-z])$/u, (_, plus: string, key: string) => plus + key.toUpperCase());
 
@@ -240,14 +289,17 @@ function RingAtSelection({
     if (!size || !spot || reported.current) return;
     reported.current = true;
     const { left, top, width, height, viewport } = spot;
-    const detail = `ring at left ${Math.round(left)}, top ${Math.round(top)}, ${Math.round(width)}×${Math.round(height)}, in a ${viewport.width}×${viewport.height} window`;
-    const zero = width <= 0 || height <= 0;
-    const offscreen = left >= viewport.width || top >= viewport.height || left + width <= 0 || top + height <= 0;
-    apertureTrail.record(
-      zero || offscreen
-        ? { kind: "ring", step: "hidden", detail, why: { kind: "hidden", cause: zero ? "zeroSize" : "offscreen" } }
-        : { kind: "ring", step: "placed", detail },
-    );
+    apertureTrail.record({
+      kind: "ring",
+      step: "placed",
+      detail: `ring placed at left ${Math.round(left)}, top ${Math.round(top)}, ${Math.round(width)}×${Math.round(height)}, in a ${viewport.width}×${viewport.height} window`,
+    });
+    // Placement numbers are our own; once the opening has played, measure what the page really shows.
+    const measure = setTimeout(() => {
+      const anchor = box.current;
+      if (anchor) recordRingSeen(anchor);
+    }, RING_MEASURE_MS);
+    return () => clearTimeout(measure);
   }, [open, size]);
 
   if (selection.outside) {

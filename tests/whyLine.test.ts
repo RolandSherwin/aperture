@@ -93,13 +93,21 @@ const sentence = () => document.querySelector("p")!.firstChild!;
 const words = (word: string) => [SENTENCE.indexOf(word), SENTENCE.indexOf(word) + word.length] as const;
 
 /** Layout happy-dom does not do: how big an element is drawn, and where the selection sits. */
-const layout = { size: 120, selectionTop: 200 };
+const layout = { size: 120, selectionTop: 200, cover: null as Element | null };
 const box = (top: number) => ({ x: 40, y: top, left: 40, top, width: 200, height: 20, right: 240, bottom: top + 20, toJSON: () => ({}) }) as DOMRect;
 
 let dispose: (() => void) | null = null;
 beforeEach(() => {
   layout.size = 120;
   layout.selectionTop = 200;
+  layout.cover = null;
+  // The browser's hit test, which happy-dom lacks: our own element on top, unless the test lays a cover.
+  Object.defineProperty(ShadowRoot.prototype, "elementFromPoint", {
+    configurable: true,
+    value(this: ShadowRoot) {
+      return layout.cover ?? this.querySelector("[data-aperture-ring-anchor] button") ?? null;
+    },
+  });
   for (const name of ["offsetWidth", "offsetHeight"]) {
     Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => layout.size });
   }
@@ -250,6 +258,10 @@ describe("the one line that says why no ring opened", () => {
     press(document.querySelector("aside p")!);
     await advance(10);
     expect(trail.seen.filter((event) => event === "crash render")).toHaveLength(3);
+    // Stopped, the overlay still answers each later selection with the stopped line.
+    document.querySelector("aside p")!.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, composed: true }));
+    await advance(10);
+    expect(whyLine()).toMatch(/stopped trying/u);
     trail.stop();
     silenced.mockRestore();
   });
@@ -299,9 +311,54 @@ describe("the one line that says why no ring opened", () => {
     expect(whyLine()).toMatch(/closed at once because the selection scrolled out of view/u);
   });
 
-  it("a ring that opens with no size says it could not be seen", async () => {
+  it("a ring drawn fully transparent says it could not be seen, from the real element's measure", async () => {
     localStorage.setItem(`aperture-t3:${APERTURE_RING_CONFIG_KEY}`, autoConfig);
-    layout.size = 0;
+    const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
+    dispose = mount.dispose;
+    mount.setTurns([TURN]);
+    await advance(0);
+    // A host stylesheet (or a stuck animation) leaves Aperture's layer at opacity 0.
+    document.querySelector<HTMLElement>("[data-aperture-host]")!.style.opacity = "0";
+
+    await drag(sentence(), ...words("distributed Redis"));
+    await advance(1500);
+    expect(ringShown()).toBe(true);
+    expect(whyLine()).toMatch(/opened but could not be seen: it was fully transparent/u);
+  });
+
+  it("a ring covered by a page element says what covers it", async () => {
+    localStorage.setItem(`aperture-t3:${APERTURE_RING_CONFIG_KEY}`, autoConfig);
+    const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
+    dispose = mount.dispose;
+    mount.setTurns([TURN]);
+    await advance(0);
+    const layer = document.createElement("dialog");
+    document.body.append(layer);
+    layout.cover = layer;
+
+    await drag(sentence(), ...words("distributed Redis"));
+    await advance(1500);
+    expect(whyLine()).toMatch(/something on the page covers it \(dialog\)/u);
+  });
+
+  it("a reader that throws is caught: the line names the error instead of the page going quiet", async () => {
+    const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
+    dispose = mount.dispose;
+    mount.setTurns([TURN]);
+    await advance(0);
+    vi.spyOn(Selection.prototype, "getRangeAt").mockImplementation(() => {
+      throw new TypeError("getRangeAt is not supported here");
+    });
+
+    await drag(sentence(), ...words("distributed Redis"));
+    await advance(1500);
+    expect(whyLine()).toMatch(/couldn't read that selection: TypeError: getRangeAt is not supported here/u);
+  });
+
+  it("settings an older build saved, which the overlay rejects, show as rejected with the trigger actually in force", async () => {
+    // Saved by an older build: trigger auto, but an action this build's loader refuses.
+    const old = { ...JSON.parse(autoConfig), actions: [{ kind: "petal-from-v0", id: "zoom" }] };
+    localStorage.setItem(`aperture-t3:${APERTURE_RING_CONFIG_KEY}`, JSON.stringify(old));
     const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
     dispose = mount.dispose;
     mount.setTurns([TURN]);
@@ -309,7 +366,26 @@ describe("the one line that says why no ring opened", () => {
 
     await drag(sentence(), ...words("distributed Redis"));
     await advance(1500);
-    expect(whyLine()).toMatch(/opened but could not be seen/u);
+    // The handle stands: the overlay runs the default trigger, not the saved "auto".
+    expect(overlay().querySelector("[data-aperture-handle]")).not.toBeNull();
+    const { copyApertureTrail } = await import("@aperture/ui");
+    await copyApertureTrail("dev", { get: (key) => localStorage.getItem(`aperture-t3:${key}`), set: () => {}, subscribe: () => () => {} });
+    const copied = await navigator.clipboard.readText();
+    expect(copied).toMatch(/^Trigger: handle/mu);
+    expect(copied).toMatch(/^Saved settings: rejected by this build, defaults in use/mu);
+  });
+
+  it("selection in a sideways-scrolling block of an agent's work output still says it isn't a reply", async () => {
+    // A browser makes overflow-y auto from overflow-x auto by itself; happy-dom needs both written.
+    document.querySelector("[data-work-row]")!.insertAdjacentHTML("beforeend", `<pre style="overflow-x:auto;overflow-y:auto"><code>npm run build --workspace web</code></pre>`);
+    const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
+    dispose = mount.dispose;
+    mount.setTurns([TURN]);
+    await advance(0);
+
+    await drag(document.querySelector("pre code")!.firstChild!, 0, 7);
+    await advance(1500);
+    expect(whyLine()).toMatch(/isn't marked as an agent reply/u);
   });
 
   it("the copied trail always heads with the build, boot, host, trigger, settings shape and counts, however long the page ran", async () => {
