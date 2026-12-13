@@ -100,3 +100,29 @@ export async function waitForReplies(base, token, threadId, count, timeoutMs = 3
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
 }
+
+/** The thread as the server holds it now. */
+export const projectionOf = async (base, token, threadId) => (await getJson(base, token, `/api/orchestration/threads/${threadId}`)).projection;
+
+/** Waits until `count` of the thread's runs have ended, whatever their replies look like. */
+export async function waitForRuns(base, token, threadId, count, timeoutMs = 60_000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const { runs } = await projectionOf(base, token, threadId);
+    const ended = runs.filter((run) => ["completed", "failed", "interrupted", "cancelled"].includes(run.status)).length;
+    if (ended >= count && !runs.some((run) => run.status === "running" || run.status === "starting")) return runs;
+    if (Date.now() > deadline) throw new Error(`thread ${threadId} has ${ended} of ${count} runs ended after ${timeoutMs} ms`);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+}
+
+/** Polls `test` until it returns something truthy, or fails with `what`. */
+export async function until(what, test, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await test();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`${what} (waited ${timeoutMs} ms)`);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+}

@@ -1,4 +1,6 @@
 import { type ApertureTurn, extractBlockquoteCitation, projectApertureTurns } from "@aperture/core";
+
+export { splitAperturePrompt } from "@aperture/core";
 import { createDomHostAdapter, createDomStorage, createMermaidRenderer, mountAperture } from "@aperture/ui";
 
 const renderMermaid = createMermaidRenderer(() => import("mermaid").then((m) => m.default));

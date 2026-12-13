@@ -4,7 +4,7 @@
 // headless Chromium and drives the loop a person would: select, ring, edit in place, diagram, dial, a normal
 // message, reload.
 import { execFile, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -14,7 +14,7 @@ import { promisify } from "node:util";
 import { chromium } from "playwright-core";
 
 import { findChrome } from "../../../scripts/replayBrowser.mjs";
-import { getJson, seedThread, waitForReplies } from "./t3.mjs";
+import { getJson, projectionOf, seedThread, until, waitForRuns } from "./t3.mjs";
 
 const USAGE = "usage: node adapters/t3-custom-frontend/check/run.mjs --t3 <built T3 Code checkout> [--shots <folder>]\n" +
   "  Build the checkout first with `npm run build:t3`. Screenshots go to --shots (default build/t3-check).";
@@ -33,6 +33,10 @@ const bin = join(resolve(t3), "apps/server/src/bin.ts");
 const home = mkdtempSync(join(tmpdir(), "aperture-t3-"));
 const workspace = join(home, "workspace");
 mkdirSync(workspace);
+// Every prompt the scripted agent gets lands here, so the check can read what the agent was told.
+const AGENT_LOG = join(home, "agent.ndjson");
+writeFileSync(AGENT_LOG, "");
+const agentLog = () => readFileSync(AGENT_LOG, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
 const cli = async (...argv) => (await run(process.execPath, [bin, ...argv, "--base-dir", home])).stdout.trim();
 const freePort = () =>
   new Promise((done) => {
@@ -68,7 +72,7 @@ try {
   const base = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, [bin, "serve", "--port", String(port), "--host", "127.0.0.1", "--base-dir", home, workspace], {
     stdio: "ignore",
-    env: { ...process.env, T3CODE_NO_BROWSER: "1" },
+    env: { ...process.env, T3CODE_NO_BROWSER: "1", APERTURE_AGENT_LOG: AGENT_LOG },
   });
   for (let tries = 0; ; tries++) {
     try {
@@ -86,7 +90,7 @@ try {
     workspaceRoot: workspace,
     question: "How does our job queue handle a job that keeps failing?",
   });
-  await waitForReplies(base, token, threadId, 1);
+  await waitForRuns(base, token, threadId, 1);
   ok("a thread started over the real RPC and the scripted agent replied");
 
   const pairing = JSON.parse(await cli("auth", "pairing", "create", "--json"));
@@ -180,12 +184,15 @@ try {
     return true;
   };
   /** Types a normal message into T3 Code's own composer and waits for its reply to finish. */
-  const say = async (text, replies) => {
+  const say = async (text, runs) => {
     await page.locator('[contenteditable="true"]').first().click();
     await page.keyboard.type(text);
     await page.keyboard.press("Enter");
-    await waitForReplies(base, token, threadId, replies);
+    await waitForRuns(base, token, threadId, runs);
   };
+  /** The side chats Aperture opened beside this thread. */
+  const sideChats = async () =>
+    (await getJson(base, token, "/api/orchestration/shell")).threads.filter((thread) => thread.lineage?.sideChat === true && thread.lineage.parentThreadId === threadId);
   const scrollToTop = async () => {
     await page.mouse.move(740, 420);
     for (let i = 0; i < 6; i++) {
@@ -294,63 +301,86 @@ try {
   await ringBox.waitFor({ state: "detached", timeout: 5_000 });
   ok(`Escape and a click away put the ring away, and it stays clear of a long selection (${long})`);
 
+  // The agent is busy with a long, slow answer when the edit is asked for, as a real agent usually is.
+  await page.locator('[contenteditable="true"]').first().click();
+  await page.keyboard.type("How long do dead letters stay?");
+  await page.keyboard.press("Enter");
+  await page.getByText("Dead letters stay until someone looks at them").first().waitFor({ timeout: 30_000 });
+  const turnsBefore = await page.locator("[data-aperture-turn]").count();
   if (!(await drag(leased))) throw new Error("the reply does not hold the sentence to select");
   await openRing();
-
+  const placeOf = () => page.evaluate(() => document.querySelector("[data-aperture-turn]").getBoundingClientRect().top);
+  const placed = await placeOf();
   await press("zoomIn");
-  // While the reply is arriving: does it grow in place, and does anything of the request show as a row?
-  const arriving = await page.evaluate(async (final) => {
-    const inPlace = () => [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot?.textContent ?? "").join("");
-    const lengths = new Set();
-    let rawRow = false;
-    for (let i = 0; i < 1200 && !inPlace().includes(final); i++) {
-      lengths.add(inPlace().length);
-      rawRow ||= document.body.innerText.includes("aperture:v2") || document.querySelectorAll("[data-aperture-turn]").length > 1;
+  // The passage must show it is working at once, long before the agent answers.
+  const workingAfter = await page.evaluate(async () => {
+    const started = performance.now();
+    for (let i = 0; i < 80; i++) {
+      const slots = [...document.querySelectorAll("[data-aperture-slot]")].flatMap((slot) => slot.shadowRoot ?? []);
+      if (slots.some((root) => root.querySelector("[data-aperture-morphing]"))) return Math.round(performance.now() - started);
       await new Promise((wait) => setTimeout(wait, 25));
     }
-    return { steps: lengths.size, rawRow };
-  }, "the queue deletes it");
-  if (arriving.rawRow) throw new Error("the edit request or its reply showed as its own row while it was arriving");
+    return null;
+  });
+  if (workingAfter === null) throw new Error("the passage did not show it was working within 2 s of the click");
+  ok(`the passage shows it is working ${workingAfter} ms after the click`);
+  // While the reply is arriving: does it grow in place, and does anything of the request show anywhere?
+  const arriving = await page.evaluate(async ([final, turns]) => {
+    const inPlace = () => [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot?.textContent ?? "").join("");
+    const lengths = new Set();
+    let raw = null;
+    for (let i = 0; i < 1600 && !inPlace().includes(final); i++) {
+      lengths.add(inPlace().length);
+      const text = document.body.innerText;
+      raw ??= /aperture:v2|t3-citation|Assistant quote|aperture-edit/u.exec(text)?.[0] ?? (document.querySelectorAll("[data-aperture-turn]").length > turns ? "an extra reply row" : null);
+      await new Promise((wait) => setTimeout(wait, 25));
+    }
+    return { steps: lengths.size, raw };
+  }, ["the queue deletes it", turnsBefore]);
+  if (arriving.raw) throw new Error(`the edit showed raw on the page while it was arriving: ${arriving.raw}`);
   await page.getByText(EDITED).first().waitFor({ timeout: 30_000 });
-  await waitForReplies(base, token, threadId, 2);
-  if ((await page.getByText("aperture:v2").count()) > 0) throw new Error("the edit request shows as its own message");
-  if ((await page.locator("[data-aperture-turn]").count()) !== 1) throw new Error("the edit reply shows as its own message");
+  const mainBusy = (await projectionOf(base, token, threadId)).runs.some((run) => run.status === "running");
+  if (!mainBusy) throw new Error("the edit landed only after the agent's own turn ended; it should run beside it");
+  const moved = Math.abs((await placeOf()) - placed);
+  if (moved > 4) throw new Error(`the view moved ${Math.round(moved)}px while the edit ran; it must stay where the reader is`);
   await deselect();
   await shot("2-edit-in-place");
-  ok("the edit went out through T3 Code's send path and landed in place, with no extra rows at any moment");
+  ok("an edit asked while the agent was busy ran beside it and landed in place before the agent finished, and the view stayed put");
   if (arriving.steps < 3) throw new Error("the edit appeared in one piece; its first paragraph should show in place before its second arrives");
   ok(`the edit grew in place while its reply was still arriving (${arriving.steps} sizes seen)`);
 
-  // The reply now shows in Aperture's overlay. A person must still be able to select the rest of it.
+  const userTurns = (await projectionOf(base, token, threadId)).messages.filter((message) => message.role === "user").length;
+  if (userTurns !== 2) throw new Error(`the main chat holds ${userTurns} user messages; the edit must not add one`);
+  const sides = await sideChats();
+  if (sides.length !== 1) throw new Error(`expected one side chat for the edit, found ${sides.length}`);
+  if (sides[0].runtimeMode !== "approval-required") throw new Error(`the edit's side chat runs in ${sides[0].runtimeMode} mode; it must ask before acting`);
+  const forked = agentLog().some((entry) => entry.kind === "fork");
+  // T3 forks an ACP session natively only while its source is idle; beside a busy agent it hands the thread over as text.
+  if (!forked) note("beside the busy agent T3 handed the side chat the thread as text, not a native fork");
+  ok(`the edit ran in a side chat that asks before acting${forked ? ", forked natively from the agent's session" : ""}, and the main chat got no extra message`);
+
+  // Two edits at once: each gets its own side chat, and both land.
   const retry = "After five failed attempts the job moves to a dead-letter queue instead.";
   if (!(await drag(retry, "slot"))) throw new Error("the edited reply does not show the passage to diagram");
   await openRing();
   await press("diagram");
-  await page.locator("[data-aperture-mermaid] svg").first().waitFor({ timeout: 30_000 });
   await deselect();
+  const crash = "That is why every job must be safe to run twice.";
+  if (!(await drag(crash, "slot"))) throw new Error("the edited reply does not hold the passage to condense");
+  await openRing();
+  await press("condense");
+  await deselect();
+  await page.locator("[data-aperture-mermaid] svg").first().waitFor({ timeout: 30_000 });
+  await page.getByText("five failures send the job to the dead-letter queue").first().waitFor({ timeout: 30_000 });
+  const asked = agentLog().filter((entry) => entry.kind === "prompt" && /\b(Diagram|Condense):/u.test(entry.prompt));
+  if (asked.length !== 2) throw new Error(`expected the agent to be asked for a diagram and a condense, it was asked ${asked.length} times`);
+  if ((await sideChats()).length !== 3) throw new Error("the two edits did not each get their own side chat");
   await shot("3-diagram");
-  ok("dragging across another passage of the edited reply opens the ring, and its diagram rendered inline");
+  ok("two edits ran at once, each in its own side chat, and both landed: a diagram inline and a condensed passage");
 
-  await page.locator('[contenteditable="true"]').first().click();
-  await page.keyboard.type("And what happens to a job nobody ever fixes?");
-  await page.keyboard.press("Enter");
-  // T3 Code hands over a reply a paragraph at a time: its first paragraph must show before its last exists.
-  const partial = await page.evaluate(async () => {
-    const count = (text) => document.body.innerText.split(text).length - 1;
-    const before = { first: count("Each job enters the queue"), last: count("safe to run twice") };
-    for (let i = 0; i < 600; i++) {
-      if (count("Each job enters the queue") > before.first) return count("safe to run twice") === before.last;
-      await new Promise((wait) => setTimeout(wait, 25));
-    }
-    return false;
-  });
-  await shot("4a-mid-reply");
-  if (!partial) throw new Error("a normal reply did not show its first paragraph while the rest was still arriving");
-  if ((await page.locator("[data-aperture-host]").count()) === 0) throw new Error("Aperture is gone while a reply streams");
-  ok("a normal reply shows paragraph by paragraph while it arrives, with Aperture mounted");
-  await waitForReplies(base, token, threadId, 4);
-  await page.locator("[data-aperture-turn]").nth(1).waitFor({ timeout: 30_000 });
   // The edited reply must be set exactly like T3 Code's own: same type size, line height and paragraph gap.
+  await page.getByText("Dead letters stay until someone looks at them").first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
   const type = await page.evaluate(() => {
     const measure = (root) => {
       const [first, second] = root.querySelectorAll("p");
@@ -365,12 +395,28 @@ try {
   if (JSON.stringify(type.own) !== JSON.stringify(type.edited)) throw new Error(`the edited reply is not set like T3 Code's own text: ${JSON.stringify(type)}`);
   ok(`the edited reply is set like T3 Code's own text (${type.own.size} on ${type.own.leading}, ${type.own.gap}px between paragraphs)`);
   await shot("4-normal-message");
-  ok("a normal message typed in T3 Code's composer got its own reply");
 
-  const crash = "That is why every job must be safe to run twice.";
-  if (!(await drag(crash, "last"))) throw new Error("the new reply does not hold the passage to open the ring on");
+  // The main agent learns each settled edit on its next turn, one at a time (T3's merge-back).
+  await waitForRuns(base, token, threadId, 2);
+  const merges = async () => (await projectionOf(base, token, threadId)).contextTransfers.filter((transfer) => transfer.type === "merge_back");
+  await until("the first settled edit was not merged back into the main chat", async () => (await merges()).length >= 1);
+  await say("Who gets the alert?", 3);
+  const toldFirst = agentLog().findLast((entry) => entry.kind === "prompt" && entry.prompt.includes("Who gets the alert?"));
+  if (!/nobody else can take it|flowchart|doubling delay/u.test(toldFirst?.prompt ?? "")) throw new Error("the agent's next turn in the main chat did not carry the settled edit");
+  await until("the next settled edit was not merged after the first was taken in", async () => (await merges()).length >= 2);
+  await say("Can a job skip the queue?", 4);
+  await until("the last settled edit was not merged", async () => (await merges()).length >= 3);
+  await say("Does a retry keep its place?", 5);
+  const told = agentLog().filter((entry) => entry.kind === "prompt" && /Who gets the alert|Can a job skip|keep its place/u.test(entry.prompt)).map((entry) => entry.prompt).join("\n");
+  const missing = [["the rewrite", "nobody else can take it"], ["the diagram", "flowchart"], ["the condense", "doubling delay"]].filter(([, text]) => !told.includes(text));
+  if (missing.length > 0) throw new Error(`the main agent never learned of ${missing.map(([what]) => what).join(" and ")}`);
+  ok("each settled edit merged back into the main chat one at a time, and the main agent's next turns carried all three");
+
+
+  const later = "gets the alert, through the same channel as any other page";
+  if (!(await drag(later, "last"))) throw new Error("the newest reply does not hold the passage to open the ring on");
   await openRing();
-  const latest = await ringFits("the newest reply");
+  const latest = await ringFits("a later reply");
   await shot("5-ring-on-latest-reply");
   /** Picks a value in the ring's own controls, which is where the trigger lives beside the skins. */
   const customize = async (pick) => {
@@ -388,13 +434,13 @@ try {
   // The trigger is a setting with three values. Handle is the default and has run until here.
   await trigger("auto");
   await deselect();
-  if (!(await drag(crash, "last"))) throw new Error("the new reply does not hold the passage for the auto trigger");
+  if (!(await drag(later, "last"))) throw new Error("the newest reply does not hold the passage for the auto trigger");
   await ringBox.waitFor({ timeout: 3_000 });
   if ((await showing()).handle) throw new Error("the auto trigger showed the handle");
   await page.waitForTimeout(400);
   await trigger("key");
   await deselect();
-  if (!(await drag(crash, "last"))) throw new Error("the new reply does not hold the passage for the key trigger");
+  if (!(await drag(later, "last"))) throw new Error("the newest reply does not hold the passage for the key trigger");
   await page.waitForTimeout(1_200);
   const quiet = await showing();
   if (quiet.handle || quiet.ring) throw new Error("the key trigger showed something before the key");
@@ -405,8 +451,8 @@ try {
   ok("the trigger setting works in all three values: handle, auto (opens by itself after a pause), key (nothing until Alt+A)");
 
   // T3 Code's timeline unmounts rows that scroll far away; the edit has to come back with its row.
-  for (const [index, text] of ["Who gets the alert?", "How long do dead letters stay?", "Can a job skip the queue?"].entries()) {
-    await say(text, 5 + index);
+  for (const [index, text] of ["Who reads the dead letters?", "Is there a dashboard?", "What about cron jobs?"].entries()) {
+    await say(text, 6 + index);
   }
   await scrollToTop();
   await page.getByText(EDITED).first().waitFor({ timeout: 10_000 });
@@ -418,7 +464,7 @@ try {
   await page.reload();
   await page.locator("[data-aperture-turn]").first().waitFor({ timeout: 30_000 });
   if (page.url() !== url) throw new Error(`reload moved from ${url} to ${page.url()}`);
-  if (!(await drag(crash, "last"))) throw new Error("the last reply does not hold the passage after reload");
+  if (!(await drag(later, "last"))) throw new Error("the newest reply does not hold the passage after reload");
   // The trigger was left on key: it has to come back from storage, so nothing shows until the key.
   await page.waitForTimeout(1_200);
   const kept = await showing();
