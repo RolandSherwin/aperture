@@ -24,6 +24,17 @@ function collapseWhitespace({ text, offsets }: Projection): Projection {
   return { text: collapsed, offsets: kept };
 }
 
+function withoutWhitespace({ text, offsets }: Projection): Projection {
+  let kept = "";
+  const at: number[] = [];
+  for (let index = 0; index < text.length; index++) {
+    if (/\s/u.test(text[index]!)) continue;
+    kept += text[index];
+    at.push(offsets[index]!);
+  }
+  return { text: kept, offsets: at };
+}
+
 const LINK = /!?\[([^\]\n]*)\]\([^)\n]*\)/gu;
 const LINE_PREFIX = /^[ \t]*(?:(?:#{1,6}|[-*+]|\d+[.)])[ \t]+|>[ \t]?)+/gmu;
 const INLINE_MARKER = /\*+|~~|`+|(?<!\w)_+|_+(?!\w)/gu;
@@ -102,7 +113,11 @@ function locateSpan(raw: string, citedText: string, near: number): Span | null {
   const spaced = findNearest(collapseWhitespace(identityProjection(raw)), needle, near);
   if (spaced) return spaced;
   const plain = findNearest(collapseWhitespace(stripMarkdown(raw)), needle, near);
-  return plain ? widenToMarkdown(raw, plain) : null;
+  if (plain) return widenToMarkdown(raw, plain);
+  // A quote read off the page can lose the break between two blocks ("in time.Next"); compared without
+  // any whitespace it is still found.
+  const bare = findNearest(withoutWhitespace(stripMarkdown(raw)), needle.replace(/\s+/gu, ""), near);
+  return bare ? widenToMarkdown(raw, bare) : null;
 }
 
 const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];

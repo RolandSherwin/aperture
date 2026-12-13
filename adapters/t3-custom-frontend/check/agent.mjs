@@ -34,6 +34,8 @@ const REWRITE =
   "A worker leases the job for thirty seconds and nobody else can take it during that window.\n\nIf the worker finishes, it acknowledges the job, and the queue deletes it.";
 /** A note for Research and Prove: it sits under the passage, which stays as it was. */
 const NOTE = "Checked against the queue's documentation: the doubling delay and the limit of five match the current release.";
+/** A zoom-in on the newest reply, worded apart from every other answer so the check can find it. */
+const NEWEST = "Whoever is on call that week gets the page, in the same tool as every other alert.";
 const CONDENSE = "Failures retry with a doubling delay; five failures send the job to the dead-letter queue.";
 
 /**
@@ -51,6 +53,7 @@ export function replyFor(prompt) {
   // The floor: a model that errors part-way through an edit, after it has already said something.
   if (action && /cannot succeed only delays/u.test(request)) return { before: PREAMBLE, tool: false, text: "", error: "the model is overloaded" };
   if (action === "diagram") return { before: PREAMBLE, tool: true, text: DIAGRAM };
+  if (action === "zoomIn" && /same channel as any other page/u.test(request)) return { before: PREAMBLE, tool: true, text: NEWEST, slow: true };
   if (action === "research" || action === "prove") return { before: PREAMBLE, tool: true, text: NOTE };
   if (action === "condense") return { before: null, tool: false, text: CONDENSE };
   if (action) return { before: PREAMBLE, tool: true, text: REWRITE };

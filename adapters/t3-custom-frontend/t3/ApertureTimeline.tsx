@@ -19,7 +19,7 @@ import { threadEnvironment } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 // @ts-expect-error -- Aperture's bundle ships as plain JavaScript.
-import { foldedTurnIds, mountApertureInT3, splitAperturePrompt } from "./bundle/aperture.js";
+import { foldedTurnIds, mountApertureInT3, shownWhileStreaming, splitAperturePrompt } from "./bundle/aperture.js";
 
 // Aperture takes its ink, surface and accent from T3 Code's theme, so an edited passage reads like the rest.
 const THEME = {
@@ -130,11 +130,13 @@ function readEditChat(id: ThreadId, createdAt: string, projection: Projection): 
   const record = request.context!.records.find((entry) => entry.kind === EDIT_KIND) as { payload?: { prompt?: unknown } };
   const prompt = typeof record.payload?.prompt === "string" ? record.payload.prompt : null;
   if (!prompt) return null;
-  // A reply that ran a tool arrives as several messages: what the agent said before the tool is
-  // work, as T3 shows it, and the last message is the answer.
-  const reply = projection.messages.slice(requestIndex + 1).findLast((message) => message.role === "assistant" && message.text.trim())?.text.trim() ?? "";
   const run = projection.runs.find((entry) => entry.userMessageId === request.id) ?? projection.runs.at(-1);
   const ended = run ? ENDED.has(run.status) : false;
+  // A reply that ran a tool arrives as several messages: what the agent said before the tool is work,
+  // as T3 shows it, and the last message is the answer. While the run goes on, core's rule decides how
+  // much of it stands in the passage.
+  const latest = projection.messages.slice(requestIndex + 1).findLast((message) => message.role === "assistant" && message.text.trim())?.text ?? "";
+  const reply = shownWhileStreaming(latest, ended);
   const settledRunId = run && run.status === "completed" && reply ? run.id : null;
   const failure = ended && !settledRunId ? (FAILED[run!.status] ?? FAILED.failed!) : null;
   // A side chat asks before it acts, so a run can stop on a question only a person can answer.
@@ -156,7 +158,10 @@ function EditChatFeed(props: { environmentId: EnvironmentId; id: ThreadId; creat
 /** The request as the side chat's agent and any person reading it see it: the action, T3's own quote, the reply's form. */
 function editMessage(edit: EditRequest, environmentId: EnvironmentId, threadId: ThreadId, source: string | undefined): string {
   const { marker, citedText } = edit;
-  const fits = citedText.length <= CITATION_MAX && marker.end > marker.start && citedText.trim().length > 0;
+  // T3's quote link points into the message as first written; a quote from a later version of it
+  // (text an earlier edit wrote) goes as a plain blockquote instead.
+  const fits =
+    citedText.length <= CITATION_MAX && marker.end > marker.start && citedText.trim().length > 0 && source?.slice(marker.start, marker.end) === citedText;
   const quote = fits
     ? serializeAssistantCitation({
         version: 1,

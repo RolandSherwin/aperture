@@ -6,13 +6,15 @@ import {
   type ApertureMarkdownSegment,
   streamingApertureEffect,
 } from "@aperture/core";
-import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { APERTURE_LANDED_MS } from "@aperture/core";
 
 import { useApertureHost } from "./ApertureHost";
 import {
   ApertureAttachedCard,
   ApertureEditBar,
   ApertureEditStatus,
+  ApertureHeldLine,
   ApertureWordDiff,
 } from "./ApertureMessageEffects";
 import { ApertureQueuedBadge } from "./ApertureQueuedBadge";
@@ -76,6 +78,30 @@ function ArrivingNote({ arriving, children }: { arriving: boolean; children: Rea
  * One assistant turn, rendered in place: the original text with every applied edit spliced in,
  * a version switcher, a word diff, and attached notes anchored under the passage they cite.
  */
+/**
+ * The edits that finished since the last render: an edit that was working and now has its reply. The
+ * passage marks that instant (`data-aperture-landed`) for a moment, then settles into its quiet bar.
+ */
+function useLanded(effects: ReadonlyArray<ApertureProjectedEffect>, onLanded?: (effect: ApertureProjectedEffect) => void) {
+  const working = useRef(new Set<string>());
+  const [landed, setLanded] = useState<string | null>(null);
+  useEffect(() => {
+    for (const effect of effects) {
+      if (effect.streaming) working.current.add(effect.id);
+      else if (working.current.delete(effect.id) && effect.replyText.trim() && !effect.undone) {
+        setLanded(effect.id);
+        onLanded?.(effect);
+      }
+    }
+  });
+  useEffect(() => {
+    if (!landed) return;
+    const settle = setTimeout(() => setLanded(null), APERTURE_LANDED_MS);
+    return () => clearTimeout(settle);
+  }, [landed]);
+  return landed;
+}
+
 export function TurnEffects({
   turnId,
   originalText,
@@ -83,9 +109,13 @@ export function TurnEffects({
   effects,
   diffing,
   queuedCount,
+  held = [],
   onToggleDiff,
   onUndo,
   onRestore,
+  onLanded,
+  onSendHeld,
+  onCancelHeld,
 }: {
   turnId: string;
   originalText: string;
@@ -93,7 +123,12 @@ export function TurnEffects({
   effects: ReadonlyArray<ApertureProjectedEffect>;
   diffing: boolean;
   queuedCount: number;
+  /** Edits waiting behind one still working on this passage. */
+  held?: ReadonlyArray<{ readonly id: string; readonly label: string; readonly waitingOn: string; readonly stuck?: boolean | undefined }>;
   onToggleDiff: () => void;
+  onLanded?: (effect: ApertureProjectedEffect) => void;
+  onSendHeld?: (id: string) => void;
+  onCancelHeld?: (id: string) => void;
   onUndo: (id: string) => void;
   onRestore: (id: string) => void;
 }) {
@@ -102,6 +137,7 @@ export function TurnEffects({
   const morphing = streamingApertureEffect(effects)?.mode === "replace";
   const frame = useRef<HTMLDivElement>(null);
   const shimmering = useInkEase(frame, morphing);
+  const landed = useLanded(effects, onLanded);
   const replacements = apertureReplacements(effects);
   const snapshots = apertureVersionSnapshots(originalText, replacements);
   const latestVersion = snapshots.length - 1;
@@ -123,8 +159,9 @@ export function TurnEffects({
   return (
     <div
       ref={frame}
-      className="relative -mx-1 -my-0.5 min-w-0 rounded-xl px-1 py-0.5 text-foreground"
+      className={`relative -mx-1 -my-0.5 min-w-0 rounded-xl px-1 py-0.5 text-foreground ${landed ? "animate-aperture-settle motion-reduce:animate-none" : ""}`}
       data-aperture-message={turnId}
+      data-aperture-landed={landed ?? undefined}
       data-aperture-morphing={shimmering ? "true" : undefined}
     >
       {queuedCount > 0 ? (
@@ -157,6 +194,14 @@ export function TurnEffects({
       <div className="mt-2 flex flex-col gap-2" data-aperture-chrome="">
         {diffBase !== undefined ? attached.map(note) : null}
         <ApertureEditStatus effects={effects} onDismiss={onUndo} />
+        {held.map((edit) => (
+          <ApertureHeldLine
+            key={edit.id}
+            edit={edit}
+            onSend={() => onSendHeld?.(edit.id)}
+            onCancel={() => onCancelHeld?.(edit.id)}
+          />
+        ))}
         <ApertureEditBar
           effects={effects}
           version={version}

@@ -34,6 +34,8 @@
   --animate-aperture-reveal: aperture-reveal 1.2s var(--ease-aperture) backwards;
   --animate-aperture-fade: aperture-fade 300ms var(--ease-aperture) backwards;
   --animate-aperture-breathe: aperture-breathe 1.8s ease-in-out infinite;
+  /* The instant an edit lands: the passage glows once and settles, under half a second. */
+  --animate-aperture-settle: aperture-settle 450ms var(--ease-aperture);
   --ease-aperture: cubic-bezier(0.23, 1, 0.32, 1);
   --shadow-aperture-ring:
     0 2px 6px -2px var(--aperture-shadow), 0 14px 32px -14px var(--aperture-shadow),
@@ -66,6 +68,12 @@
     opacity: 0;
     translate: -8px 0;
     scale: 0.94;
+  }
+}
+@keyframes aperture-settle {
+  from {
+    box-shadow: 0 0 0 2px var(--aperture-glow);
+    background-color: color-mix(in srgb, var(--aperture-glow) 35%, transparent);
   }
 }
 @keyframes aperture-morph {

@@ -60,6 +60,8 @@ const DESKTOP_POLICY = [
   "form-action 'self'",
 ].join("; ");
 
+/** Claims that failed but let the run go on, so one round reports every later claim too. */
+const deferred = [];
 const ok = (step) => console.log(`ok   ${step}`);
 const note = (fact) => console.log(`note ${fact}`);
 let server;
@@ -147,10 +149,10 @@ try {
       async ([text, pick, last]) => {
         const locate = (text) => {
           const roots =
-            pick === "slot"
+            pick === "slot" || pick === "last-slot"
               ? [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot).filter(Boolean)
               : [...document.querySelectorAll("[data-aperture-turn] [data-aperture-original]:not([hidden])")];
-          for (const root of pick === "last" ? roots.reverse() : roots) {
+          for (const root of pick === "last" || pick === "last-slot" ? roots.reverse() : roots) {
             const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
               const at = node.textContent.indexOf(text);
@@ -327,18 +329,37 @@ try {
   ok(`the passage shows it is working ${workingAfter} ms after the click`);
   // While the reply is arriving: does it grow in place, and does anything of the request show anywhere?
   const arriving = await page.evaluate(async ([final, turns]) => {
-    const inPlace = () => [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot?.textContent ?? "").join("");
+    // The passage's own words: the shadow root's text without its stylesheet.
+    const inPlace = () =>
+      [...document.querySelectorAll("[data-aperture-slot]")]
+        .map((slot) => [...(slot.shadowRoot?.querySelectorAll("[data-aperture-message]") ?? [])].map((el) => el.textContent ?? "").join(""))
+        .join("");
+    const started = performance.now();
     const lengths = new Set();
+    const seen = [];
+    let firstAlone = false;
     let raw = null;
+    let counted = false;
+    let preamble = false;
     for (let i = 0; i < 1600 && !inPlace().includes(final); i++) {
+      if (!lengths.has(inPlace().length)) seen.push(`${Math.round(performance.now() - started)}ms …${inPlace().slice(-50)}`);
+      firstAlone ||= inPlace().includes("during that window") && !inPlace().includes("the queue deletes it");
       lengths.add(inPlace().length);
+      preamble ||= inPlace().includes("Reading the thread first.");
+      counted ||= [...document.querySelectorAll("[data-aperture-host]")].some((host) => host.shadowRoot?.querySelector("[data-aperture-working-count]"));
       const text = document.body.innerText;
       raw ??= /aperture:v2|t3-citation|Assistant quote|aperture-edit/u.exec(text)?.[0] ?? (document.querySelectorAll("[data-aperture-turn]").length > turns ? "an extra reply row" : null);
       await new Promise((wait) => setTimeout(wait, 25));
     }
-    return { steps: lengths.size, raw };
+    return { steps: lengths.size, raw, counted, preamble, seen, firstAlone };
   }, ["the queue deletes it", turnsBefore]);
   if (arriving.raw) throw new Error(`the edit showed raw on the page while it was arriving: ${arriving.raw}`);
+  if (arriving.preamble) throw new Error("what the agent said before its tool run stood in the passage for a moment; only the answer may");
+  if (!arriving.counted) throw new Error("while the edit worked, nothing quiet said an edit was working");
+  // Done is felt: the passage marks the instant it lands.
+  await until("the passage did not mark the moment the edit landed", () =>
+    page.evaluate(() => [...document.querySelectorAll("[data-aperture-slot]")].some((slot) => slot.shadowRoot?.querySelector("[data-aperture-landed]"))),
+  10_000);
   await page.getByText(EDITED).first().waitFor({ timeout: 30_000 });
   const mainBusy = (await projectionOf(base, token, threadId)).runs.some((run) => run.status === "running");
   if (!mainBusy) throw new Error("the edit landed only after the agent's own turn ended; it should run beside it");
@@ -347,8 +368,18 @@ try {
   await deselect();
   await shot("2-edit-in-place");
   ok("an edit asked while the agent was busy ran beside it and landed in place before the agent finished, and the view stayed put");
-  if (arriving.steps < 3) throw new Error("the edit appeared in one piece; its first paragraph should show in place before its second arrives");
-  ok(`the edit grew in place while its reply was still arriving (${arriving.steps} sizes seen)`);
+  if (!arriving.firstAlone) deferred.push(`the edit appeared in one piece; its first paragraph should show in place before its second arrives (seen: ${arriving.seen.join(" | ")})`);
+  else ok("while it worked a quiet count said so, and the passage marked the moment it landed");
+  ok(`the edit grew in place a paragraph at a time while its reply was still arriving (${arriving.steps} sizes seen)`);
+
+  // The owner's bug: text an edit wrote stays editable forever; the ring must open on it like on any other.
+  if (!(await drag(EDITED, "slot"))) throw new Error("the edited reply does not show the edit's own words");
+  await openRing().catch(() => {
+    throw new Error("the ring does not open on text an earlier edit wrote (an edited passage must stay editable)");
+  });
+  await page.keyboard.press("Escape");
+  await deselect();
+  ok("the ring opens on text an earlier edit wrote, so an edited passage stays editable");
 
   const userTurns = (await projectionOf(base, token, threadId)).messages.filter((message) => message.role === "user").length;
   if (userTurns !== 2) throw new Error(`the main chat holds ${userTurns} user messages; the edit must not add one`);
@@ -490,6 +521,68 @@ try {
 
 
   const later = "gets the alert, through the same channel as any other page";
+  const ringShown = () => showing().then((now) => now.ring);
+  const ringTop = () => ringBox.evaluate((el) => el.getBoundingClientRect().top);
+
+  // The owner's bugs, on the newest reply: a second edit on a passage still working waits behind it with
+  // its own controls, then acts on what the first one wrote; and the newest reply, once edited, still opens the ring.
+  const NEWEST = "Whoever is on call that week gets the page";
+  if (!(await drag(later, "last"))) throw new Error("the newest reply does not hold the passage to zoom into");
+  await openRing();
+  await press("zoomIn");
+  await deselect();
+  if (!(await drag(later, "slot"))) throw new Error("the newest reply's passage is not in place while its edit works");
+  await openRing();
+  await press("condense");
+  await deselect();
+  const heldLine = () => page.evaluate(() => [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot?.querySelector("[data-aperture-held]")?.textContent ?? "").find(Boolean) ?? null);
+  const waiting = await until("a second edit on a passage still working did not show that it waits", heldLine, 5_000);
+  if (!/Condense waits for Zoom in/u.test(waiting) || !/Send now/u.test(waiting) || !/Cancel/u.test(waiting)) throw new Error(`the waiting edit's line is not right: ${waiting}`);
+  await shot("5-held-edit");
+  await page.getByText(NEWEST).first().waitFor({ timeout: 30_000 });
+  await until("the waiting edit never went once the passage was free", async () => (await heldLine()) === null, 15_000);
+  await until("the waiting edit did not act on what the first edit wrote", () =>
+    agentLog().some((entry) => entry.kind === "prompt" && /^Condense:/mu.test(entry.prompt.split("User message:\n").at(-1) ?? "") && entry.prompt.includes("Whoever is on call that week")),
+  15_000);
+  ok("a second edit on a passage still working waited behind it (with Send now and Cancel), then acted on what the first one wrote");
+  await until("the waiting edit did not land on the newest reply", () =>
+    page.evaluate(() => [...document.querySelectorAll("[data-aperture-slot]")].at(-1)?.shadowRoot?.textContent?.includes("five failures send the job")),
+  30_000);
+  await deselect();
+  if (!(await drag("doubling delay", "last-slot"))) throw new Error("the newest reply's edited text is not there to select");
+  await openRing().catch(() => {
+    throw new Error("the ring does not open on the newest reply once it has been edited");
+  });
+  await page.keyboard.press("Escape");
+  await deselect();
+  ok("the ring opens on the newest reply after it has been edited twice");
+
+  // The ring belongs to its selection: it moves with the text, and goes when the text leaves or the window loses focus.
+  if (!(await drag(later, "last"))) throw new Error("an earlier reply does not hold the passage for the ring");
+  await openRing();
+  const before = await ringTop();
+  await page.mouse.move(740, 420);
+  await page.mouse.wheel(0, -120);
+  await page.waitForTimeout(400);
+  if (!(await ringShown())) throw new Error("a small scroll put the ring away; it should move with its text");
+  const followed = (await ringTop()) - before;
+  if (Math.abs(followed) < 40) throw new Error(`the ring stayed put (${Math.round(followed)}px) while its text scrolled`);
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await page.waitForTimeout(300);
+  if (await ringShown()) throw new Error("the ring stayed open after the window lost focus");
+  await deselect();
+  if (!(await drag(later, "last"))) throw new Error("an earlier reply does not hold the passage for the ring");
+  await openRing();
+  for (let i = 0; i < 4; i++) {
+    await page.mouse.wheel(0, -2500);
+    await page.waitForTimeout(200);
+  }
+  await page.waitForTimeout(300);
+  const gone = await showing();
+  if (gone.ring || gone.handle) throw new Error("the ring stayed on screen after its text scrolled away");
+  await deselect();
+  ok(`the ring moved with its text (${Math.round(followed)}px), and went when the window lost focus and when its text scrolled away`);
+
   if (!(await drag(later, "last"))) throw new Error("the newest reply does not hold the passage to open the ring on");
   await openRing();
   const latest = await ringFits("a later reply");
@@ -575,6 +668,7 @@ try {
   ok("reload returns to the thread with the saved key trigger, the dial, the edit and the diagram still there");
 
   if (failures.length > 0) throw new Error(`the page threw: ${failures.join("; ").slice(0, 600)}`);
+  if (deferred.length > 0) throw new Error(deferred.join("\n"));
   console.log(`\nAperture works inside T3 Code. Screenshots: ${shots}`);
 } catch (error) {
   await page?.screenshot({ path: join(shots, "failed.png") }).catch(() => {});
