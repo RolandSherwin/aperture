@@ -7,6 +7,7 @@ import {
   type ApertureRingState,
   type ApertureSelection,
   type ApertureTurnOverlay,
+  apertureTimerRestartCause,
   matchesShortcut,
   ringNext,
 } from "@aperture/core";
@@ -17,6 +18,7 @@ import { ApertureQueueTray } from "./ApertureQueueTray";
 import { APERTURE_HOST_ATTR, APERTURE_TURN_ATTR } from "./domHost";
 import { shadowMountPoint } from "./shadow";
 import { MermaidContext } from "./mermaidBlock";
+import { apertureTrail } from "./pageTrail";
 import { useGT } from "./i18n";
 import { pageCover } from "./pageCover";
 import { placeRing } from "./ringPlacement";
@@ -141,9 +143,34 @@ function RingAtSelection({
   const open = opened !== null;
   const setOpened = (next: { readonly fromHandle: boolean }) => onOpen(next.fromHandle);
 
+  // What stands at the finished selection, as the trigger decides it, goes on the trail.
+  useEffect(() => {
+    if (open) return;
+    if (selection.outside) {
+      apertureTrail.record({ kind: "ring", step: "note", detail: "said the text is a note or diagram and can't be edited" });
+    } else if (trigger === "handle") {
+      apertureTrail.record({ kind: "ring", step: "handle", detail: "handle shown at the end of the selection" });
+    } else {
+      apertureTrail.record({
+        kind: "trigger",
+        step: trigger,
+        detail: trigger === "auto" ? `the ring opens by itself after ${RING_AUTO_PAUSE_MS} ms` : `the ring waits for its key (${keyLabel(openRing)})`,
+      });
+    }
+  }, [trigger, open, passage, selection.outside]);
+
   useEffect(() => {
     if (trigger !== "auto" || open || selection.outside) return;
-    const pause = setTimeout(() => setOpened({ fromHandle: false }), RING_AUTO_PAUSE_MS);
+    const cause = apertureTimerRestartCause(apertureTrail.events());
+    apertureTrail.record(
+      cause === null
+        ? { kind: "timer", step: "started", detail: `the ring opens in ${RING_AUTO_PAUSE_MS} ms` }
+        : { kind: "timer", step: "restarted", detail: `waiting again from zero: ${cause}` },
+    );
+    const pause = setTimeout(() => {
+      apertureTrail.record({ kind: "timer", step: "fired", detail: "the pause ended" });
+      setOpened({ fromHandle: false });
+    }, RING_AUTO_PAUSE_MS);
     return () => clearTimeout(pause);
   }, [trigger, open, passage]);
 
@@ -280,19 +307,53 @@ function RingAtSelection({
   );
 }
 
-function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeof useAperture>; adapter: ApertureDomAdapter }) {
+const CLOSED_BY: Readonly<Record<ApertureRingEvent["type"], "blur" | "scrollOut" | "clickAway" | "escape" | "gone">> = {
+  select: "gone",
+  deselect: "gone",
+  open: "gone",
+  escape: "escape",
+  act: "escape",
+  clickAway: "clickAway",
+  scrollOut: "scrollOut",
+  blur: "blur",
+};
+
+function ApertureSurface({ controller, adapter, canSend }: { controller: ReturnType<typeof useAperture>; adapter: ApertureDomAdapter; canSend: boolean }) {
   const shortcuts = useApertureShortcuts();
   const skinId = useApertureSkinId();
   const { selection } = controller;
   // The ring follows the lifecycle written in core: one state for the page's one selection.
-  const [ring, step] = useReducer((state: ApertureRingState, event: ApertureRingEvent) => ringNext(state, event), APERTURE_RING_START);
+  const [ring, dispatch] = useReducer((state: ApertureRingState, event: ApertureRingEvent) => ringNext(state, event), APERTURE_RING_START);
+  // The last event sent to the ring, and its circumstances in plain words, so a close says what closed it.
+  const cause = useRef<{ readonly event: ApertureRingEvent; readonly detail: string } | null>(null);
+  const step = (event: ApertureRingEvent, detail = "") => {
+    cause.current = { event, detail };
+    dispatch(event);
+  };
+  const before = useRef(ring);
+  useEffect(() => {
+    const was = before.current;
+    before.current = ring;
+    if (ring.kind === "open" && was.kind !== "open") {
+      apertureTrail.record({ kind: "ring", step: "open", detail: ring.fromHandle ? "opened from the handle" : "opened by itself or by its key" });
+    } else if (ring.kind === "none" && was.kind !== "none") {
+      const by = cause.current?.event.type ?? "deselect";
+      const detail = by === "deselect" ? "the selection is gone" : `${by}${cause.current?.detail ? `: ${cause.current.detail}` : ""}`;
+      apertureTrail.record({ kind: "ring", step: "closed", detail, why: { kind: "closed", cause: CLOSED_BY[by] } });
+    }
+  }, [ring]);
   const passage = selection ? passageOf(selection) : null;
   useEffect(() => step(passage ? { type: "select", passage } : { type: "deselect" }), [passage]);
+  // A view that cannot send reads selections but opens no ring; it says so instead.
   useEffect(() => {
-    const blur = () => step({ type: "blur" });
+    if (passage && !canSend) apertureTrail.record({ kind: "ring", step: "off", detail: "this view has no way to send, so no ring opens" });
+  }, [passage, canSend]);
+  useEffect(() => {
+    const blur = () => step({ type: "blur" }, "the window lost focus");
     // A press anywhere but on Aperture's own controls puts the ring away; a new drag then selects anew.
     const press = (event: PointerEvent) => {
-      if (!(event.target instanceof Element && event.target.closest(`[${APERTURE_HOST_ATTR}]`))) step({ type: "clickAway" });
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest(`[${APERTURE_HOST_ATTR}]`)) step({ type: "clickAway" }, `a press on ${target?.tagName.toLowerCase() ?? "the page"}`);
     };
     window.addEventListener("blur", blur);
     document.addEventListener("pointerdown", press, true);
@@ -306,7 +367,10 @@ function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeo
   useEffect(() => {
     if (!anchor) return;
     const pane = anchor.pane ?? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
-    if (anchor.top + anchor.height < pane.top || anchor.top > pane.top + pane.height) step({ type: "scrollOut" });
+    if (anchor.top + anchor.height < pane.top || anchor.top > pane.top + pane.height) {
+      const box = (b: { top: number; height: number }) => `top ${Math.round(b.top)}, height ${Math.round(b.height)}`;
+      step({ type: "scrollOut" }, `selection at ${box(anchor)}, pane at ${box(pane)}`);
+    }
   }, [anchor]);
   const ringAdapter = useMemo(() => {
     const act = (event: ApertureRingEvent) => step(event);
@@ -374,7 +438,7 @@ function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeo
           ),
         ];
       })}
-      {selection && ring.kind !== "none" && ring.passage === passageOf(selection) ? (
+      {canSend && selection && ring.kind !== "none" && ring.passage === passageOf(selection) ? (
         <RingAtSelection
           key={selection.targetId}
           selection={selection}
@@ -459,12 +523,12 @@ function ApertureDock({
   );
 }
 
-export function ApertureRoot({ adapter, options }: { adapter: ApertureDomAdapter; options?: UseApertureOptions }) {
+export function ApertureRoot({ adapter, options, canSend = true }: { adapter: ApertureDomAdapter; options?: UseApertureOptions; canSend?: boolean }) {
   const controller = useAperture(adapter, options);
   return (
     <ApertureHostProvider host={controller.host}>
       <SkinnedRoot>
-        <ApertureSurface controller={controller} adapter={adapter} />
+        <ApertureSurface controller={controller} adapter={adapter} canSend={canSend} />
       </SkinnedRoot>
     </ApertureHostProvider>
   );

@@ -106,6 +106,20 @@ _Avoid_: generic adapter
 The five colours a host gives Aperture: `--aperture-host-ink`, `-surface`, `-accent`, `-signal` and `-danger`. Unset, ink and surface are the page's `CanvasText` and `Canvas` under its `color-scheme`, accent is `#3b82f6`, signal `#ff4b1f` and danger `#dc2626`. Every Aperture colour is mixed from them, except the Skins' metal and glass, which keep their own palette for each scheme through `light-dark()`; Lens lights its one key with signal. Mermaid diagrams get ink, surface and accent resolved to hex, as Mermaid's `themeVariables`. `packages/ui/src/styles.css:114`
 _Avoid_: theme, dark mode, palette
 
+### Diagnosis
+
+**Trail**:
+The page's flight recorder: a ring buffer of plain events about each attempt to open the Ring (the overlay starting, what the host can do, each Selection kept, dropped or lost and why, the Trigger's decision, the auto pause starting, restarting or ending, the Ring opening or closing and why, a crash). It records lengths, ids, reasons and box numbers, never message text. `packages/core/src/trail.ts:59`
+_Avoid_: log, telemetry
+
+**Why line**:
+One quiet line near a finished Selection that got no Ring, saying why in plain words, with a control that copies the last 50 Trail events. A setting in the settings panel turns it off; it is on by default. `packages/ui/src/ApertureTrail.tsx:100`
+_Avoid_: toast, error banner, debug panel
+
+**Build stamp**:
+The commit the T3 bundle was built at, `+changes` when tracked files differed. It shows in the settings panel and heads a copied Trail. `adapters/t3-custom-frontend/vite.config.ts:13`
+_Avoid_: version
+
 ### Replay
 
 **Replay trace**:
@@ -132,7 +146,7 @@ _Avoid_: miss, unrecorded error
 - The Projection reads each user turn for a Marker or a Batch and folds it, with its reply, into the target turn as Effects (`packages/core/src/projection.ts:112`). `ApertureThread` leaves the folded turns out of the thread (`packages/ui/src/ApertureThread.tsx:10`).
 - Applied `replace` Effects are spliced into the original Markdown of their turn (`packages/core/src/projection.ts:211`).
 - `ApertureRoot` asks the Host adapter for a Turn overlay for each edited turn and hides the host's copy of it, and asks again when a host's virtualized list rebuilds or reuses that turn's elements (`packages/ui/src/ApertureRoot.tsx:55`). Nothing shows while a selection is being dragged. Once it is finished a Handle stands where it ends, and the Ring grows out of the Handle on a click or on the ring's key (`packages/ui/src/ApertureRoot.tsx:121`). The Ring's dial is drawn at its Skin's true desktop size whatever the column, and names an action on the curve outside the dial on hover or focus. The dial goes where it covers the least of the page and stays near the Selection's end: the margin beside the column, the space after the reply, or below or above the Selection, never on the Selection or the lines around it, and never outside the host's pane (`packages/ui/src/ringPlacement.ts:40`; what counts as covered: `packages/ui/src/pageCover.ts:18`). `TurnEffects` renders the edited turn there (`packages/ui/src/TurnEffects.tsx:29`).
-- `mountAperture` puts the Ring, the Queue tray and the edit controls in one Shadow DOM host above the page (`packages/ui/src/mount.tsx:22`).
+- `mountAperture` puts the Ring, the Queue tray and the edit controls in one Shadow DOM host above the page, inside an error boundary that records a crash on the Trail and starts the overlay again on the next press or key, beside the Why line (`packages/ui/src/mount.tsx:31`). A view that cannot send still reads Selections and says the Ring is off there (`canSend`).
 - Aperture takes its Host colours from the page: `.aperture-root` reads them, or the page's `CanvasText` and `Canvas` when unset, and mixes every other colour from them (`packages/ui/src/styles.css:114`). A Mermaid card reads them resolved at a probe and re-renders when the scheme flips or the page re-themes `<html>` or `<body>` (`packages/ui/src/mermaidBlock.tsx:73`); `mermaidThemeVariables` turns them into Mermaid's theme (`packages/ui/src/mermaidRenderer.ts:36`).
 - The Ring config holds the Skin id (`packages/core/src/ringStorage.ts:56`), and `resolveApertureSkin` maps it to a Skin (`packages/ui/src/skins/registry.ts:38`).
 - The T3 host is T3 Code's own web app with a small patch: T3 marks each assistant message as a turn with an overlay slot (`adapters/t3-custom-frontend/t3/t3code-v0.1.16.patch`), and a glue file feeds T3's timeline to Aperture (`adapters/t3-custom-frontend/t3/ApertureTimeline.tsx:174`). The glue splits what Aperture sends into its edits (`packages/core/src/codec.ts:279`) and runs each in a T3 side chat of its own: a fork of the thread that asks before acting, sent a plain request with T3's own quote link, with Aperture's request in a context record nobody reads. It folds each side chat's last reply back into the passage it edits (`adapters/t3-custom-frontend/t3/ApertureTimeline.tsx:102`), and hands each settled edit to the main chat's next turn through T3's merge-back, one at a time (`adapters/t3-custom-frontend/t3/ApertureTimeline.tsx:280`). Aperture reaches T3 as one prebuilt bundle (`adapters/t3-custom-frontend/src/entry.ts:19`); `scripts/build-t3.mjs` fetches T3 Code at the pinned tag, applies the patch and runs T3's build.

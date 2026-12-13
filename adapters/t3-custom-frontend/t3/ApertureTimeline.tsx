@@ -333,10 +333,10 @@ export function ApertureTimeline(props: {
     });
   }, [threadRef, mainThread, editThreads, chats, mergeBack, undone]);
 
-  const mounted = useRef<{ setTurns: (turns: ReadonlyArray<Turn>) => void } | null>(null);
+  const mounted = useRef<{ setTurns: (turns: ReadonlyArray<Turn>) => void; noteHost: (host: { threadKnown: boolean }) => void } | null>(null);
   const latest = useRef(turns);
   latest.current = turns;
-  // A timeline with no way to send (a read-only view) shows its edits and opens no ring.
+  // A timeline with no way to send (a read-only view) shows its edits, opens no ring and says so.
   const canSend = props.send !== undefined;
   useEffect(() => {
     for (const [name, value] of Object.entries(THEME)) document.documentElement.style.setProperty(name, value);
@@ -356,6 +356,9 @@ export function ApertureTimeline(props: {
     };
   }, [threadKey, send, canSend]);
   useEffect(() => mounted.current?.setTurns(turns), [turns]);
+  // The trail records whether this timeline knows its thread: without it an edit cannot start.
+  const threadKnown = threadRef !== null;
+  useEffect(() => mounted.current?.noteHost({ threadKnown }), [threadKnown, threadKey, canSend]);
   return (
     <>
       {editThreads.map((shell) => (

@@ -12,5 +12,6 @@ export * from "./redirectPredictor.ts";
 export * from "./ringGeometry.ts";
 export * from "./ringStorage.ts";
 export * from "./shortcuts.ts";
+export * from "./trail.ts";
 export * from "./types.ts";
 export * from "./wordDiff.ts";

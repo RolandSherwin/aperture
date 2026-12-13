@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { ApertureActionForm } from "./ApertureActionForm";
 import { ApertureActionImport } from "./ApertureActionImport";
 import { useApertureHost } from "./ApertureHost";
+import { copyApertureTrail, useApertureBuild, useApertureWhyLineSetting } from "./ApertureTrail";
 import { ApertureShortcutRecorder } from "./ApertureShortcutRecorder";
 import { APERTURE_ICONS } from "./apertureIcons";
 import { useApertureRefusalCopy } from "./apertureRefusalCopy";
@@ -39,7 +40,11 @@ export function ApertureActionManager({
   const gt = useGT();
   const m = useMessages();
   const refusal = useApertureRefusalCopy();
-  const { Button } = useApertureHost().components;
+  const { components, storage } = useApertureHost();
+  const { Button } = components;
+  const build = useApertureBuild();
+  const whyLine = useApertureWhyLineSetting(storage);
+  const [trailCopied, setTrailCopied] = useState(false);
   const dialogRef = useRef<HTMLElement>(null);
   const [mode, setMode] = useState<Mode>("list");
   const [error, setError] = useState<string | null>(null);
@@ -270,6 +275,31 @@ export function ApertureActionManager({
             >
               {gt`Reset all`}
             </Button>
+          </div>
+          <div className="flex flex-col gap-1 border-t border-(--aperture-edge) pt-2 text-xs" data-aperture-diagnostics="">
+            <label className="flex cursor-pointer items-center gap-2 text-(--aperture-ink-muted)">
+              <input
+                type="checkbox"
+                checked={whyLine.on}
+                onChange={(event) => whyLine.set(event.currentTarget.checked)}
+                data-aperture-why-setting=""
+              />
+              {gt`Say why when the ring doesn't open`}
+            </label>
+            <div className="flex items-center gap-1">
+              <span className="me-auto text-(--aperture-ink-muted)" data-aperture-build="">
+                {gt({ context: "{build} is the commit this copy of Aperture was built from" })`Build ${{ build }}`}
+              </span>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                data-aperture-copy-trail=""
+                onClick={() => void copyApertureTrail(build).then(setTrailCopied)}
+              >
+                {trailCopied ? gt`Copied` : gt`Copy what happened`}
+              </Button>
+            </div>
           </div>
         </>
       )}
