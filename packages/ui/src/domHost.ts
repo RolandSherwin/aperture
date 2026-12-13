@@ -73,8 +73,10 @@ export function selectionFromQuote(input: {
   readonly context: string;
   readonly anchor?: ApertureSelection["anchor"];
   readonly outside?: boolean;
+  /** The quote is the markdown's own text, whitespace and all (a whole note), not text read off the page. */
+  readonly verbatim?: boolean;
 }): ApertureSelection | null {
-  const quote = input.quote.replace(/\s+/gu, " ").trim();
+  const quote = input.verbatim ? input.quote.trim() : input.quote.replace(/\s+/gu, " ").trim();
   if (!quote) return null;
   const span = reanchorQuote(input.markdown, { text: quote, start: 0, context: input.context });
   return {
@@ -378,8 +380,14 @@ export function createDomHostAdapter(options: {
         // A plain click, or a slip of a character or two, is not a passage to act on.
         const length = range.toString().trim().length;
         if (length < MIN_SELECTION_LENGTH) return drop("short", `${length} characters selected, ${MIN_SELECTION_LENGTH} needed`);
+        // A finished note or diagram is a passage of its own, edited in place as its reply; one still
+        // being written is named, not refused silently.
+        const note = element?.closest<HTMLElement>("[data-aperture-note]") ?? null;
+        const noteId = note?.getAttribute("data-aperture-note-turn") ?? null;
+        const noteTurn = noteId ? turnsNow.current.find((entry) => (entry.meta?.messageId ?? entry.id) === noteId) : undefined;
+        const outside = note !== null && !noteTurn;
         // Only the turn's own text is quoted: not the host's toolbar beside it, nor Aperture's controls.
-        const textRoot = inOverlay ? (root.querySelector("[data-aperture-message]") ?? root) : (turnEl.querySelector(`[${APERTURE_ORIGINAL_ATTR}]`) ?? turnEl);
+        const textRoot = note ?? (inOverlay ? (root.querySelector("[data-aperture-message]") ?? root) : (turnEl.querySelector(`[${APERTURE_ORIGINAL_ATTR}]`) ?? turnEl));
         const raw = quotedText(range, textRoot);
         const kept = raw.trim().length;
         if (kept < MIN_SELECTION_LENGTH) {
@@ -390,23 +398,24 @@ export function createDomHostAdapter(options: {
         const scope = scopeOf(range, textRoot, raw.replace(/\s+/gu, " ").trim());
         if (options.highlightScope !== false) showScope(doc, scope?.range ?? null);
         const quote = scope?.quote ?? raw.replace(/\s+/gu, " ").trim();
-        // A note or diagram Aperture added is not part of the turn's text: it is named, not refused silently.
-        const outside = Boolean(element?.closest("[data-aperture-note]"));
         const rect = range.getBoundingClientRect();
         const last = [...range.getClientRects()].findLast((line) => line.width > 0) ?? rect;
         const at = spot();
         apertureTrail.record({
           kind: "selection",
           step: ended ? "ended" : "reread",
-          detail: `turn ${turn.id}, ${quote.length} characters quoted${scope ? " (whole scope)" : ""}${outside ? ", in a note" : ""}`,
+          detail: `turn ${turn.id}, ${quote.length} characters quoted${scope ? " (whole scope)" : ""}${outside ? ", in a note still being written" : noteTurn ? `, in note ${noteId}` : ""}`,
           ...(ended && at ? { spot: at } : {}),
         });
+        const target = noteTurn ? { turnId: noteId!, markdown: noteTurn.text } : { turnId: turn.id, markdown: turn.text };
+        // Text a note draws but does not hold (a diagram's labels, drawn from its source) edits the whole note.
+        const whole = noteTurn && !reanchorQuote(noteTurn.text, { text: quote, start: 0, context });
         listener(
           selectionFromQuote({
-            turnId: turn.id,
-            markdown: turn.text,
-            quote,
-            context,
+            ...target,
+            quote: whole ? noteTurn.text : quote,
+            context: whole ? noteTurn.text : context,
+            ...(whole ? { verbatim: true } : {}),
             ...(outside ? { outside: true } : {}),
             anchor: {
               left: rect.left,

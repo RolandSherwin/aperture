@@ -724,6 +724,28 @@ describe("apertureVersionSnapshots", () => {
   });
 });
 
+describe("a note as a passage of its own", () => {
+  it("folds an edit on a finished note and shows the note's new version on the turn it is attached to", () => {
+    const note = "Redis keeps hot keys in memory.";
+    const turns: ApertureTurn[] = [
+      { id: "user-0", role: "user", text: "How does caching work?" },
+      { id: TARGET, role: "assistant", text: "The system deploys a distributed Redis cache." },
+      { id: "user-1", role: "user", text: prompt("zoomIn", "distributed Redis cache", "attach") },
+      { id: "note-r", role: "assistant", text: note },
+      { id: "user-2", role: "user", text: encode("condense", "Condense", { messageId: "note-r", text: "hot keys in memory", start: 12, end: 30 }) },
+      { id: "assistant-3", role: "assistant", text: "the hottest keys" },
+    ];
+    const projection = projectApertureTurns(turns, new Set(), extractCitationText);
+    const attached = projection.effectsByMessageId.get(TARGET)?.[0];
+    expect(attached?.replyText).toBe("Redis keeps the hottest keys.");
+    expect(projection.effectsByMessageId.get("note-r")?.[0]?.citedText).toBe("hot keys in memory");
+    expect([...projection.hiddenTurnIds]).toEqual(["user-1", "note-r", "user-2", "assistant-3"]);
+    // Undoing the note's edit brings the note back as it was written.
+    const undone = projectApertureTurns(turns, new Set(["user-2"]), extractCitationText);
+    expect(undone.effectsByMessageId.get(TARGET)?.[0]?.replyText).toBe(note);
+  });
+});
+
 describe("expandSelectionScope", () => {
   const MARKDOWN = [
     "Intro paragraph.",

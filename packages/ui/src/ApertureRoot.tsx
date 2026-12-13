@@ -196,7 +196,7 @@ function RingAtSelection({
   useEffect(() => {
     if (open) return;
     if (selection.outside) {
-      apertureTrail.record({ kind: "ring", step: "note", detail: "said the text is a note or diagram and can't be edited" });
+      apertureTrail.record({ kind: "ring", step: "note", detail: "said the note is still being written and can't be edited yet" });
     } else if (trigger === "handle") {
       apertureTrail.record({ kind: "ring", step: "handle", detail: "handle shown at the end of the selection" });
     } else {
@@ -311,7 +311,7 @@ function RingAtSelection({
         className="aperture-glass pointer-events-none fixed z-50 rounded-full border border-(--aperture-edge) bg-(--aperture-surface) px-2.5 py-1 text-(--aperture-ink-muted) text-xs shadow-aperture-chip"
         style={{ left: handle.left, top: handle.top + handleSize.height + RING_HANDLE_GAP }}
       >
-        {gt`Notes and diagrams can't be edited in place yet. Select the reply's own text.`}
+        {gt`This part can't be edited in place right now. A note still being written can be edited once it finishes.`}
       </div>
     );
   }

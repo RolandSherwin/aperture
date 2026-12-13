@@ -158,10 +158,19 @@ export function projectApertureTurns(
       effectsByMessageId.set(marker.target, effects);
       chronological.push(effect);
     }
+    // A note's reply is a passage of its own: a later edit can target it, and is folded like any other.
+    if (reply && requests.some(({ marker }) => marker.mode === "attach")) assistantIds.add(messageIdOf(reply));
     for (const hidden of turns.slice(index, end)) hiddenTurnIds.add(hidden.id);
     index = end;
   }
-  return { hiddenTurnIds, effectsByMessageId, effects: chronological };
+  // A note shows its current version: its reply with every applied edit on that reply spliced in.
+  const shown = chronological.map((effect) => {
+    const edits = effect.mode === "attach" && effect.replyId ? effectsByMessageId.get(effect.replyId) : undefined;
+    return edits ? { ...effect, replyText: currentApertureVersion(effect.replyText, edits) } : effect;
+  });
+  const byId = new Map(shown.map((effect) => [effect.id, effect]));
+  for (const [target, effects] of effectsByMessageId) effectsByMessageId.set(target, effects.map((effect) => byId.get(effect.id)!));
+  return { hiddenTurnIds, effectsByMessageId, effects: shown };
 }
 
 export const isAppliedReplace = (effect: ApertureProjectedEffect) =>

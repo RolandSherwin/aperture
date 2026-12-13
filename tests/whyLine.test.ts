@@ -489,3 +489,40 @@ describe("the scope a selection lights before anything is asked", () => {
     }
   });
 });
+
+describe("a finished note is a passage of its own", () => {
+  const NOTE_PAGE = (attr: string) => `
+    <div style="overflow-y:auto"><div data-aperture-turn="a1"><div data-aperture-original="">
+      <p>${SENTENCE}</p>
+      <section data-aperture-note="" ${attr}><header data-aperture-chrome="">Zoom in</header><div><p>Redis keeps hot keys in memory.</p><svg><text>Reads go to the cache</text></svg></div></section>
+    </div></div></div>`;
+  const NOTE: ApertureTurn = { id: "note-r", role: "assistant", text: "Redis keeps hot keys in memory.\n\n```mermaid\nflowchart LR\n  Reads --> Cache\n```" };
+  const read = async (attr: string, pick: () => [Node, number, number]) => {
+    document.body.innerHTML = NOTE_PAGE(attr);
+    const adapter = createDomHostAdapter({ feed: { subscribe: (listener) => (listener([TURN, NOTE]), () => {}) }, send: () => {}, storage: memoryStorage() });
+    const seen: Array<ReturnType<typeof Object> | null> = [];
+    const stop = adapter.subscribeSelection((selection) => seen.push(selection));
+    await advance(0);
+    await drag(...pick());
+    await advance(50);
+    stop();
+    return seen.at(-1) as { targetId: string; text: string; outside?: boolean } | null;
+  };
+  const noteText = () => document.querySelector("section p")!.firstChild!;
+
+  it("a selection in a finished note targets the note's own reply, not the turn it is attached to", async () => {
+    const picked = await read('data-aperture-note-turn="note-r"', () => [noteText(), 12, 30]);
+    expect(picked).toMatchObject({ targetId: "note-r", text: "hot keys in memory" });
+    expect(picked?.outside).toBeUndefined();
+  });
+
+  it("a selection on a diagram's drawn labels edits the whole note, source and all", async () => {
+    const picked = await read('data-aperture-note-turn="note-r"', () => [document.querySelector("svg text")!.firstChild!, 0, 21]);
+    expect(picked).toMatchObject({ targetId: "note-r", text: NOTE.text });
+  });
+
+  it("a note still being written is named as such, not edited", async () => {
+    const picked = await read("", () => [noteText(), 12, 30]);
+    expect(picked?.outside).toBe(true);
+  });
+});
