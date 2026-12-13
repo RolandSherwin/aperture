@@ -63,10 +63,10 @@
   --op-blade-edge: light-dark(rgb(255 255 255 / 0.7), rgb(200 225 255 / 0.55)); --op-blade-shadow: rgb(0 6 16 / 0.55);
   --op-stop: light-dark(#0b1424, #02050a);
   --op-iris-rim: rgb(0 8 20 / 0.55);
-  --op-seg-base: light-dark(rgb(255 255 255 / 0.72), #141b26);
+  --op-seg-base: light-dark(rgb(255 255 255 / 0.86), #141b26);
   --op-seg-base-on: light-dark(#d9eaff, #14406f);
-  --op-seg-rim: light-dark(rgb(60 80 110 / 0.2), rgb(200 222 255 / 0.2));
-  --op-seg-ink: light-dark(rgb(30 40 55 / 0.72), rgb(220 232 245 / 0.72));
+  --op-seg-rim: light-dark(rgb(60 80 110 / 0.26), rgb(200 222 255 / 0.28));
+  --op-seg-ink: light-dark(rgb(30 40 55 / 0.86), rgb(220 232 245 / 0.9));
   --op-seg-ink-on: light-dark(#0b3d78, #fff);
   --op-pencil: radial-gradient(60% 40% at 35% 25%, light-dark(#fff, rgb(255 255 255 / 0.3)), transparent 70%), light-dark(rgb(255 255 255 / 0.6), rgb(20 27 38 / 0.85));
   --op-handle: radial-gradient(60% 50% at 35% 20%, light-dark(#fff, rgb(255 255 255 / 0.14)), transparent 70%), light-dark(rgb(255 255 255 / 0.86), rgb(20 27 38 / 0.86));
@@ -96,9 +96,9 @@
   --op-blade-edge: light-dark(rgb(255 255 255 / 0.8), rgb(165 180 252 / 0.55)); --op-blade-shadow: rgb(0 0 0 / 0.5);
   --op-stop: light-dark(#1b1e2e, #04050a);
   --op-iris-rim: light-dark(rgb(15 23 42 / 0.15), rgb(255 255 255 / 0.12));
-  --op-seg-fill: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.035));
+  --op-seg-fill: light-dark(rgb(255 255 255 / 0.84), rgb(20 22 32 / 0.62));
   --op-seg-edge: light-dark(rgb(15 23 42 / 0.12), rgb(255 255 255 / 0.12));
-  --op-seg-ink: light-dark(rgb(30 34 50 / 0.68), rgb(226 230 245 / 0.62));
+  --op-seg-ink: light-dark(rgb(30 34 50 / 0.84), rgb(226 230 245 / 0.88));
   --op-seg-ink-on: light-dark(#312e81, #fff);
   --op-pencil: light-dark(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.05));
   --op-handle: light-dark(#fff, rgb(255 255 255 / 0.06));
@@ -135,6 +135,8 @@
 .op-icon { transition: scale 200ms var(--ease-aperture); }
 .op-focus { opacity: 0; transform-box: view-box; transform-origin: 200px 200px; transition: rotate 300ms var(--ease-aperture), opacity 200ms; }
 .op-focus[data-active] { opacity: 1; }
+/* Liquid's trail of drops points out to a key's options; a key with none shows its lit drop alone. */
+[data-aperture-skin="liquid"] .op-focus:not([data-fanned]) { opacity: 0; }
 
 /* The iris opens a little under the pointer: the hub is where you ask. */
 .op-blades { transform-box: view-box; transform-origin: 200px 200px; transition: rotate 420ms var(--ease-aperture); }
@@ -144,6 +146,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .op-focus, .op-blades, .op-icon, .op-glide, .op-seg path, .op-seg-text, [data-aperture-skin] .op-on, [data-aperture-skin] .op-off { transition: none; }
+  .op-seg { animation: none; }
 }
 
 /* ── The outer arc: the key's name, its options, the pencil ── */
@@ -171,7 +174,9 @@
 [data-aperture-skin="lens"] .op-glide-in { stroke: var(--op-accent); stroke-width: 1.6; }
 [data-aperture-skin="liquid"] .op-glide-out { stroke: rgb(255 255 255 / 0.55); stroke-width: 1; }
 [data-aperture-skin="frost"] .op-glide-out { stroke: var(--op-accent-hi); stroke-opacity: 0.8; stroke-width: 1; }
-.op-seg { transition: scale 150ms var(--ease-aperture); }
+/* The whole arc arrives at once: a staggered arc read as half mounted under a fast hover. */
+.op-seg { transition: scale 150ms var(--ease-aperture); animation: op-seg-in 90ms var(--ease-aperture) both; }
+@keyframes op-seg-in { from { opacity: 0; } }
 .op-seg:active { scale: 0.97; }
 
 [data-aperture-skin="lens"] .op-seg .op-seg-band { fill: color-mix(in srgb, var(--op-seg-from) 55%, var(--op-seg-to)); stroke: var(--op-seg-edge); }

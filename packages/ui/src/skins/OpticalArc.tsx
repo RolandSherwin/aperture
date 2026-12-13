@@ -13,6 +13,8 @@ import { DIAL_PX, arcPath, bandBounds, bandPath, keyGlyph, lowerHalf, polar, tex
 const R = DIAL_PX / 2;
 const ARC_INNER = R + 9;
 export const ARC_OUTER = ARC_INNER + 22;
+/** How far the arc and its curved labels reach past the dial's edge, with a little air: ring placement keeps this clear. */
+export const ARC_REACH = ARC_OUTER - R + 5;
 const ARC_MID = (ARC_INNER + ARC_OUTER) / 2;
 const SEGMENT_PADDING = 22;
 const SEGMENT_GAP = 1.4;
@@ -26,6 +28,11 @@ const REACH = 8;
 /** The glide marks' radii: the inner groove (Lens) and the outer rim (Liquid, Frost). */
 const GLIDE_IN = ARC_INNER + 2.5;
 const GLIDE_OUT = ARC_OUTER - 1;
+/** The key's name is tracked wider than the options (optical.css, .op-label). */
+const LABEL_TRACKING = 0.12;
+/** Half the curve the key's name is laid on, at the least: the text is centred on it, so a long
+    curve never clips, and SVG drops any glyph that falls off a short one. */
+const LABEL_PATH_HALF = 28;
 
 type Petal = ApertureRingController["primaryPetals"][number];
 interface Segment {
@@ -45,7 +52,7 @@ function floorShift(angle: number, from: number, to: number) {
 export function opticalArcLayout(angle: number, label: string, options: ReadonlyArray<string>) {
   const widths = options.map((option) => textDegrees(option, ARC_MID, SEGMENT_PADDING));
   const total = widths.reduce((sum, width) => sum + width, 0) + SEGMENT_GAP * Math.max(0, options.length - 1);
-  const labelSpan = textDegrees(label, ARC_MID);
+  const labelSpan = textDegrees(label, ARC_MID, 0, LABEL_TRACKING);
   const pencilSpan = (PENCIL_SIZE / ARC_MID) * (180 / Math.PI);
   const reach = options.length > 0 ? total / 2 + SPACING + Math.max(labelSpan, pencilSpan) : labelSpan / 2 + SPACING + pencilSpan;
   const centre = angle + floorShift(angle, angle - reach, angle + reach);
@@ -58,11 +65,19 @@ export function opticalArcLayout(angle: number, label: string, options: Readonly
   });
   const labelAt = options.length > 0 ? start - SPACING - labelSpan / 2 : centre - pencilSpan / 2 - SPACING / 2;
   const pencilAt = options.length > 0 ? start + total + SPACING + pencilSpan / 2 : labelAt + labelSpan / 2 + SPACING + pencilSpan / 2;
-  return { segments, label: { from: labelAt - labelSpan / 2, to: labelAt + labelSpan / 2 }, pencil: polar(ARC_MID, pencilAt, R), span: { from: start, to: start + total } };
+  const pathHalf = Math.max(LABEL_PATH_HALF, labelSpan / 2 + 4);
+  return {
+    segments,
+    label: { from: labelAt - labelSpan / 2, to: labelAt + labelSpan / 2 },
+    labelPath: { from: labelAt - pathHalf, to: labelAt + pathHalf },
+    pencil: polar(ARC_MID, pencilAt, R),
+    pencilAt,
+    span: { from: start, to: start + total },
+  };
 }
 
 /** The signed shortest turn from `from` to `to`, in degrees. */
-const turnTo = (from: number, to: number) => ((((to - from) % 360) + 540) % 360) - 180;
+export const turnTo = (from: number, to: number) => ((((to - from) % 360) + 540) % 360) - 180;
 
 /**
  * The option an angle points at: the segment it falls in, else the nearest one within REACH
@@ -130,7 +145,7 @@ export function OpticalArc({
   return (
     <div className="op-arc pointer-events-none absolute inset-0 z-30">
       <svg aria-hidden="true" className="absolute inset-0 size-full overflow-visible">
-        <path id={`${prefix}-label`} d={arcPath(ARC_MID, layout.label.from, layout.label.to, { center: R, reverse: labelLower })} fill="none" />
+        <path id={`${prefix}-label`} data-aperture-ring-label-path="" d={arcPath(ARC_MID, layout.labelPath.from, layout.labelPath.to, { center: R, reverse: labelLower })} fill="none" />
         <text key={petal.id} data-aperture-ring-label="" className="op-label animate-aperture-fade motion-reduce:animate-none" dominantBaseline="central">
           <textPath href={`#${prefix}-label`} startOffset="50%" textAnchor="middle">
             <tspan>{petal.label}</tspan>
@@ -152,8 +167,8 @@ export function OpticalArc({
                 type="button"
                 aria-label={option}
                 data-on={lit === index ? "" : undefined}
-                className="op-seg pointer-events-auto absolute animate-aperture-chip outline-none motion-reduce:animate-none"
-                style={{ ...box, clipPath: `path("${bandPath(ARC_INNER - 1, ARC_OUTER + 1, from - 0.3, to + 0.3, at)}")`, animationDelay: `${index * 25}ms` }}
+                className="op-seg pointer-events-auto absolute outline-none"
+                style={{ ...box, clipPath: `path("${bandPath(ARC_INNER - 1, ARC_OUTER + 1, from - 0.3, to + 0.3, at)}")` }}
                 onFocus={() => {
                   onLight(index);
                   ring.holdFan();
@@ -179,10 +194,13 @@ export function OpticalArc({
           })}
         </div>
       ) : null}
-      <svg aria-hidden="true" data-aperture-glide={glide ? lit : undefined} className="pointer-events-none absolute inset-0 size-full overflow-visible">
-        <GlideMark className="op-glide op-glide-in" radius={GLIDE_IN} segment={glide} />
-        <GlideMark className="op-glide op-glide-out" radius={GLIDE_OUT} segment={glide} />
-      </svg>
+      {/* Only while an option is lit: a key with no options leaves nothing on the rim. */}
+      {glide ? (
+        <svg aria-hidden="true" data-aperture-glide={lit} className="pointer-events-none absolute inset-0 size-full overflow-visible">
+          <GlideMark className="op-glide op-glide-in" radius={GLIDE_IN} segment={glide} />
+          <GlideMark className="op-glide op-glide-out" radius={GLIDE_OUT} segment={glide} />
+        </svg>
+      ) : null}
       <button
         type="button"
         aria-label={gt`Edit ${{ petal: petal.label }} action`}

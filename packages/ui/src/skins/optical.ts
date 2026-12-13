@@ -66,8 +66,11 @@ export const spokes = (inner: number, outer: number, step: number, start = 0, sk
       return { angle, x1: from.x, y1: from.y, x2: to.x, y2: to.y };
     });
 
-/** A text label's angular width on an arc of `radius`, for 10px mono capitals. */
-export const textDegrees = (text: string, radius: number, padding = 0) => ((text.length * 6.6 + padding) / radius) * (180 / Math.PI);
+/** A 10px mono capital's advance, in pixels, before letter spacing. */
+const MONO_ADVANCE = 6.1;
+/** A text label's angular width on an arc of `radius`, for 10px mono capitals tracked by `tracking` em. */
+export const textDegrees = (text: string, radius: number, padding = 0, tracking = 0.06) =>
+  ((text.length * (MONO_ADVANCE + 10 * tracking) + padding) / radius) * (180 / Math.PI);
 
 /** True on the lower half of the dial, where arc text runs backwards to stay upright. */
 export const lowerHalf = (degrees: number) => Math.cos((degrees * Math.PI) / 180) < 0;

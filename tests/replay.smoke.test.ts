@@ -248,6 +248,101 @@ const polarSweep = async (replay: Replay) => {
   await page.mouse.move(5, 5);
 };
 
+/** The open ring's dial centre, and a mover in polar terms round it (degrees clockwise from twelve). */
+async function dialPolar(replay: Replay) {
+  await playUntil(replay.page, ringIsOpen);
+  await settled(replay);
+  const { page } = replay;
+  const ring = page.locator("[data-aperture-ring-anchor]");
+  const box = (await ring.locator("[data-aperture-dial-centre]").boundingBox())!;
+  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const point = (radius: number, degrees: number) => {
+    const angle = (degrees * Math.PI) / 180;
+    return { x: centre.x + radius * Math.sin(angle), y: centre.y - radius * Math.cos(angle) };
+  };
+  const petals = await ring.locator("[data-aperture-petal]").evaluateAll((keys) => keys.map((key) => key.getAttribute("data-aperture-petal")!));
+  const step = 360 / petals.length;
+  const angleOf = (id: string) => petals.indexOf(id) * step;
+  const lit = () => ring.locator("[data-aperture-petal][data-active]").getAttribute("data-aperture-petal");
+  const hover = async (id: string) => {
+    // Focus lights the key first: a pointer hop from a fanned key toward its arc waits out the aim
+    // grace, and the page's clock is paused while a test drives the ring.
+    await ring.locator(`[data-aperture-petal="${id}"]`).focus();
+    const { x, y } = point(45, angleOf(id));
+    await page.mouse.move(x, y);
+    expect(await lit(), `hovering ${id}`).toBe(id);
+  };
+  return { page, ring, centre, point, petals, angleOf, lit, hover };
+}
+
+/**
+ * Menu aim: from a key's well straight out to each of its options, the way a hand moves, crossing
+ * the neighbouring keys' sectors on the way. The key must hold, its fan must stay mounted, and the
+ * option the line ends on must light.
+ */
+const straightToOptions = async (replay: Replay) => {
+  const { page, ring, centre, hover, lit } = await dialPolar(replay);
+  let tried = 0;
+  for (const [id, name] of [
+    ["redirect", "Redirect"],
+    ["diagram", "Diagram"],
+  ] as const) {
+    await hover(id);
+    const group = ring.getByRole("group", { name: `${name} options` });
+    if (id === "diagram") await group.waitFor({ timeout: 2_000 });
+    // Redirect's options come from the passage; a trace whose passage offers none has nothing to aim at.
+    if ((await group.count()) === 0) continue;
+    await settled(replay);
+    const options = await group.locator(".op-seg").evaluateAll((segs) => segs.map((seg) => seg.getAttribute("aria-label")!));
+    for (const option of options) {
+      await hover(id);
+      await group.waitFor({ timeout: 2_000 });
+      // The option's angle, read from its curved text's middle, and a point in the corridor there.
+      const target = await group.locator(`.op-seg[aria-label="${option}"] textPath`).evaluate((path) => {
+        const text = path.closest("text")!;
+        const box = text.getBoundingClientRect();
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      });
+      const angle = Math.atan2(target.x - centre.x, -(target.y - centre.y));
+      const end = { x: centre.x + 90 * Math.sin(angle), y: centre.y - 90 * Math.cos(angle) };
+      await page.mouse.move(end.x, end.y, { steps: 14 });
+      expect(await lit(), `${name} -> ${option}: the key switched on the way`).toBe(id);
+      expect(await group.count(), `${name} -> ${option}: the fan dropped`).toBe(1);
+      expect(await group.locator(".op-seg[data-on]").getAttribute("aria-label"), `${name} -> ${option}`).toBe(option);
+      tried += 1;
+    }
+  }
+  expect(tried).toBeGreaterThanOrEqual(4);
+  await page.mouse.move(5, 5);
+};
+
+/**
+ * Every key's curved name is laid on a curve longer than the text, so SVG drops no glyph at either
+ * end; a key with no options leaves no glide mark on the rim.
+ */
+const labelsWholeNoOrphans = async (replay: Replay) => {
+  const { page, ring, petals, hover } = await dialPolar(replay);
+  expect(petals.length).toBe(6);
+  for (const id of petals) {
+    await hover(id);
+    await settled(replay);
+    const fit = await ring.locator("[data-aperture-ring-label]").evaluate((text) => {
+      const svg = text.ownerSVGElement!;
+      const path = svg.querySelector<SVGPathElement>("[data-aperture-ring-label-path]")!;
+      return { text: text.textContent, length: (text as SVGTextContentElement).getComputedTextLength(), room: path.getTotalLength() };
+    });
+    expect(fit.length, `"${fit.text}" fits its curve`).toBeGreaterThan(0);
+    expect(fit.length, `"${fit.text}" is ${fit.length}px on a ${fit.room}px curve`).toBeLessThan(fit.room - 4);
+    const fanned = await ring.locator('[role="group"]').count();
+    if (fanned === 0) {
+      expect(await ring.locator("[data-aperture-glide]").count(), `${id} has no options, so no glide mark`).toBe(0);
+      expect(await ring.locator(".op-glide").count(), `${id}: an orphan glide stroke`).toBe(0);
+    }
+  }
+  for (const id of ["prove", "research"]) expect(petals).toContain(id);
+  await page.mouse.move(5, 5);
+};
+
 const overlay = '[data-aperture-turn="turn-2"] [data-aperture-slot]';
 const turn = '[data-aperture-turn="turn-2"]';
 const diagramSvg = `${overlay} [data-aperture-mermaid="rendered"] svg`;
@@ -329,6 +424,14 @@ describe.each<Scheme>(["light", "dark"])("replay page in the %s scheme (run `npm
 
   it.each(["lens", "liquid", "frost"])("tracks the pointer round the %s ring and along its option arc", async (skin) => {
     await played("diagram", scheme, async () => {}, { skin, midway: polarSweep });
+  }, 90_000);
+
+  it.each(["lens", "liquid", "frost"])("keeps the key and its fan on a straight line out to each option in the %s skin", async (skin) => {
+    await played("diagram", scheme, async () => {}, { skin, midway: straightToOptions });
+  }, 90_000);
+
+  it.each(["lens", "liquid", "frost"])("names every key whole, with no orphan glide mark, in the %s skin", async (skin) => {
+    await played("diagram", scheme, async () => {}, { skin, midway: labelsWholeNoOrphans });
   }, 90_000);
 
   it.each(["lens", "liquid", "frost"])("shows a legible Ring label in the %s skin", async (skin) => {

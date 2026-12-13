@@ -20,6 +20,7 @@ import { MermaidContext } from "./mermaidBlock";
 import { useGT } from "./i18n";
 import { pageCover } from "./pageCover";
 import { placeRing } from "./ringPlacement";
+import { ARC_REACH } from "./skins/OpticalArc";
 import { keyGlyph } from "./skins/optical";
 import { TurnEffects } from "./TurnEffects";
 import { type ApertureDomAdapter, type UseApertureOptions, useAperture } from "./useAperture";
@@ -27,8 +28,8 @@ import { useApertureShortcuts, useApertureSkinId } from "./useApertureStorage";
 import { useApertureTimelineShortcuts } from "./useApertureTimelineShortcuts";
 
 const RING_MARGIN = 12;
-/** The handle is a pill one line of the selected text tall, holding the iris, the skin's dot and the ring's key; this is how much wider than tall it is. */
-const RING_HANDLE_ASPECT = 2.9;
+/** The handle: a pill holding the iris, the skin's dot and the ring's key, readable at a glance whatever the chat's text size. */
+const RING_HANDLE = { width: 64, height: 22, font: 10.5 };
 /** The iris on the handle: six blade lines inside a ring. */
 const HANDLE_BLADES = Array.from({ length: 6 }, (_, index) => {
   const at = (radius: number, degrees: number) => [12 + radius * Math.sin((degrees * Math.PI) / 180), 12 - radius * Math.cos((degrees * Math.PI) / 180)];
@@ -169,11 +170,11 @@ function RingAtSelection({
 
   const anchor = selection.anchor ?? { left: RING_MARGIN, top: RING_MARGIN, width: 0, height: 0 };
   const focus = anchor.focus ?? { left: anchor.left + anchor.width, top: anchor.top, height: anchor.height };
-  // The handle stands just past the end of the selection, one line of its text tall, kept in the window.
-  const handleSize = { width: Math.round(focus.height * RING_HANDLE_ASPECT), height: focus.height };
+  // The handle stands just past the end of the selection, centred on its line, kept in the window.
+  const handleSize = { width: RING_HANDLE.width, height: RING_HANDLE.height };
   const handle = {
     left: Math.max(RING_MARGIN, Math.min(focus.left + RING_HANDLE_GAP, window.innerWidth - RING_MARGIN - handleSize.width)),
-    top: focus.top,
+    top: focus.top + (focus.height - handleSize.height) / 2,
   };
 
   const box = useRef<HTMLDivElement>(null);
@@ -207,7 +208,7 @@ function RingAtSelection({
         role="status"
         data-aperture-outside=""
         className="aperture-glass pointer-events-none fixed z-50 rounded-full border border-(--aperture-edge) bg-(--aperture-surface) px-2.5 py-1 text-(--aperture-ink-muted) text-xs shadow-aperture-chip"
-        style={{ left: handle.left, top: handle.top + focus.height + RING_HANDLE_GAP }}
+        style={{ left: handle.left, top: handle.top + handleSize.height + RING_HANDLE_GAP }}
       >
         {gt`Notes and diagrams can't be edited in place yet. Select the reply's own text.`}
       </div>
@@ -222,20 +223,20 @@ function RingAtSelection({
         aria-label={label}
         title={`${label} (${keyLabel(openRing)})`}
         className="pointer-events-auto fixed z-50 flex animate-aperture-bloom cursor-pointer items-center justify-center gap-[0.32em] rounded-full border border-(--aperture-edge) bg-(--aperture-surface) p-0 text-(--aperture-ink) shadow-aperture-chip transition-[scale] duration-150 ease-(--ease-aperture) hover:scale-105 focus-visible:scale-105 motion-reduce:animate-none"
-        style={{ left: handle.left, top: handle.top, ...handleSize, fontSize: focus.height * 0.46 }}
+        style={{ left: handle.left, top: handle.top, ...handleSize, fontSize: RING_HANDLE.font }}
         data-aperture-handle=""
         // A press on the handle must not take the selection it stands for.
         onPointerDown={(event) => event.preventDefault()}
         onClick={() => setOpened({ fromHandle: true })}
       >
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[1.4em] shrink-0 fill-none stroke-current" strokeWidth={1.6}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3 shrink-0 fill-none stroke-current" strokeWidth={1.8}>
           <circle cx={12} cy={12} r={10} className="opacity-75" />
           {HANDLE_BLADES.map((blade) => (
             <line key={blade.x1} {...blade} strokeWidth={1.3} className="opacity-60" />
           ))}
         </svg>
         <span data-aperture-handle-dot="" className="size-[0.42em] shrink-0 rounded-full bg-(--aperture-signal)" />
-        <span className="font-mono text-[0.92em] leading-none opacity-70">{keyGlyph(openRing)}</span>
+        <span className="font-mono leading-none opacity-80">{keyGlyph(openRing)}</span>
       </button>
     );
   }
@@ -250,6 +251,7 @@ function RingAtSelection({
     ...sizes,
     viewport,
     margin: RING_MARGIN,
+    reach: ARC_REACH,
     covered: (spot) => pageCover(document, spot),
   });
   const growFrom = opened?.fromHandle
