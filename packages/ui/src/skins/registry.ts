@@ -2,6 +2,18 @@ import { msg } from "../i18n";
 import { createElement } from "react";
 
 import { DefaultSkin } from "./DefaultSkin";
+import {
+  BloomSkin,
+  CapsuleSkin,
+  FrostSkin,
+  IrisSkin,
+  LineSkin,
+  LiquidSkin,
+  MatteSkin,
+  PrismSkin,
+  SmokeSkin,
+  TypeSkin,
+} from "./LookSkins";
 import { HaloSkin } from "./HaloSkin";
 import { LensSkin } from "./LensSkin";
 import { MicroSkin } from "./MicroSkin";
@@ -39,6 +51,76 @@ const SKINS: Readonly<Record<ApertureSkinId, ApertureRingSkin>> = {
     name: msg({ context: "ring skin name, the smallest look" })`Micro`,
     summary: msg`A compact icon-only dial that names the hovered action beside it.`,
     render: (props) => createElement(MicroSkin, props),
+  },
+  frost: {
+    id: "frost",
+    name: msg({ context: "ring skin name" })`Frost`,
+    summary: msg`One frosted disc with a hairline edge.`,
+    box: { width: 132, height: 132 },
+    render: (props) => createElement(FrostSkin, props),
+  },
+  liquid: {
+    id: "liquid",
+    name: msg({ context: "ring skin name" })`Liquid`,
+    summary: msg`Clear glass beads with a bright rim.`,
+    box: { width: 148, height: 148 },
+    render: (props) => createElement(LiquidSkin, props),
+  },
+  smoke: {
+    id: "smoke",
+    name: msg({ context: "ring skin name" })`Smoke`,
+    summary: msg`A dark smoked-glass dial in either theme.`,
+    box: { width: 136, height: 136 },
+    render: (props) => createElement(SmokeSkin, props),
+  },
+  capsule: {
+    id: "capsule",
+    name: msg({ context: "ring skin name" })`Capsule`,
+    summary: msg`A horizontal frosted pill of keys.`,
+    box: { width: 240, height: 44 },
+    render: (props) => createElement(CapsuleSkin, props),
+  },
+  matte: {
+    id: "matte",
+    name: msg({ context: "ring skin name" })`Matte`,
+    summary: msg`Raised paper keys, no glass.`,
+    box: { width: 120, height: 120 },
+    render: (props) => createElement(MatteSkin, props),
+  },
+  line: {
+    id: "line",
+    name: msg({ context: "ring skin name" })`Line`,
+    summary: msg`One hairline circle, nothing filled.`,
+    box: { width: 116, height: 116 },
+    render: (props) => createElement(LineSkin, props),
+  },
+  iris: {
+    id: "iris",
+    name: msg({ context: "ring skin name" })`Iris`,
+    summary: msg`Six frosted aperture blades.`,
+    box: { width: 116, height: 116 },
+    render: (props) => createElement(IrisSkin, props),
+  },
+  bloom: {
+    id: "bloom",
+    name: msg({ context: "ring skin name" })`Bloom`,
+    summary: msg`A dot cluster that blooms under the pointer.`,
+    box: { width: 76, height: 76 },
+    render: (props) => createElement(BloomSkin, props),
+  },
+  type: {
+    id: "type",
+    name: msg({ context: "ring skin name" })`Type`,
+    summary: msg`The actions as words, nothing else.`,
+    box: { width: 220, height: 128 },
+    render: (props) => createElement(TypeSkin, props),
+  },
+  prism: {
+    id: "prism",
+    name: msg({ context: "ring skin name" })`Prism`,
+    summary: msg`A glass orb with a spectral rim.`,
+    box: { width: 172, height: 172 },
+    render: (props) => createElement(PrismSkin, props),
   },
 };
 

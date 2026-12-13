@@ -1,0 +1,202 @@
+/* The ten study looks. Each block dresses the ring, the handle ([data-aperture-handle]) and the
+   edited turn's bar ([data-aperture-message] .aperture-glass) under one [data-aperture-skin] id.
+   Unlayered, so it sits over the utilities. Every colour is mixed from the host's ink and surface. */
+
+.aperture-root {
+  --lk-hair: color-mix(in srgb, var(--aperture-ink) 13%, transparent);
+  --lk-hair-soft: color-mix(in srgb, var(--aperture-ink) 8%, transparent);
+  --lk-shade: color-mix(in srgb, var(--aperture-shade) 50%, transparent);
+  --lk-halo: var(--aperture-surface);
+  --lk-sheen: linear-gradient(180deg, color-mix(in srgb, white 9%, transparent), transparent 55%);
+}
+
+.lk-halo { filter: drop-shadow(0 0 1.5px var(--lk-halo)) drop-shadow(0 0 3px var(--lk-halo)); }
+
+/* A label chip's shared shape; each look recolours it. */
+[data-aperture-look-label] { height: 26px; padding: 0 4px 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500; letter-spacing: -0.1px; }
+[data-aperture-look-label] > button { width: 20px; height: 20px; }
+
+/* Handles: every look overrides the default dot's inline size. */
+.aperture-root[data-aperture-skin] [data-aperture-handle] { transition: scale 150ms var(--ease-aperture), opacity 150ms; }
+
+/* ── 1 Frost ─────────────────────────────────────────────────────────────── */
+.lk-frost-disc, .lk-frost-label, [data-aperture-skin="frost"] [data-aperture-handle], [data-aperture-skin="frost"] [data-aperture-message] .aperture-glass {
+  background: var(--lk-sheen), color-mix(in srgb, var(--aperture-surface) 62%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: inset 0 0 0 0.5px var(--lk-hair), inset 0 1px 0 color-mix(in srgb, white 12%, transparent), 0 10px 28px -12px var(--lk-shade);
+  border: 0;
+}
+.lk-frost-key { color: var(--aperture-ink-muted); transition: background-color 150ms, color 150ms, scale 150ms; }
+.lk-frost-key[data-active], .lk-frost-key:focus-visible { color: var(--aperture-ink); background: color-mix(in srgb, var(--aperture-ink) 9%, transparent); }
+.lk-frost-key:active { scale: 0.92; }
+.lk-frost-hub { background: color-mix(in srgb, var(--aperture-ink) 5%, transparent); box-shadow: inset 0 0 0 0.5px var(--lk-hair-soft); }
+.lk-frost-hub:hover { background: color-mix(in srgb, var(--aperture-ink) 10%, transparent); }
+.lk-frost-label { color: var(--aperture-ink); }
+[data-aperture-skin="frost"] [data-aperture-handle] { width: 14px !important; height: 14px !important; }
+[data-aperture-skin="frost"] [data-aperture-handle] > span { width: 4px; height: 4px; background: var(--aperture-ink-muted); }
+
+/* ── 2 Liquid ────────────────────────────────────────────────────────────── */
+.lk-liquid-bead, [data-aperture-skin="liquid"] [data-aperture-handle], [data-aperture-skin="liquid"] [data-aperture-message] .aperture-glass {
+  background:
+    radial-gradient(120% 90% at 30% 12%, color-mix(in srgb, white 30%, transparent), transparent 42%),
+    radial-gradient(90% 60% at 50% 110%, color-mix(in srgb, white 14%, transparent), transparent 60%),
+    color-mix(in srgb, var(--aperture-surface) 18%, transparent);
+  -webkit-backdrop-filter: blur(2px) saturate(190%) brightness(1.08) contrast(1.05);
+  backdrop-filter: blur(2px) saturate(190%) brightness(1.08) contrast(1.05);
+  box-shadow:
+    inset 0 1px 1px color-mix(in srgb, white 70%, transparent),
+    inset 0 -1px 1px color-mix(in srgb, white 28%, transparent),
+    inset 0 0 0 0.5px color-mix(in srgb, white 30%, transparent),
+    inset 0 -10px 14px -10px color-mix(in srgb, white 30%, transparent),
+    0 0 0 0.5px var(--lk-hair-soft),
+    0 6px 14px -6px var(--lk-shade);
+  border: 0;
+}
+.lk-liquid-bead { color: var(--aperture-ink); transition: scale 200ms var(--ease-aperture); }
+.lk-liquid-bead[data-active], .lk-liquid-bead:focus-visible { scale: 1.14; }
+.lk-liquid-bead:active { scale: 0.94; }
+.lk-liquid-label {
+  color: var(--aperture-ink);
+  background: color-mix(in srgb, var(--aperture-surface) 55%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(180%);
+  backdrop-filter: blur(10px) saturate(180%);
+  box-shadow: inset 0 1px 0.5px color-mix(in srgb, white 45%, transparent), inset 0 0 0 0.5px color-mix(in srgb, white 22%, transparent), 0 6px 14px -8px var(--lk-shade);
+}
+[data-aperture-skin="liquid"] [data-aperture-handle] { width: 16px !important; height: 16px !important; }
+[data-aperture-skin="liquid"] [data-aperture-handle] > span { display: none; }
+[data-aperture-skin="liquid"] [data-aperture-message] .aperture-glass { -webkit-backdrop-filter: blur(8px) saturate(180%); backdrop-filter: blur(8px) saturate(180%); background-color: color-mix(in srgb, var(--aperture-surface) 50%, transparent); }
+
+/* ── 3 Smoke ─────────────────────────────────────────────────────────────── */
+[data-aperture-skin="smoke"] { --lk-smoke: rgb(14 15 18 / 0.76); --lk-smoke-ink: rgb(236 237 240); --lk-smoke-hair: rgb(255 255 255 / 0.09); }
+.lk-smoke-disc, .lk-smoke-label, [data-aperture-skin="smoke"] [data-aperture-handle], [data-aperture-skin="smoke"] [data-aperture-message] .aperture-glass {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.05), transparent 50%), var(--lk-smoke);
+  -webkit-backdrop-filter: blur(18px) saturate(140%) brightness(0.8);
+  backdrop-filter: blur(18px) saturate(140%) brightness(0.8);
+  box-shadow: inset 0 0 0 0.5px var(--lk-smoke-hair), inset 0 1px 0 rgb(255 255 255 / 0.07), 0 12px 30px -12px rgb(0 0 0 / 0.55);
+  color: var(--lk-smoke-ink);
+  border: 0;
+}
+.lk-smoke-spoke { stroke: var(--lk-smoke-hair); stroke-width: 1; }
+.lk-smoke-key { color: rgb(236 237 240 / 0.62); transition: color 150ms, background-color 150ms; }
+.lk-smoke-key[data-active], .lk-smoke-key:focus-visible { color: var(--lk-smoke-ink); background: rgb(255 255 255 / 0.08); }
+.lk-smoke-hub { background: rgb(236 237 240 / 0.4); }
+.lk-smoke-hub:hover { background: var(--lk-smoke-ink); }
+[data-aperture-skin="smoke"] [data-aperture-handle] { width: 12px !important; height: 12px !important; }
+[data-aperture-skin="smoke"] [data-aperture-handle] > span { width: 4px; height: 4px; background: var(--lk-smoke-ink); }
+[data-aperture-skin="smoke"] [data-aperture-message] .aperture-glass, [data-aperture-skin="smoke"] [data-aperture-message] .aperture-glass * { color: rgb(236 237 240 / 0.78); }
+
+/* ── 4 Capsule ───────────────────────────────────────────────────────────── */
+.lk-capsule, .lk-capsule-label, [data-aperture-skin="capsule"] [data-aperture-handle], [data-aperture-skin="capsule"] [data-aperture-message] .aperture-glass {
+  background: var(--lk-sheen), color-mix(in srgb, var(--aperture-surface) 64%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
+  box-shadow: inset 0 0 0 0.5px var(--lk-hair), inset 0 1px 0 color-mix(in srgb, white 12%, transparent), 0 8px 22px -10px var(--lk-shade);
+  border: 0;
+}
+.lk-capsule-key { color: var(--aperture-ink-muted); transition: background-color 150ms, color 150ms; }
+.lk-capsule-key[data-active], .lk-capsule-key:hover, .lk-capsule-key:focus-visible { color: var(--aperture-ink); background: color-mix(in srgb, var(--aperture-ink) 9%, transparent); }
+.lk-capsule-rule { background: var(--lk-hair); }
+.lk-capsule-label { color: var(--aperture-ink); }
+[data-aperture-skin="capsule"] [data-aperture-handle] { width: 20px !important; height: 8px !important; border-radius: 999px; }
+[data-aperture-skin="capsule"] [data-aperture-handle] > span { display: none; }
+
+/* ── 5 Matte ─────────────────────────────────────────────────────────────── */
+[data-aperture-skin="matte"] { --lk-paper: color-mix(in srgb, var(--aperture-surface) 70%, white); }
+.lk-matte-key, .lk-matte-label, [data-aperture-skin="matte"] [data-aperture-handle], [data-aperture-skin="matte"] [data-aperture-message] .aperture-glass {
+  background: var(--lk-paper);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--aperture-ink) 18%, transparent), 0 1px 0 color-mix(in srgb, var(--aperture-shade) 40%, transparent), 0 4px 10px -4px var(--lk-shade);
+  border: 0;
+}
+.lk-matte-key { color: color-mix(in srgb, var(--aperture-ink) 72%, transparent); transition: background-color 120ms, color 120ms, scale 120ms; }
+.lk-matte-key[data-active], .lk-matte-key:focus-visible { background: var(--aperture-ink); color: var(--aperture-surface); }
+.lk-matte-key:active { scale: 0.94; }
+.lk-matte-hub { background: color-mix(in srgb, var(--aperture-surface) 88%, var(--aperture-shade)); box-shadow: inset 0 1px 2px var(--lk-shade), inset 0 0 0 0.5px var(--lk-hair); }
+.lk-matte-label { color: var(--aperture-ink); }
+[data-aperture-skin="matte"] [data-aperture-handle] { width: 12px !important; height: 12px !important; }
+[data-aperture-skin="matte"] [data-aperture-handle] > span { width: 4px; height: 4px; background: var(--aperture-ink); }
+
+/* ── 6 Line ──────────────────────────────────────────────────────────────── */
+.lk-line-circle { stroke: color-mix(in srgb, var(--aperture-ink) 34%, transparent); stroke-width: 1; }
+.lk-line-key { color: color-mix(in srgb, var(--aperture-ink) 70%, transparent); background: var(--aperture-surface); transition: color 150ms, box-shadow 150ms; }
+.lk-line-key[data-active], .lk-line-key:focus-visible { color: var(--aperture-ink); box-shadow: 0 0 0 1px var(--aperture-ink); }
+.lk-line-hub { background: color-mix(in srgb, var(--aperture-ink) 50%, transparent); }
+.lk-line-label { color: var(--aperture-ink); background: var(--aperture-surface); box-shadow: 0 0 0 1px color-mix(in srgb, var(--aperture-ink) 34%, transparent); }
+[data-aperture-skin="line"] [data-aperture-handle] { width: 10px !important; height: 10px !important; background: transparent !important; box-shadow: 0 0 0 1px var(--aperture-ink) !important; --tw-ring-shadow: 0 0 #0000; }
+[data-aperture-skin="line"] [data-aperture-handle] > span { display: none; }
+[data-aperture-skin="line"] [data-aperture-message] .aperture-glass { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border: 1px solid color-mix(in srgb, var(--aperture-ink) 22%, transparent); }
+
+/* ── 7 Iris ──────────────────────────────────────────────────────────────── */
+.lk-iris-blade {
+  background: var(--lk-sheen), color-mix(in srgb, var(--aperture-surface) 60%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  transition: background-color 150ms;
+}
+.lk-iris-blade[data-active], .lk-iris-blade:focus-visible { background: var(--lk-sheen), color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 80%, var(--aperture-ink)) 70%, transparent); }
+.lk-iris-edge { stroke: var(--lk-hair); stroke-width: 1.2; }
+.lk-iris-glyph { color: var(--aperture-ink-muted); transition: color 150ms; }
+.lk-iris-glyph[data-active] { color: var(--aperture-ink); }
+.lk-iris-hub { background: color-mix(in srgb, var(--aperture-ink) 45%, transparent); }
+.lk-iris-label, [data-aperture-skin="iris"] [data-aperture-message] .aperture-glass {
+  color: var(--aperture-ink);
+  background: var(--lk-sheen), color-mix(in srgb, var(--aperture-surface) 62%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: inset 0 0 0 0.5px var(--lk-hair), 0 8px 20px -10px var(--lk-shade);
+  border: 0;
+}
+[data-aperture-skin="iris"] [data-aperture-handle] {
+  width: 14px !important; height: 14px !important;
+  background: repeating-conic-gradient(from 15deg, var(--aperture-ink-muted) 0 3deg, var(--aperture-surface) 3deg 60deg) !important;
+}
+[data-aperture-skin="iris"] [data-aperture-handle] > span { width: 4px; height: 4px; background: var(--aperture-surface); box-shadow: 0 0 0 0.5px var(--aperture-ink-muted); }
+
+/* ── 8 Bloom ─────────────────────────────────────────────────────────────── */
+.lk-bloom-dot { width: 9px; height: 9px; background: color-mix(in srgb, var(--aperture-ink) 55%, transparent); box-shadow: 0 0 0 2px var(--lk-halo); transition: width 200ms var(--ease-aperture), height 200ms var(--ease-aperture), background-color 200ms; }
+.lk-bloom-glyph { opacity: 0; transition: opacity 150ms; color: var(--aperture-surface); }
+.lk-bloom-dot[data-active], .lk-bloom-dot:focus-visible { width: 24px; height: 24px; background: var(--aperture-ink); z-index: 20; }
+.lk-bloom-dot[data-active] .lk-bloom-glyph, .lk-bloom-dot:focus-visible .lk-bloom-glyph { opacity: 1; }
+.lk-bloom-hub { background: color-mix(in srgb, var(--aperture-ink) 30%, transparent); }
+.lk-bloom-label { color: var(--aperture-surface); background: var(--aperture-ink); }
+.lk-bloom-label > button { background: transparent; color: var(--aperture-surface); border-color: color-mix(in srgb, var(--aperture-surface) 30%, transparent); }
+[data-aperture-skin="bloom"] [data-aperture-handle] {
+  width: 16px !important; height: 8px !important; box-shadow: none !important; --tw-ring-shadow: 0 0 #0000;
+  background: radial-gradient(circle, var(--aperture-ink-muted) 1.6px, transparent 2px) 0 50% / 5.33px 8px repeat-x !important;
+}
+[data-aperture-skin="bloom"] [data-aperture-handle] > span { display: none; }
+
+/* ── 9 Type ──────────────────────────────────────────────────────────────── */
+.lk-type-word {
+  font-size: 12.5px; font-weight: 500; letter-spacing: -0.15px; line-height: 20px; padding: 0 3px;
+  color: color-mix(in srgb, var(--aperture-ink) 60%, transparent);
+  text-shadow: 0 0 2px var(--lk-halo), 0 0 4px var(--lk-halo), 0 0 8px var(--lk-halo), 0 0 12px var(--lk-halo);
+  text-decoration: underline 1px transparent; text-underline-offset: 4px;
+  transition: color 120ms, text-decoration-color 120ms;
+}
+.lk-type-word[data-active], .lk-type-word:focus-visible { color: var(--aperture-ink); text-decoration-color: var(--aperture-accent); }
+.lk-type-hub { font-size: 11px; color: color-mix(in srgb, var(--aperture-ink) 40%, transparent); text-shadow: 0 0 4px var(--lk-halo), 0 0 8px var(--lk-halo); }
+.lk-type-hub:hover { color: var(--aperture-ink); }
+[data-aperture-skin="type"] [data-aperture-handle] { width: 14px !important; height: 3px !important; border-radius: 2px; box-shadow: none !important; background: var(--aperture-ink-muted) !important; --tw-ring-shadow: 0 0 #0000; }
+[data-aperture-skin="type"] [data-aperture-handle] > span { display: none; }
+[data-aperture-skin="type"] [data-aperture-message] .aperture-glass { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border: 0; padding-left: 0; }
+
+/* ── 10 Prism ────────────────────────────────────────────────────────────── */
+[data-aperture-skin="prism"] { --lk-spectrum: conic-gradient(from 200deg, #ff6b6b, #ffd166, #6bffb8, #4cc9f0, #9b5cff, #ff6bd6, #ff6b6b); }
+.lk-prism-rim { background: var(--lk-spectrum); opacity: 0.75; filter: blur(0.3px); }
+.lk-prism-disc, .lk-prism-label, [data-aperture-skin="prism"] [data-aperture-message] .aperture-glass {
+  background: radial-gradient(100% 70% at 50% 0%, color-mix(in srgb, white 14%, transparent), transparent 60%), color-mix(in srgb, var(--aperture-surface) 70%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(200%);
+  backdrop-filter: blur(28px) saturate(200%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 20%, transparent), 0 18px 40px -16px var(--lk-shade);
+  border: 0;
+}
+.lk-prism-key { color: var(--aperture-ink-muted); transition: color 150ms, background 150ms, box-shadow 200ms; }
+.lk-prism-key[data-active], .lk-prism-key:focus-visible { color: var(--aperture-ink); background: color-mix(in srgb, var(--aperture-ink) 8%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, #4cc9f0 60%, transparent), 0 0 18px -2px color-mix(in srgb, #9b5cff 55%, transparent); }
+.lk-prism-hub { background: radial-gradient(circle at 35% 30%, color-mix(in srgb, white 35%, transparent), transparent 50%), var(--lk-spectrum); opacity: 0.85; box-shadow: inset 0 0 0 0.5px color-mix(in srgb, white 40%, transparent); }
+.lk-prism-label { color: var(--aperture-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, #9b5cff 40%, transparent), 0 8px 20px -10px var(--lk-shade); }
+[data-aperture-skin="prism"] [data-aperture-handle] { width: 14px !important; height: 14px !important; background: var(--lk-spectrum) !important; }
+[data-aperture-skin="prism"] [data-aperture-handle] > span { width: 6px; height: 6px; background: var(--aperture-surface); }
+[data-aperture-skin="prism"] [data-aperture-message] .aperture-glass { box-shadow: inset 0 0 0 1px color-mix(in srgb, #9b5cff 35%, transparent); }

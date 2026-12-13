@@ -102,7 +102,10 @@ export function ApertureActionRing<Selection extends ApertureSelection>(props: {
         <div data-aperture-dial="">
         <div className="flex flex-col items-center gap-8" style={scale === 1 ? undefined : { zoom: scale }}>
           {ring.showActions ? (
-            <div className="relative" style={{ width: extent, height: extent, marginTop: clearance }}>
+            <div
+              className="relative"
+              style={skin.box ? { ...skin.box } : { width: extent, height: extent, marginTop: clearance }}
+            >
               {/* Paint containment keeps blur and glow repaints off the chat timeline behind
                   the ring; the margin leaves room for fan chips and the outer arcs. */}
               <div
