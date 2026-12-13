@@ -3,9 +3,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { APERTURE_ICONS } from "../apertureIcons";
 import { useGT } from "../i18n";
 import type { ApertureRingController } from "../useApertureRingController";
-import { ARC_OUTER, OpticalArc, opticalArcLayout, pickSegment } from "./OpticalArc";
+import { ARC_OUTER, OpticalArc, type OpticalArcLayout, opticalArcLayout, pickSegment, turnTo } from "./OpticalArc";
 import type { OpticalLook, OpticalRef } from "./OpticalLooks";
-import { DIAL_PX, DIAL_UNITS, PETAL_RADIUS, keyGlyph, polar } from "./optical";
+import { DIAL_CENTER, DIAL_PX, DIAL_UNITS, PETAL_RADIUS, keyGlyph, polar } from "./optical";
 
 /* The one ring every optical skin is: the dial, its keys, the iris hub and the outer arc. A skin
    supplies only its look; every key's press, hover, focus and shortcut is wired here once.
@@ -24,8 +24,20 @@ const HUB_UNITS = 112;
 const HUB_DRAWN = 136;
 /** The polar zones, in page pixels from the dial's centre. */
 export const HUB_R = (HUB_UNITS * PX) / 2;
-export const DIAL_R = R + 6;
+/** The dial ends at its bezel: one pixel past it the pointer is in the arc corridor, so no ring of
+    stray key sectors lies between the dial and the arc. */
+export const DIAL_R = R;
 export const CORRIDOR_R = ARC_OUTER + 18;
+/** Menu aim: degrees either side of the lit key's arc that a pointer heading out still counts as aiming at it. */
+const AIM_CONE = 15;
+/** How long a pointer aiming at the arc may cross other keys before they take over, in milliseconds. */
+const AIM_GRACE_MS = 220;
+/** Over another key's well the grace is shorter and never renews: enough to pass through, barely felt when stopping there. */
+const AIM_WELL_MS = 140;
+/** The share of a move that must point away from the centre for it to count as heading out. */
+const AIM_OUTWARD = 0.25;
+/** Inside this radius the dial is the path out to the arc; its outer band is for sweeping from key to key, in pixels. */
+const AIM_INNER_R = R * 0.8;
 /** How far a press must travel before its release picks what it is over (a flick), in pixels. */
 const FLICK_PX = 8;
 
@@ -34,6 +46,36 @@ export type RingZone =
   | { readonly kind: "key"; readonly index: number }
   | { readonly kind: "arc" }
   | { readonly kind: "out" };
+
+/**
+ * Menu aim: true when the move from `prev` to `at` (both from the dial's centre) heads outward or
+ * is still in the dial's inner part, and its straight line meets the corridor within the lit key's
+ * arc, its name and pencil, give or take AIM_CONE degrees. A key crossed on the way there must not
+ * take over the fan. Every straight line from a key's well to its arc crosses other keys that way;
+ * a sweep round the dial's outer band does not, so it switches keys at once.
+ */
+export function aimsAtArc(prev: { dx: number; dy: number }, at: { dx: number; dy: number }, layout: OpticalArcLayout): boolean {
+  const vx = at.dx - prev.dx;
+  const vy = at.dy - prev.dy;
+  const speed = Math.hypot(vx, vy);
+  const r = Math.hypot(at.dx, at.dy);
+  if (speed < 0.5 || r === 0) return false;
+  if ((vx * at.dx + vy * at.dy) / r < AIM_OUTWARD * speed && r >= AIM_INNER_R) return false;
+  const from = Math.min(layout.label.from, layout.span.from) - AIM_CONE;
+  const to = Math.max(layout.span.to, layout.pencilAt) + AIM_CONE;
+  const mid = (from + to) / 2;
+  const half = (to - from) / 2;
+  for (let step = 6; step <= CORRIDOR_R * 2; step += 6) {
+    const x = at.dx + (vx / speed) * step;
+    const y = at.dy + (vy / speed) * step;
+    const reach = Math.hypot(x, y);
+    if (reach <= DIAL_R) continue;
+    if (reach > CORRIDOR_R) return false;
+    const theta = (((Math.atan2(x, -y) * 180) / Math.PI) + 360) % 360;
+    if (Math.abs(turnTo(mid, theta)) <= half) return true;
+  }
+  return false;
+}
 
 /** Which zone a point sits in, measured from the dial's centre, and its angle clockwise from twelve. */
 export function ringZone(dx: number, dy: number, keys: number): { zone: RingZone; theta: number } {
@@ -85,11 +127,25 @@ export function OpticalRing({ ring, look }: { ring: ApertureRingController; look
     if (!view) return;
     let zoneKey = "";
     let press: { x: number; y: number; moved: boolean } | null = null;
+    // The last point the pointer was at, and a key it crossed while aiming at the arc, held back.
+    let last: { dx: number; dy: number } | null = null;
+    let aim: { key: string; index: number; timer: number; well: boolean } | null = null;
+    const dropAim = () => {
+      if (aim) view.clearTimeout(aim.timer);
+      aim = null;
+    };
+    const enterKey = (index: number) => {
+      dropAim();
+      zoneKey = `key:${index}`;
+      latest.current.ring.enterPetal(latest.current.stops[index]!.petal);
+    };
 
     const locate = (event: PointerEvent) => {
       const box = anchor.current?.getBoundingClientRect();
       if (!box || box.width === 0) return undefined;
-      return ringZone(event.clientX - (box.left + box.width / 2), event.clientY - (box.top + box.height / 2), latest.current.stops.length);
+      const dx = event.clientX - (box.left + box.width / 2);
+      const dy = event.clientY - (box.top + box.height / 2);
+      return { ...ringZone(dx, dy, latest.current.stops.length), dx, dy };
     };
     const track = (event: PointerEvent) => {
       const now = latest.current;
@@ -98,9 +154,30 @@ export function OpticalRing({ ring, look }: { ring: ApertureRingController; look
       if (!at) return;
       if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > FLICK_PX) press.moved = true;
       const { zone, theta } = at;
+      const prev = last;
+      last = { dx: at.dx, dy: at.dy };
       setHubNear(zone.kind === "hub");
       const nextKey = zone.kind === "key" ? `key:${zone.index}` : zone.kind;
-      if (zone.kind === "key" && nextKey !== zoneKey) now.ring.enterPetal(now.stops[zone.index]!.petal);
+      if (zone.kind === "key") {
+        if (nextKey === zoneKey) dropAim();
+        else {
+          // Crossing another key on a straight line out to the lit key's arc holds the lit key a
+          // moment (resetting while the aim holds); stopping, or turning away, hands over at once.
+          const stop = now.stops[zone.index]!;
+          const other = stop.petal.id !== now.named?.petal.id;
+          const onWell = Math.hypot(at.dx - (stop.at.x - DIAL_CENTER) * PX, at.dy - (stop.at.y - DIAL_CENTER) * PX) <= (KEY_UNITS * PX) / 2;
+          if (other && prev && now.fanned && now.layout && aimsAtArc(prev, at, now.layout)) {
+            if (aim?.key === nextKey && aim.well && onWell) return;
+            if (aim) view.clearTimeout(aim.timer);
+            const index = zone.index;
+            aim = { key: nextKey, index, well: onWell, timer: view.setTimeout(() => enterKey(index), onWell ? AIM_WELL_MS : AIM_GRACE_MS) };
+            return;
+          }
+          enterKey(zone.index);
+        }
+        return;
+      }
+      dropAim();
       if (zone.kind === "arc") {
         if (zoneKey !== "arc" && now.fanned) now.ring.holdFan();
         if (now.named && now.fanned && now.layout) {
@@ -144,6 +221,8 @@ export function OpticalRing({ ring, look }: { ring: ApertureRingController; look
       picked();
     };
     const leave = () => {
+      dropAim();
+      last = null;
       if (zoneKey !== "" && zoneKey !== "out") latest.current.ring.releaseFanSoon();
       zoneKey = "";
       setHubNear(false);
@@ -153,6 +232,7 @@ export function OpticalRing({ ring, look }: { ring: ApertureRingController; look
     view.addEventListener("pointerup", up, { capture: true });
     view.document.documentElement.addEventListener("pointerleave", leave);
     return () => {
+      dropAim();
       view.removeEventListener("pointermove", track);
       view.removeEventListener("pointerdown", down, { capture: true });
       view.removeEventListener("pointerup", up, { capture: true });
@@ -172,7 +252,7 @@ export function OpticalRing({ ring, look }: { ring: ApertureRingController; look
           <Defs ids={ids} />
         </defs>
         <Body ids={ids} />
-        <g className="op-focus" data-active={lit ? "" : undefined} style={{ rotate: `${turn}deg` }}>
+        <g className="op-focus" data-active={lit ? "" : undefined} data-fanned={options.length > 0 ? "" : undefined} style={{ rotate: `${turn}deg` }}>
           <Focus ids={ids} />
         </g>
       </svg>

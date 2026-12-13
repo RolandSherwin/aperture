@@ -49,10 +49,13 @@ export function placeRing(input: {
   readonly ring: Size;
   readonly viewport: Size;
   readonly margin: number;
+  /** How far the dial's outer arc and its curved labels reach past the dial, in pixels: kept off the selection and counted in what the spot covers. */
+  readonly reach?: number | undefined;
   /** The share of a box, 0 to 1, that text or controls of the page stand under. */
   readonly covered?: ((box: RingBox) => number) | undefined;
 }): { readonly left: number; readonly top: number; readonly side: RingSide; readonly panel: "after" | "before" } {
   const { anchor, focus, column, dial, ring, viewport, margin } = input;
+  const reach = input.reach ?? 0;
   const line = focus.height;
   const within = (value: number, size: number, limit: number, from = 0) => Math.max(from + margin, Math.min(value, limit - margin - size));
   // The dial's room: the window, and inside it the host's pane when the host has one.
@@ -65,16 +68,16 @@ export function placeRing(input: {
   };
   const under = within(focus.left - dial.width / 2, dial.width, room.right, room.left);
   const level = within(focus.top + line / 2 - dial.height / 2, dial.height, room.bottom, room.top);
-  const below = anchor.top + anchor.height + line;
+  const below = anchor.top + anchor.height + line + reach;
   const spots: Array<{ readonly left: number; readonly top: number; readonly side: RingSide }> = [
     { left: under, top: below, side: "below" },
-    { left: under, top: anchor.top - line - dial.height, side: "above" },
+    { left: under, top: anchor.top - line - reach - dial.height, side: "above" },
   ];
   if (column) {
     spots.push(
-      { left: under, top: column.top + column.height + line, side: "after" },
-      { left: column.left + column.width + line, top: level, side: "margin" },
-      { left: column.left - line - dial.width, top: level, side: "margin" },
+      { left: under, top: column.top + column.height + line + reach, side: "after" },
+      { left: column.left + column.width + line + reach, top: level, side: "margin" },
+      { left: column.left - line - reach - dial.width, top: level, side: "margin" },
     );
   }
   const clear = keepClear(anchor, line - 0.5);
@@ -84,9 +87,11 @@ export function placeRing(input: {
     const box = { left: spot.left, top: spot.top, ...dial };
     const inside =
       box.left >= room.left + margin && box.top >= room.top + margin && box.left + box.width <= room.right - margin && box.top + box.height <= room.bottom - margin;
-    if (!inside || overlaps(box, clear)) continue;
+    // The arc's reach round the dial: it must miss the selection too, and the text it covers counts.
+    const reached = { left: box.left - reach, top: box.top - reach, width: box.width + reach * 2, height: box.height + reach * 2 };
+    if (!inside || overlaps(reached, clear)) continue;
     const away = Math.hypot(box.left + box.width / 2 - focus.left, box.top + box.height / 2 - (focus.top + line / 2));
-    const cost = (input.covered?.(box) ?? 0) + (DISTANCE_WEIGHT * away) / diagonal;
+    const cost = (input.covered?.(reached) ?? 0) + (DISTANCE_WEIGHT * away) / diagonal;
     if (!best || cost < best.cost) best = { spot, cost };
   }
   // A window that holds the dial nowhere clear keeps it inside the window, under the selection's end.

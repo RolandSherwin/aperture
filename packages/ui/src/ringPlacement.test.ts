@@ -74,6 +74,20 @@ describe("ring placement", () => {
     expect(at.top).toBe(400 + line + line);
   });
 
+  it("keeps the outer arc's reach off the selection and the text above it", () => {
+    const reach = 36;
+    const picked = selection(400);
+    const at = placeRing({ ...picked, column, dial, ring, viewport, margin: 12, reach });
+    const spot = dialAt(at, dial, ring);
+
+    expect(at.side).toBe("below");
+    expect(spot.top - reach).toBeGreaterThanOrEqual(picked.anchor.top + line + line);
+    // With room only above, the arc stays a reach clear of the selection's line there too.
+    const low = selection(900 - 12 - line - 5);
+    const up = dialAt(placeRing({ ...low, dial, ring, viewport, margin: 12, reach }), dial, ring);
+    expect(up.top + dial.height + reach).toBeLessThanOrEqual(low.anchor.top - line);
+  });
+
   it("never covers the selection or the lines around it, and stays in the window, wherever a spot fits", () => {
     for (let top = 20; top < 860; top += 37) {
       for (let left = 384; left < 1000; left += 97) {
