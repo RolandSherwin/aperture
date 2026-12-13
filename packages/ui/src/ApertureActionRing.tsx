@@ -39,11 +39,12 @@ export function ApertureActionRing<Selection extends ApertureSelection>(props: {
   // Only the standard skin has a compact form; a skin the reader chose keeps its own drawing.
   const compact = props.compact === true && resolveApertureSkin(ring.selectedSkinId).id === "default";
   const skin = resolveApertureSkin(compact ? "micro" : ring.selectedSkinId);
-  const scale = compact ? 1 : (props.scale ?? 1);
+  const scale = compact || resolveApertureSkin(ring.selectedSkinId).box ? 1 : (props.scale ?? 1);
   // The compact dial is drawn in the middle of the full dial's square; its box is cut to what it paints.
   const clearance = compact ? 0 : RING_PENCIL_CLEARANCE;
   const extent = compact ? RING_COMPACT_SIZE : RING_SIZE;
-  const inset = (extent - RING_SIZE) / 2;
+  // A skin with its own box draws in that box, at its drawn size.
+  const inset = skin.box ? 0 : (extent - RING_SIZE) / 2;
   const { panel, editedPetal } = ring;
   // Claim active ring shortcuts via standard aria-keyshortcuts so host type-to-composer
   // handlers never steal a printable action key when focus returns to the toolbar.

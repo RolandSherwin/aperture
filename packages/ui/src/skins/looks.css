@@ -200,3 +200,60 @@
 [data-aperture-skin="prism"] [data-aperture-handle] { width: 14px !important; height: 14px !important; background: var(--lk-spectrum) !important; }
 [data-aperture-skin="prism"] [data-aperture-handle] > span { width: 6px; height: 6px; background: var(--aperture-surface); }
 [data-aperture-skin="prism"] [data-aperture-message] .aperture-glass { box-shadow: inset 0 0 0 1px color-mix(in srgb, #9b5cff 35%, transparent); }
+
+/* ── Honest frost: a luminous pane, a grain, a lit top edge, in either scheme ── */
+.aperture-root {
+  --lk-frost-fill: light-dark(rgb(255 255 255 / 0.56), rgb(255 255 255 / 0.075));
+  --lk-frost-edge: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.13));
+  --lk-frost-top: light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.22));
+  --lk-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.lk-frost-disc, .lk-frost-label, .lk-capsule, .lk-capsule-label, .lk-iris-label, .lk-prism-disc, .lk-prism-label,
+[data-aperture-skin="frost"] [data-aperture-handle], [data-aperture-skin="capsule"] [data-aperture-handle],
+[data-aperture-skin="frost"] [data-aperture-message] .aperture-glass, [data-aperture-skin="capsule"] [data-aperture-message] .aperture-glass, [data-aperture-skin="iris"] [data-aperture-message] .aperture-glass {
+  background: var(--lk-grain), linear-gradient(180deg, light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.06)), transparent 60%), var(--lk-frost-fill);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: inset 0 0 0 0.5px var(--lk-frost-edge), inset 0 1px 0 var(--lk-frost-top), 0 1px 1px light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.4)), 0 12px 32px -14px light-dark(rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.7));
+}
+.lk-iris-blade { background: var(--lk-grain), linear-gradient(180deg, light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.06)), transparent 60%), var(--lk-frost-fill); }
+.lk-iris-edge { stroke: var(--lk-frost-edge); }
+.lk-prism-disc { box-shadow: inset 0 1px 0 var(--lk-frost-top), 0 18px 40px -16px light-dark(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.7)); }
+
+/* ── The settings panel wears the look too ── */
+.aperture-root[data-aperture-skin] [role="dialog"] { transition: none; }
+[data-aperture-skin="frost"] [role="dialog"], [data-aperture-skin="capsule"] [role="dialog"], [data-aperture-skin="iris"] [role="dialog"], [data-aperture-skin="prism"] [role="dialog"] {
+  background: var(--lk-grain), linear-gradient(180deg, light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.05)), transparent 40%), light-dark(rgb(255 255 255 / 0.72), rgb(255 255 255 / 0.07));
+  -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
+  border: 0; border-radius: 18px;
+  box-shadow: inset 0 0 0 0.5px var(--lk-frost-edge), inset 0 1px 0 var(--lk-frost-top), 0 24px 60px -20px light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.8));
+}
+[data-aperture-skin="prism"] [role="dialog"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, #9b5cff 35%, transparent), inset 0 1px 0 var(--lk-frost-top), 0 24px 60px -20px rgb(0 0 0 / 0.6); }
+[data-aperture-skin="liquid"] [role="dialog"] {
+  background: radial-gradient(120% 50% at 30% 0%, light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.12)), transparent 50%), light-dark(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.03));
+  -webkit-backdrop-filter: blur(10px) saturate(200%) brightness(1.05); backdrop-filter: blur(10px) saturate(200%) brightness(1.05);
+  border: 0; border-radius: 20px;
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.6), inset 0 -1px 1px rgb(255 255 255 / 0.2), inset 0 0 0 0.5px rgb(255 255 255 / 0.25), 0 20px 50px -20px light-dark(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.75));
+}
+[data-aperture-skin="smoke"] [role="dialog"] {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.05), transparent 30%), var(--lk-smoke);
+  -webkit-backdrop-filter: blur(20px) saturate(140%) brightness(0.8); backdrop-filter: blur(20px) saturate(140%) brightness(0.8);
+  border: 0; border-radius: 16px; color: var(--lk-smoke-ink); --aperture-ink: var(--lk-smoke-ink); --aperture-ink-muted: rgb(236 237 240 / 0.6); --aperture-edge: rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 0 0 0.5px var(--lk-smoke-hair), inset 0 1px 0 rgb(255 255 255 / 0.07), 0 24px 60px -20px rgb(0 0 0 / 0.7);
+}
+[data-aperture-skin="matte"] [role="dialog"] {
+  background: var(--lk-paper); -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; border-radius: 14px;
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--aperture-ink) 18%, transparent), 0 1px 0 color-mix(in srgb, var(--aperture-shade) 40%, transparent), 0 16px 36px -16px var(--lk-shade);
+}
+[data-aperture-skin="line"] [role="dialog"], [data-aperture-skin="type"] [role="dialog"] {
+  background: var(--aperture-surface); -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 10px; box-shadow: none;
+  border: 1px solid color-mix(in srgb, var(--aperture-ink) 30%, transparent);
+}
+[data-aperture-skin="type"] [role="dialog"] { border-width: 0 0 0 1px; border-radius: 0; }
+[data-aperture-skin="bloom"] [role="dialog"] { background: var(--aperture-surface); -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; border-radius: 22px; box-shadow: 0 0 0 0.5px var(--lk-hair), 0 20px 50px -20px var(--lk-shade); }
+/* The chosen chip in each look's own accent of state. */
+.aperture-root[data-aperture-skin] [role="dialog"] [role="radio"] { border-radius: 999px; }
+.aperture-root[data-aperture-skin] [role="dialog"] [role="radio"][aria-checked="true"] { background: var(--aperture-ink); color: var(--aperture-surface); }
+[data-aperture-skin="smoke"] [role="dialog"] [role="radio"][aria-checked="true"] { background: var(--lk-smoke-ink); color: rgb(14 15 18); }
+[data-aperture-skin="line"] [role="dialog"] [role="radio"][aria-checked="true"], [data-aperture-skin="type"] [role="dialog"] [role="radio"][aria-checked="true"] { background: transparent; color: var(--aperture-ink); box-shadow: inset 0 0 0 1px var(--aperture-ink); }
+[data-aperture-skin="prism"] [role="dialog"] [role="radio"][aria-checked="true"] { background: var(--lk-spectrum); color: #111; }
