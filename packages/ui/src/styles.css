@@ -225,3 +225,8 @@
     cursor: pointer;
   }
 }
+
+/* The part an edit will act on, shown before it is asked for: a heading's whole section, a whole list item. */
+::highlight(aperture-scope) {
+  background-color: color-mix(in srgb, var(--aperture-host-accent, #6b8afd) 22%, transparent);
+}

@@ -389,6 +389,21 @@ describe("projectApertureTimeline", () => {
     ]);
   });
 
+  it("folds an edit that ended without a reply, keeping its notice and leaving the passage as it was", () => {
+    const turns = [
+      ...BASE_ROWS.map(rowTurn),
+      rowTurn(message("user-2", "user", prompt("zoomIn", "Redis cache"))),
+      { id: "failed", role: "activity", text: "", streaming: false, notice: "The agent stopped before answering." },
+    ] satisfies ApertureTurn[];
+    const projection = projectApertureTurns(turns, new Set(), extractCitationText);
+    expect(projection.hiddenTurnIds).toEqual(new Set(["user-2", "failed"]));
+    const effects = projection.effectsByMessageId.get(TARGET) ?? [];
+    expect(effects).toEqual([
+      expect.objectContaining({ streaming: false, replyText: "", notice: "The agent stopped before answering." }),
+    ]);
+    expect(apertureReplacements(effects)).toEqual([]);
+  });
+
   it("attaches diagram notes and skips undone edits", () => {
     const rows = [
       ...BASE_ROWS,
@@ -610,6 +625,7 @@ describe("buildAnchoredMarkdownSegments", () => {
       batchSlot: null,
       streaming: false,
       undone: false,
+      notice: null,
     }) as const;
   const shape = (segments: ReturnType<typeof buildAnchoredMarkdownSegments>) =>
     segments.map((segment) =>

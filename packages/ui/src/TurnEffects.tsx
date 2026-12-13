@@ -128,7 +128,7 @@ export function TurnEffects({
       data-aperture-morphing={shimmering ? "true" : undefined}
     >
       {queuedCount > 0 ? (
-        <div className="absolute end-1 top-0.5">
+        <div className="absolute end-1 top-0.5" data-aperture-chrome="">
           <ApertureQueuedBadge count={queuedCount} />
         </div>
       ) : null}
@@ -154,9 +154,9 @@ export function TurnEffects({
           </div>
         )}
       </div>
-      <div className="mt-2 flex flex-col gap-2">
+      <div className="mt-2 flex flex-col gap-2" data-aperture-chrome="">
         {diffBase !== undefined ? attached.map(note) : null}
-        <ApertureEditStatus effects={effects} />
+        <ApertureEditStatus effects={effects} onDismiss={onUndo} />
         <ApertureEditBar
           effects={effects}
           version={version}

@@ -32,6 +32,8 @@ const DIAGRAM =
 // Two paragraphs, because T3 Code hands a reply to its web app a paragraph at a time.
 const REWRITE =
   "A worker leases the job for thirty seconds and nobody else can take it during that window.\n\nIf the worker finishes, it acknowledges the job, and the queue deletes it.";
+/** A note for Research and Prove: it sits under the passage, which stays as it was. */
+const NOTE = "Checked against the queue's documentation: the doubling delay and the limit of five match the current release.";
 const CONDENSE = "Failures retry with a doubling delay; five failures send the job to the dead-letter queue.";
 
 /**
@@ -46,7 +48,10 @@ export function replyFor(prompt) {
   const marker = /^<!-- aperture:v2 [^>]*\bop=([A-Za-z]+)/u.exec(request)?.[1];
   const named = /^(Diagram|Condense|Zoom in|Redirect|Research|Prove):/u.exec(request)?.[1];
   const action = marker ?? named?.toLowerCase().replace(" in", "In");
+  // The floor: a model that errors part-way through an edit, after it has already said something.
+  if (action && /cannot succeed only delays/u.test(request)) return { before: PREAMBLE, tool: false, text: "", error: "the model is overloaded" };
   if (action === "diagram") return { before: PREAMBLE, tool: true, text: DIAGRAM };
+  if (action === "research" || action === "prove") return { before: PREAMBLE, tool: true, text: NOTE };
   if (action === "condense") return { before: null, tool: false, text: CONDENSE };
   if (action) return { before: PREAMBLE, tool: true, text: REWRITE };
   if (/dead letters stay/iu.test(request)) return { before: null, tool: true, text: BUSY, slow: true };
@@ -104,6 +109,7 @@ async function handle(method, params) {
         await sleep(TOOL_MS);
         update({ sessionUpdate: "tool_call_update", status: "completed" });
       }
+      if (reply.error) throw new Error(reply.error);
       await stream(params.sessionId, reply.text, reply.slow ? SLOW_CHUNK_MS : CHUNK_MS);
       return { stopReason: "end_turn" };
     }

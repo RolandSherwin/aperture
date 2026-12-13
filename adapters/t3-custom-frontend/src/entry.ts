@@ -8,6 +8,10 @@ const renderMermaid = createMermaidRenderer(() => import("mermaid").then((m) => 
 export interface ApertureT3Mount {
   /** The thread's user and assistant messages, oldest first; call again on every change. */
   readonly setTurns: (turns: ReadonlyArray<ApertureTurn>) => void;
+  /** The ids of the edits the reader has undone in this thread (an edit's id is its request turn's id). */
+  readonly undoneIds: () => ReadonlySet<string>;
+  /** Calls back whenever Aperture's stored state changes, an undo or a redo among it. */
+  readonly subscribeStored: (listener: () => void) => () => void;
   readonly dispose: () => void;
 }
 
@@ -24,6 +28,7 @@ export function mountApertureInT3(options: {
   const listeners = new Set<(turns: ReadonlyArray<ApertureTurn>) => void>();
   const now = { turns: [] as ReadonlyArray<ApertureTurn> };
   const send = options.send;
+  const storage = createDomStorage(window.localStorage, "aperture-t3:");
   const host = createDomHostAdapter({
     feed: {
       subscribe: (listener) => {
@@ -33,7 +38,7 @@ export function mountApertureInT3(options: {
       },
     },
     send: send ?? (() => {}),
-    storage: createDomStorage(window.localStorage, "aperture-t3:"),
+    storage,
   });
   const adapter = send ? host : { ...host, subscribeSelection: () => () => {} };
   const mount = mountAperture(adapter, { threadKey: options.threadKey, renderMermaid });
@@ -42,6 +47,15 @@ export function mountApertureInT3(options: {
       now.turns = turns;
       for (const listener of listeners) listener(turns);
     },
+    undoneIds: () => {
+      try {
+        const ids: unknown = JSON.parse(storage.get(`aperture:undone:v1:${options.threadKey}`) ?? "[]");
+        return new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []);
+      } catch {
+        return new Set();
+      }
+    },
+    subscribeStored: storage.subscribe,
     dispose: mount.dispose,
   };
 }

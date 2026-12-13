@@ -311,6 +311,7 @@ try {
   await openRing();
   const placeOf = () => page.evaluate(() => document.querySelector("[data-aperture-turn]").getBoundingClientRect().top);
   const placed = await placeOf();
+  const clickedAt = Date.now();
   await press("zoomIn");
   // The passage must show it is working at once, long before the agent answers.
   const workingAfter = await page.evaluate(async () => {
@@ -355,6 +356,12 @@ try {
   if (sides.length !== 1) throw new Error(`expected one side chat for the edit, found ${sides.length}`);
   if (sides[0].runtimeMode !== "approval-required") throw new Error(`the edit's side chat runs in ${sides[0].runtimeMode} mode; it must ask before acting`);
   const forked = agentLog().some((entry) => entry.kind === "fork");
+  // Where the time goes: ours is click to the agent holding the request; the rest is the agent's.
+  const editAsk = agentLog().find((entry) => entry.kind === "prompt" && entry.prompt.includes("Zoom in:"));
+  if (!editAsk) throw new Error("the agent was never asked for the zoom-in");
+  note(`time: ${editAsk.at - clickedAt} ms from the click to the agent holding the request (Aperture and T3), the rest is the agent's`);
+  // The edit must carry the earlier conversation, natively forked or handed over as text.
+  if (!forked && !editAsk.prompt.includes("How does our job queue handle a job that keeps failing?")) throw new Error("the edit's side chat did not carry the earlier conversation");
   // T3 forks an ACP session natively only while its source is idle; beside a busy agent it hands the thread over as text.
   if (!forked) note("beside the busy agent T3 handed the side chat the thread as text, not a native fork");
   ok(`the edit ran in a side chat that asks before acting${forked ? ", forked natively from the agent's session" : ""}, and the main chat got no extra message`);
@@ -378,21 +385,87 @@ try {
   await shot("3-diagram");
   ok("two edits ran at once, each in its own side chat, and both landed: a diagram inline and a condensed passage");
 
+  // The floor: an edit whose agent errors part-way leaves the passage as it was and says so in one line.
+  const doomed = "A retry that cannot succeed only delays the alert.";
+  // The drag starts inside a word, as hands do; the quote takes the whole word.
+  if (!(await drag(doomed.slice(3), "slot"))) throw new Error("the edited reply does not hold the quote to zoom into");
+  await openRing();
+  await press("zoomIn");
+  await deselect();
+  const noticeOf = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot?.querySelector("[data-aperture-notice]")?.textContent ?? "").find(Boolean) ?? null,
+    );
+  await until("a failed edit showed no line on its passage", async () => (await noticeOf()) !== null);
+  const failedLine = await noticeOf();
+  if (!/did not land/u.test(failedLine) || /aperture:|t3-citation|Error:/u.test(failedLine)) throw new Error(`the failed edit's line is not plain: ${failedLine}`);
+  const slotText = await page.evaluate(() => [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot?.textContent ?? "").join(""));
+  if (!slotText.includes(doomed)) throw new Error("the failed edit changed its passage; the original must stay");
+  if (slotText.includes("Reading the thread first.")) throw new Error("the failed edit's partial reply showed in the passage");
+  const doomedAsk = agentLog().findLast((entry) => entry.kind === "prompt" && entry.prompt.includes("cannot succeed only delays"))?.prompt ?? "";
+  if (!doomedAsk.includes("retry that cannot") || /(^|[^r])etry that cannot/u.test(doomedAsk)) throw new Error("a drag that started mid-word sent a quote that starts mid-word");
+  await shot("3-failed-edit");
+  await page.locator("[data-aperture-notice] button").first().click();
+  await until("the failed edit's line did not go when dismissed", async () => (await noticeOf()) === null);
+  ok(`an edit whose agent errored left the passage as it was and said so in one plain line ("${failedLine}"), gone on dismiss`);
+
+  // Research leaves the passage as it was and puts a quiet note under it.
+  const lease = "A worker that crashes never acknowledges, so its lease runs out and another worker picks the job up.";
+  if (!(await drag(lease, "slot"))) throw new Error("the edited reply does not hold the passage to research");
+  await openRing();
+  await press("research");
+  await deselect();
+  await page.locator('section[aria-label="Research"]').first().waitFor({ timeout: 30_000 });
+  await page.getByText("the limit of five match the current release").first().waitFor({ timeout: 30_000 });
+  const afterNote = await page.evaluate(() => [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot?.textContent ?? "").join(""));
+  if (!afterNote.includes(lease)) throw new Error("Research changed the passage; it must only add a note");
+  if ((await projectionOf(base, token, threadId)).messages.filter((message) => message.role === "user").length !== 2) throw new Error("Research sent a message to the main chat");
+  await shot("3-research-note");
+  // Dismissing the note undoes it: the main chat must never be handed it.
+  const researchNote = page.locator('section[aria-label="Research"]').first();
+  await researchNote.getByLabel("Dismiss note").click();
+  await researchNote.waitFor({ state: "detached", timeout: 5_000 });
+  ok("Research put a quiet note under the passage, left the passage as it was, and sent nothing to the main chat; dismissing it took it away");
+
+  // Before anything is asked: a selected heading lights its whole section, most of a list item lights the item.
+  const scopeShown = () => page.evaluate(() => {
+    const highlight = CSS.highlights?.get("aperture-scope");
+    return highlight ? [...highlight].map((range) => range.toString()).join("") : null;
+  });
+  if (!(await drag("What the worker checks", "slot"))) throw new Error("the edited reply does not hold the heading to select");
+  const section = await until("a selected heading did not light its section", scopeShown, 5_000);
+  if (!section.includes("not a bad payload") || section.includes("When a worker crashes")) throw new Error(`the heading lit the wrong part: ${section.slice(0, 200)}`);
+  await deselect();
+  if (!(await drag("attempt count is below the limit", "slot"))) throw new Error("the edited reply does not hold the list item to select");
+  const item = await until("most of a list item did not light the whole item", scopeShown, 5_000);
+  if (item.replace(/\s+/gu, " ").trim() !== "The attempt count is below the limit of five.") throw new Error(`the list item lit the wrong part: ${item}`);
+  await shot("3-scope-list-item");
+  await deselect();
+  await until("the lit scope stayed after the selection went", async () => (await scopeShown()) === null, 5_000);
+  ok("a selected heading lights its whole section and most of a list item lights the item, before anything is asked, and the light goes with the selection");
+
   // The edited reply must be set exactly like T3 Code's own: same type size, line height and paragraph gap.
   await page.getByText("Dead letters stay until someone looks at them").first().scrollIntoViewIfNeeded();
   await page.waitForTimeout(400);
   const type = await page.evaluate(() => {
     const measure = (root) => {
-      const [first, second] = root.querySelectorAll("p");
+      const [first, second] = root.querySelectorAll('p:not([role="heading"])');
       const style = getComputedStyle(first);
       return { size: style.fontSize, leading: style.lineHeight, family: style.fontFamily, gap: Math.round((second.getBoundingClientRect().top - first.getBoundingClientRect().bottom) * 10) / 10 };
     };
-    const own = [...document.querySelectorAll("[data-aperture-original]:not([hidden])")].find((el) => el.querySelectorAll("p").length > 1);
-    const edited = [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot?.querySelector("[data-aperture-markdown]")).find((el) => el && el.querySelectorAll("p").length > 1);
+    const own = [...document.querySelectorAll("[data-aperture-original]:not([hidden])")].find((el) => el.querySelectorAll('p:not([role="heading"])').length > 1);
+    const edited = [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot?.querySelector("[data-aperture-markdown]")).find((el) => el && el.querySelectorAll('p:not([role="heading"])').length > 1);
     return own && edited ? { own: measure(own), edited: measure(edited) } : null;
   });
   if (!type) throw new Error("no unedited and edited reply to compare type on");
   if (JSON.stringify(type.own) !== JSON.stringify(type.edited)) throw new Error(`the edited reply is not set like T3 Code's own text: ${JSON.stringify(type)}`);
+  const headings = await page.evaluate(() => {
+    const own = document.querySelector("[data-aperture-original] h2");
+    const edited = [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot?.querySelector('[role="heading"]')).find(Boolean);
+    const look = (el) => el && { size: getComputedStyle(el).fontSize, weight: getComputedStyle(el).fontWeight };
+    return { own: look(own), edited: look(edited) };
+  });
+  if (headings.own && JSON.stringify(headings.own) !== JSON.stringify(headings.edited)) throw new Error(`an edited reply's heading is not set like T3 Code's own: ${JSON.stringify(headings)}`);
   ok(`the edited reply is set like T3 Code's own text (${type.own.size} on ${type.own.leading}, ${type.own.gap}px between paragraphs)`);
   await shot("4-normal-message");
 
@@ -410,7 +483,10 @@ try {
   const told = agentLog().filter((entry) => entry.kind === "prompt" && /Who gets the alert|Can a job skip|keep its place/u.test(entry.prompt)).map((entry) => entry.prompt).join("\n");
   const missing = [["the rewrite", "nobody else can take it"], ["the diagram", "flowchart"], ["the condense", "doubling delay"]].filter(([, text]) => !told.includes(text));
   if (missing.length > 0) throw new Error(`the main agent never learned of ${missing.map(([what]) => what).join(" and ")}`);
-  ok("each settled edit merged back into the main chat one at a time, and the main agent's next turns carried all three");
+  await page.waitForTimeout(2_000);
+  const merged = await merges();
+  if (merged.length !== 3) throw new Error(`${merged.length} edits were merged into the main chat; the undone Research note must not be`);
+  ok("each settled edit merged back into the main chat one at a time, the main agent's next turns carried all three, and the undone note was never handed over");
 
 
   const later = "gets the alert, through the same channel as any other page";
@@ -425,7 +501,25 @@ try {
     await page.getByLabel("Close actions").first().click({ timeout: 5_000 });
   };
   const trigger = (mode) => customize(() => page.locator(`[data-aperture-trigger-option="${mode}"]`).first().click({ timeout: 5_000 }));
-  await customize(() => page.locator("[data-aperture-host]").getByText("Lens", { exact: true }).first().click({ timeout: 5_000 }));
+  await customize(async () => {
+    await page.waitForTimeout(400);
+    await shot("5-settings");
+    const panel = await page.evaluate(() => {
+      const root = [...document.querySelectorAll("[data-aperture-host]")].flatMap((host) => host.shadowRoot ?? []).find((shadow) => shadow.querySelector('[role="dialog"]'));
+      const dialog = root.querySelector('[role="dialog"]');
+      const frame = dialog.getBoundingClientRect();
+      const inset = parseFloat(getComputedStyle(dialog).paddingLeft);
+      const out = [...dialog.querySelectorAll('[role="radio"]')].filter((radio) => {
+        const box = radio.getBoundingClientRect();
+        return box.left < frame.left || box.right > frame.right || box.bottom > frame.bottom;
+      }).map((radio) => radio.textContent);
+      const rows = [...dialog.querySelectorAll("ol > li")].map((row) => Math.round(row.getBoundingClientRect().left - frame.left - inset));
+      return { out, rows };
+    });
+    if (panel.out.length > 0) throw new Error(`the settings panel lets skins out of its frame: ${panel.out.join(", ")}`);
+    if (panel.rows.some((offset) => Math.abs(offset) > 1)) throw new Error(`the settings panel's action rows are not flush with its content edge: ${panel.rows.join(", ")}px`);
+    await page.locator("[data-aperture-host]").getByText("Lens", { exact: true }).first().click({ timeout: 5_000 });
+  });
   await page.locator("[data-aperture-lens-pill]").first().waitFor({ timeout: 5_000 });
   await page.waitForTimeout(600);
   await shot("5-dial");

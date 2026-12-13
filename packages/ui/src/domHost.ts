@@ -99,6 +99,14 @@ function matchHostText(slot: HTMLElement, original: HTMLElement) {
   set("--aperture-host-text-size", px(style.fontSize));
   set("--aperture-host-leading", px(style.lineHeight));
   set("--aperture-host-block-gap", gap);
+  for (const level of [1, 2, 3, 4, 5, 6]) {
+    const heading = original.querySelector(`h${level}`);
+    if (!heading) continue;
+    const look = getComputedStyle(heading);
+    set(`--aperture-host-h${level}-size`, px(look.fontSize));
+    set(`--aperture-host-h${level}-leading`, px(look.lineHeight));
+    slot.style.setProperty(`--aperture-host-h${level}-weight`, look.fontWeight);
+  }
 }
 
 function overlaySlot(turnId: string, root: ParentNode): ApertureTurnOverlay<HTMLElement> | null {
@@ -116,6 +124,112 @@ function overlaySlot(turnId: string, root: ParentNode): ApertureTurnOverlay<HTML
   };
 }
 
+const WORD = /[\p{L}\p{N}_]/u;
+
+/**
+ * Widens [start, end) of `text` to whole words: a drag that starts or ends inside a word takes the
+ * whole word, as a reader means it, so a quote never starts or stops mid-word.
+ */
+export function snapToWords(text: string, start: number, end: number): { start: number; end: number } {
+  let from = start;
+  let to = end;
+  while (from > 0 && from < text.length && WORD.test(text[from - 1]!) && WORD.test(text[from]!)) from--;
+  while (to > 0 && to < text.length && WORD.test(text[to - 1]!) && WORD.test(text[to]!)) to++;
+  return { start: from, end: to };
+}
+
+/** Marks Aperture's own controls inside an edited turn (its edit bar, status line, note headers): never part of a quote. */
+export const APERTURE_CHROME_ATTR = "data-aperture-chrome";
+
+/**
+ * The text a selection covers inside `root`, the turn's own text, without any control drawn in or
+ * beside it, and widened to whole words at both ends.
+ */
+function quotedText(range: Range, root: Node): string {
+  const walker = (root.ownerDocument ?? (root as Document)).createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const parts: Array<{ text: string; start: number; end: number }> = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!range.intersectsNode(node) || node.parentElement?.closest(`[${APERTURE_CHROME_ATTR}], button`)) continue;
+    const text = node.textContent ?? "";
+    parts.push({
+      text,
+      start: node === range.startContainer ? range.startOffset : 0,
+      end: node === range.endContainer ? range.endOffset : text.length,
+    });
+  }
+  const first = parts[0];
+  const last = parts.at(-1);
+  if (!first || !last) return "";
+  first.start = snapToWords(first.text, first.start, first.end).start;
+  last.end = snapToWords(last.text, last.start, last.end).end;
+  return parts.map((part) => part.text.slice(part.start, part.end)).join("");
+}
+
+const HEADING = /^H([1-6])$/u;
+const HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6, [role=heading]";
+/** A heading's level, from its tag or its `aria-level` (an edited turn draws headings as `role=heading`); null for any other element. */
+const headingLevel = (element: Element) => {
+  const tag = HEADING.exec(element.tagName)?.[1];
+  if (tag) return Number(tag);
+  return element.getAttribute("role") === "heading" ? Number(element.getAttribute("aria-level") ?? 2) : null;
+};
+/** A list item counts as chosen whole once a selection inside it covers at least this share of its text. */
+const LIST_ITEM_SHARE = 0.5;
+
+/**
+ * The part of the turn an edit on this selection acts on, when it is more than the selection: a selected
+ * heading means its whole section (up to the next heading of its level or above), and most of one list
+ * item means the whole item. `quote` is the item's text when it takes the item.
+ */
+function scopeOf(range: Range, textRoot: Node, quote: string): { range: Range; quote: string } | null {
+  const within = (node: Node) => {
+    const element = node instanceof Element ? node : node.parentElement;
+    return element && textRoot.contains(element) ? element : null;
+  };
+  const start = within(range.startContainer);
+  const heading = start?.closest(HEADING_SELECTOR);
+  if (heading && textRoot.contains(heading)) {
+    const level = headingLevel(heading)!;
+    let last: Element = heading;
+    for (let next = heading.nextElementSibling; next; next = next.nextElementSibling) {
+      const nextLevel = headingLevel(next);
+      if (nextLevel !== null && nextLevel <= level) break;
+      last = next;
+    }
+    if (last === heading) return null;
+    const section = (range.startContainer.ownerDocument ?? document).createRange();
+    section.setStartBefore(heading);
+    section.setEndAfter(last);
+    return { range: section, quote };
+  }
+  const item = start?.closest("li");
+  const endItem = within(range.endContainer)?.closest("li");
+  if (!item || item !== endItem || !textRoot.contains(item)) return null;
+  const whole = (item.textContent ?? "").replace(/\s+/gu, " ").trim();
+  if (quote.length >= whole.length || quote.length < whole.length * LIST_ITEM_SHARE) return null;
+  const all = (range.startContainer.ownerDocument ?? document).createRange();
+  all.selectNodeContents(item);
+  return { range: all, quote: whole };
+}
+
+const SCOPE_HIGHLIGHT = "aperture-scope";
+const SCOPE_STYLE_ID = "aperture-scope-style";
+
+/** Paints the scope over the host's own text (an edited turn's shadow root has the rule in Aperture's styles). */
+function showScope(doc: Document, range: Range | null) {
+  const highlights = (globalThis as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights;
+  const HighlightCtor = (globalThis as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
+  if (!highlights || !HighlightCtor) return;
+  if (!range) return void highlights.delete(SCOPE_HIGHLIGHT);
+  if (!doc.getElementById(SCOPE_STYLE_ID)) {
+    const style = doc.createElement("style");
+    style.id = SCOPE_STYLE_ID;
+    style.textContent = `::highlight(${SCOPE_HIGHLIGHT}){background-color:color-mix(in srgb,var(--aperture-host-accent,#6b8afd) 22%,transparent)}`;
+    doc.head.append(style);
+  }
+  highlights.set(SCOPE_HIGHLIGHT, new HighlightCtor(range));
+}
+
 const MIN_SELECTION_LENGTH = 3;
 const SELECTION_PAUSE_MS = 220;
 
@@ -130,7 +244,11 @@ export function createDomHostAdapter(options: {
   const turnsNow = { current: [] as ReadonlyArray<ApertureTurn> };
   return {
     subscribeTurns: (listener) => options.feed.subscribe(listener),
-    subscribeSelection: (listener) => {
+    subscribeSelection: (report) => {
+      const listener: typeof report = (selection) => {
+        if (!selection) showScope(doc, null);
+        report(selection);
+      };
       const read = () => {
         const selection = doc.getSelection();
         // An edited turn is drawn in its overlay's shadow root, where the document's own selection
@@ -156,10 +274,16 @@ export function createDomHostAdapter(options: {
         if (!range || !host || !turnEl || !turn || turn.role !== "assistant") return listener(null);
         // A plain click, or a slip of a character or two, is not a passage to act on.
         if (range.toString().trim().length < MIN_SELECTION_LENGTH) return listener(null);
+        // Only the turn's own text is quoted: not the host's toolbar beside it, nor Aperture's controls.
+        const textRoot = inOverlay ? (root.querySelector("[data-aperture-message]") ?? root) : (turnEl.querySelector(`[${APERTURE_ORIGINAL_ATTR}]`) ?? turnEl);
+        const raw = quotedText(range, textRoot);
+        if (raw.trim().length < MIN_SELECTION_LENGTH) return listener(null);
         const block = element?.closest("p, li, h1, h2, h3, h4, blockquote, td");
-        const context = block?.textContent ?? range.toString();
+        const context = block?.textContent ?? raw;
+        const scope = scopeOf(range, textRoot, raw.replace(/\s+/gu, " ").trim());
+        showScope(doc, scope?.range ?? null);
         // Text an earlier edit put there is not in the turn's own markdown, so there is nothing to cite.
-        const quote = range.toString().replace(/\s+/gu, " ").trim();
+        const quote = scope?.quote ?? raw.replace(/\s+/gu, " ").trim();
         if (inOverlay && !reanchorQuote(turn.text, { text: quote, start: 0, context })) return listener(null);
         const rect = range.getBoundingClientRect();
         const last = [...range.getClientRects()].findLast((line) => line.width > 0) ?? rect;
@@ -167,7 +291,7 @@ export function createDomHostAdapter(options: {
           selectionFromQuote({
             turnId: turn.id,
             markdown: turn.text,
-            quote: range.toString(),
+            quote,
             context,
             anchor: {
               left: rect.left,
@@ -237,6 +361,7 @@ export function createDomHostAdapter(options: {
         doc.removeEventListener("pointercancel", onPointerUp, true);
         doc.removeEventListener("scroll", onScroll, { capture: true });
         stopFeed();
+        showScope(doc, null);
       };
     },
     send: options.send,

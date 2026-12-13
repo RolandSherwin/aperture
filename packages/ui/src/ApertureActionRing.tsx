@@ -5,7 +5,7 @@ import { ApertureActionManager } from "./ApertureActionManager";
 import { ApertureAskInput } from "./ApertureAskInput";
 import { ApertureOverflowList } from "./ApertureOverflowList";
 import { AperturePromptEditor } from "./AperturePromptEditor";
-import { ApertureRingFooter } from "./ApertureRingFooter";
+import { ApertureRingFooter, ApertureRingHint } from "./ApertureRingFooter";
 import { RING_PENCIL_CLEARANCE, RING_SIZE } from "@aperture/core";
 import { RING_COMPACT_SIZE } from "./ringPlacement";
 import { ApertureOpticalDefs, useApertureOpticalIds } from "./skins/ApertureOpticalDefs";
@@ -122,6 +122,7 @@ export function ApertureActionRing<Selection extends ApertureSelection>(props: {
               </div>
             </div>
           ) : null}
+          <div className="flex flex-col items-center gap-1.5">
           <ApertureRingFooter
             tooLong={ring.disabled}
             onCite={ring.cite}
@@ -135,6 +136,8 @@ export function ApertureActionRing<Selection extends ApertureSelection>(props: {
             onMore={ring.showActions && ring.overflowPetals.length > 0 ? ring.openMore : undefined}
             onCustomize={ring.showActions ? ring.openManager : undefined}
           />
+          {ring.showActions ? <ApertureRingHint queueing={ring.queueing} /> : null}
+          </div>
         </div>
         </div>
         <div className="pointer-events-auto w-72" style={props.panelLift ? { translate: `0 ${-props.panelLift}px` } : undefined}>
