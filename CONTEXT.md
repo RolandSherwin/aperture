@@ -53,7 +53,7 @@ The stored list of Actions, plus shortcuts, the Trigger and the chosen Skin. `pa
 _Avoid_: settings
 
 **Skin**:
-One of five looks for the Ring (`default`, `halo`, `lens`, `orbit`, `micro`). It changes how the Ring looks, never what it does. `packages/ui/src/skins/types.ts:12`
+One of nine looks for the Ring (`default`, `halo`, `lens`, `orbit`, `micro`, `frost`, `liquid`, `capsule`, `bloom`). It changes how the Ring looks, never what it does. The last four also dress the Handle, the edited turn's bar and the settings panel, through the Skin id both Aperture roots carry as `data-aperture-look` (`packages/ui/src/skins/looks.css`). `packages/ui/src/skins/types.ts:12`
 _Avoid_: theme
 
 **In-place edit**:

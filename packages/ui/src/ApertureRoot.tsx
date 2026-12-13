@@ -269,7 +269,7 @@ function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeo
         if (!container || !turn) return [];
         return [
           createPortal(
-            <div className="aperture-root" data-aperture-skin={skinId}>
+            <div className="aperture-root" data-aperture-look={skinId}>
               <TurnEffects
                 turnId={targetId}
                 originalText={turn.text}
@@ -326,7 +326,7 @@ export function ApertureRoot({ adapter, options }: { adapter: ApertureDomAdapter
 
 function SkinnedRoot({ children }: { children: ReactNode }) {
   return (
-    <div className="aperture-root" data-aperture-skin={useApertureSkinId()}>
+    <div className="aperture-root" data-aperture-look={useApertureSkinId()}>
       {children}
     </div>
   );
