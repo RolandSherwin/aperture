@@ -7,8 +7,11 @@ import {
   type ApertureTurnOverlay,
   extractBlockquoteCitation,
   formatBlockquoteCitation,
+  apertureCrashMessage,
   reanchorQuote,
 } from "@aperture/core";
+
+import { apertureTrail } from "./pageTrail";
 
 /** The live list of turns a DOM chat page shows. */
 export interface ApertureTurnFeed {
@@ -19,12 +22,16 @@ export interface ApertureTurnFeed {
 const boxOf = (rect: DOMRect) => ({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
 
 /** The nearest scrolling ancestor's box: the pane of the host a turn is read in. */
-const paneOf = (element: Element) => {
+const scrollerOf = (element: Element) => {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
     const overflow = getComputedStyle(parent).overflowY;
-    if (overflow === "auto" || overflow === "scroll") return boxOf(parent.getBoundingClientRect());
+    if (overflow === "auto" || overflow === "scroll") return parent;
   }
   return undefined;
+};
+const paneOf = (element: Element) => {
+  const pane = scrollerOf(element);
+  return pane ? boxOf(pane.getBoundingClientRect()) : undefined;
 };
 
 export const APERTURE_HOST_ATTR = "data-aperture-host";
@@ -245,17 +252,43 @@ export function createDomHostAdapter(options: {
   readonly send: (prompt: string) => void;
   readonly storage: ApertureStorage;
   readonly root?: Document;
+  /** False where no ring can open (a read-only view): selections are read, and nothing is painted. */
+  readonly highlightScope?: boolean;
 }): ApertureHostAdapter<ApertureSelection, HTMLElement> {
   const doc = options.root ?? document;
   const turnsNow = { current: [] as ReadonlyArray<ApertureTurn> };
   return {
     subscribeTurns: (listener) => options.feed.subscribe(listener),
     subscribeSelection: (report) => {
+      // Whether the last read reported a passage: a read that loses it is worth recording, a click is not.
+      let holding = false;
       const listener: typeof report = (selection) => {
         if (!selection) showScope(doc, null);
+        holding = selection !== null;
         report(selection);
       };
-      const read = () => {
+      /**
+       * `ended` is true when the reader just finished a selection (the pointer came up, or a keyboard
+       * selection stood still); otherwise the page is reading the same selection again (a scroll or a
+       * change). The trail records why a finished selection was dropped, and why a held one was lost.
+       */
+      const read = (ended: boolean) => {
+        try {
+          readNow(ended);
+        } catch (error) {
+          // A reader that throws (an API an older browser lacks, say) is said, not left to the console.
+          let spot: { left: number; top: number } | undefined;
+          try {
+            const box = doc.getSelection()?.focusNode?.parentElement?.getBoundingClientRect();
+            if (box) spot = { left: Math.round(box.left), top: Math.round(box.bottom) };
+          } catch {
+            spot = undefined;
+          }
+          const message = apertureCrashMessage(error);
+          apertureTrail.record({ kind: "crash", step: "reader", detail: message, why: { kind: "crash", message, reader: true }, ...(spot ? { spot } : {}) });
+        }
+      };
+      const readNow = (ended: boolean) => {
         const selection = doc.getSelection();
         // An edited turn is drawn in its overlay's shadow root, where the document's own selection
         // cannot see; the composed range can, given the overlays' roots.
@@ -276,23 +309,75 @@ export function createDomHostAdapter(options: {
         const turn = turnEl ? turnsNow.current.find((entry) => entry.id === turnEl.getAttribute(APERTURE_TURN_ATTR)) : undefined;
         // Focus moving into Aperture's own controls (the action editor's prompt field) collapses the page
         // selection; the passage the ring acts on still holds until focus or a selection returns to the page.
-        if (!host && doc.activeElement?.closest(`[${APERTURE_HOST_ATTR}]`)) return;
-        if (!range || !host || !turnEl || !turn || turn.role !== "assistant") return listener(null);
+        if (!host && doc.activeElement?.closest(`[${APERTURE_HOST_ATTR}]`)) {
+          if (holding) apertureTrail.record({ kind: "selection", step: "held", detail: "focus is in Aperture's own controls, so the passage stands" });
+          return;
+        }
+        const spot = () => {
+          const lines = range ? [...range.getClientRects()].filter((line) => line.width > 0) : [];
+          const box = lines.at(-1) ?? range?.getBoundingClientRect();
+          return box ? { left: Math.round(box.left), top: Math.round(box.bottom) } : undefined;
+        };
+        const lose = (detail: string) => {
+          if (holding && !ended) apertureTrail.record({ kind: "selection", step: "lost", detail });
+          listener(null);
+        };
+        const drop = (cause: "short" | "controls" | "notReply", detail: string) => {
+          if (!ended) return lose(detail);
+          const at = spot();
+          apertureTrail.record({ kind: "selection", step: "dropped", detail, why: { kind: "dropped", cause }, ...(at ? { spot: at } : {}) });
+          listener(null);
+        };
+        if (!range || !host) return lose("the page's selection is empty or collapsed");
+        if (!turnEl) {
+          // Only inside the thread, the pane that holds marked replies (an agent's work rows, say): a
+          // selection in a sidebar or the composer is none of Aperture's business.
+          // Any scrolling ancestor counts: the nearest may be a code or tool-output block scrolling sideways.
+          let inThread = false;
+          for (let pane = element ? scrollerOf(element) : undefined; pane && !inThread; pane = scrollerOf(pane)) {
+            inThread = pane.querySelector(`[${APERTURE_TURN_ATTR}]`) !== null;
+          }
+          const at = spot();
+          if (ended && inThread) {
+            apertureTrail.record({ kind: "selection", step: "outside", detail: "finished in the thread, outside any reply Aperture marks", why: { kind: "notMarked" }, ...(at ? { spot: at } : {}) });
+          }
+          return lose("the selection is outside any reply Aperture marks");
+        }
+        if (!turn) {
+          const id = turnEl.getAttribute(APERTURE_TURN_ATTR) ?? "";
+          const at = spot();
+          if (ended && !holding) {
+            apertureTrail.record({ kind: "selection", step: "unknownTurn", detail: `turn ${id} is not in this overlay's feed`, why: { kind: "notLoaded" }, ...(at ? { spot: at } : {}) });
+          }
+          return lose(`its turn ${id} is not in the feed this read`);
+        }
+        if (turn.role !== "assistant") return drop("notReply", `turn ${turn.id} is a ${turn.role} turn`);
         // A plain click, or a slip of a character or two, is not a passage to act on.
-        if (range.toString().trim().length < MIN_SELECTION_LENGTH) return listener(null);
+        const length = range.toString().trim().length;
+        if (length < MIN_SELECTION_LENGTH) return drop("short", `${length} characters selected, ${MIN_SELECTION_LENGTH} needed`);
         // Only the turn's own text is quoted: not the host's toolbar beside it, nor Aperture's controls.
         const textRoot = inOverlay ? (root.querySelector("[data-aperture-message]") ?? root) : (turnEl.querySelector(`[${APERTURE_ORIGINAL_ATTR}]`) ?? turnEl);
         const raw = quotedText(range, textRoot);
-        if (raw.trim().length < MIN_SELECTION_LENGTH) return listener(null);
+        const kept = raw.trim().length;
+        if (kept < MIN_SELECTION_LENGTH) {
+          return drop("controls", `${length} characters selected, ${kept} left after buttons and Aperture's controls are taken out`);
+        }
         const block = element?.closest(BLOCK_SELECTOR);
         const context = block?.textContent ?? raw;
         const scope = scopeOf(range, textRoot, raw.replace(/\s+/gu, " ").trim());
-        showScope(doc, scope?.range ?? null);
+        if (options.highlightScope !== false) showScope(doc, scope?.range ?? null);
         const quote = scope?.quote ?? raw.replace(/\s+/gu, " ").trim();
         // A note or diagram Aperture added is not part of the turn's text: it is named, not refused silently.
         const outside = Boolean(element?.closest("[data-aperture-note]"));
         const rect = range.getBoundingClientRect();
         const last = [...range.getClientRects()].findLast((line) => line.width > 0) ?? rect;
+        const at = spot();
+        apertureTrail.record({
+          kind: "selection",
+          step: ended ? "ended" : "reread",
+          detail: `turn ${turn.id}, ${quote.length} characters quoted${scope ? " (whole scope)" : ""}${outside ? ", in a note" : ""}`,
+          ...(ended && at ? { spot: at } : {}),
+        });
         listener(
           selectionFromQuote({
             turnId: turn.id,
@@ -320,7 +405,7 @@ export function createDomHostAdapter(options: {
       let settling: ReturnType<typeof setTimeout> | undefined;
       const settle = (after: number) => {
         clearTimeout(settling);
-        settling = setTimeout(read, after);
+        settling = setTimeout(() => read(true), after);
       };
       const onPointerDown = (event: Event) => {
         if (!inAperture(event.target)) dragging = true;
@@ -338,7 +423,7 @@ export function createDomHostAdapter(options: {
         }
         if (doc.getSelection()?.isCollapsed === false) return settle(SELECTION_PAUSE_MS);
         clearTimeout(settling);
-        read();
+        read(false);
       };
       // The selection moves with the page, so what is anchored to it is placed again as it scrolls.
       let scrolled = 0;
@@ -347,7 +432,7 @@ export function createDomHostAdapter(options: {
         scrolled = requestAnimationFrame(() => {
           scrolled = 0;
           const selection = doc.getSelection();
-          if (!dragging && selection && selection.rangeCount > 0) read();
+          if (!dragging && selection && selection.rangeCount > 0) read(false);
         });
       };
       // The selection is resolved against the latest turns, so it follows the feed while it is watched.

@@ -1,7 +1,11 @@
 import { type ApertureTurn, extractBlockquoteCitation, projectApertureTurns } from "@aperture/core";
 
 export { shownWhileStreaming, splitAperturePrompt } from "@aperture/core";
-import { createDomHostAdapter, createDomStorage, createMermaidRenderer, mountAperture } from "@aperture/ui";
+import { apertureTrail, createDomHostAdapter, createDomStorage, createMermaidRenderer, mountAperture } from "@aperture/ui";
+
+/** The commit this bundle was built at, baked in by its vite config; `dev` when nothing stamped it. */
+declare const __APERTURE_BUILD__: string | undefined;
+const BUILD = typeof __APERTURE_BUILD__ === "string" ? __APERTURE_BUILD__ : "dev";
 
 const renderMermaid = createMermaidRenderer(() => import("mermaid").then((m) => m.default));
 
@@ -12,6 +16,8 @@ export interface ApertureT3Mount {
   readonly undoneIds: () => ReadonlySet<string>;
   /** Calls back whenever Aperture's stored state changes, an undo or a redo among it. */
   readonly subscribeStored: (listener: () => void) => () => void;
+  /** What this timeline can do now, for the trail: whether it knows its thread (without one, edits cannot start). */
+  readonly noteHost: (host: { readonly threadKnown: boolean }) => void;
   readonly dispose: () => void;
 }
 
@@ -22,7 +28,7 @@ export interface ApertureT3Mount {
  */
 export function mountApertureInT3(options: {
   readonly threadKey: string;
-  /** Absent in a read-only timeline: edits already made still show, and no ring opens. */
+  /** Absent in a read-only timeline: edits already made still show, and the page says the ring is off. */
   readonly send: ((prompt: string) => void) | undefined;
 }): ApertureT3Mount {
   const listeners = new Set<(turns: ReadonlyArray<ApertureTurn>) => void>();
@@ -39,9 +45,10 @@ export function mountApertureInT3(options: {
     },
     send: send ?? (() => {}),
     storage,
+    // A read-only view reads selections only to say the ring is off; it paints nothing on the page.
+    highlightScope: send !== undefined,
   });
-  const adapter = send ? host : { ...host, subscribeSelection: () => () => {} };
-  const mount = mountAperture(adapter, { threadKey: options.threadKey, renderMermaid });
+  const mount = mountAperture(host, { threadKey: options.threadKey, renderMermaid, canSend: send !== undefined, build: BUILD });
   return {
     setTurns: (turns) => {
       now.turns = turns;
@@ -56,6 +63,12 @@ export function mountApertureInT3(options: {
       }
     },
     subscribeStored: storage.subscribe,
+    noteHost: ({ threadKnown }) =>
+      apertureTrail.record({
+        kind: "host",
+        step: "capabilities",
+        detail: `can send: ${send ? "yes" : "no"}; thread known: ${threadKnown ? "yes" : "no, so edits cannot start"}`,
+      }),
     dispose: mount.dispose,
   };
 }

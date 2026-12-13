@@ -7,6 +7,7 @@ import {
   type ApertureRingState,
   type ApertureSelection,
   type ApertureTurnOverlay,
+  apertureTimerRestartCause,
   matchesShortcut,
   ringNext,
 } from "@aperture/core";
@@ -17,6 +18,7 @@ import { ApertureQueueTray } from "./ApertureQueueTray";
 import { APERTURE_HOST_ATTR, APERTURE_TURN_ATTR } from "./domHost";
 import { shadowMountPoint } from "./shadow";
 import { MermaidContext } from "./mermaidBlock";
+import { apertureTrail } from "./pageTrail";
 import { useGT } from "./i18n";
 import { pageCover } from "./pageCover";
 import { placeRing } from "./ringPlacement";
@@ -111,6 +113,55 @@ function useTurnOverlays(adapter: ApertureDomAdapter, turnIds: ReadonlyArray<str
   return overlays;
 }
 
+/** How long after the ring is placed it is measured: past its 220 ms opening, so it should be fully drawn. */
+const RING_MEASURE_MS = 400;
+
+/**
+ * Measures the ring as the page draws it and records what was seen: its box, its opacity (with every
+ * ancestor's, across the shadow root), its visibility, and what the hit test finds over its petals.
+ * A ring that is there but cannot be seen is recorded as hidden, with the measure.
+ */
+function recordRingSeen(anchor: HTMLElement) {
+  const dial = anchor.querySelector<HTMLElement>("[data-aperture-dial]") ?? anchor;
+  const rect = dial.getBoundingClientRect();
+  let opacity = 1;
+  for (let at: Element | null = dial; at; at = at.parentElement ?? ((at.getRootNode() as ShadowRoot).host ?? null)) {
+    const value = Number.parseFloat(getComputedStyle(at).opacity);
+    if (Number.isFinite(value)) opacity *= value;
+  }
+  const visibility = getComputedStyle(dial).visibility;
+  // The petals take presses, so the hit test should find them, or another of our own controls, on top.
+  const root = anchor.getRootNode() as ShadowRoot | Document;
+  const hitTest = typeof (root as { elementFromPoint?: unknown }).elementFromPoint === "function" ? root : document;
+  const targets = [...anchor.querySelectorAll<HTMLElement>("button")].filter((button) => button.getBoundingClientRect().width > 0);
+  const points = (targets.length ? targets : [dial]).map((element) => {
+    const box = element.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  });
+  const hits = points.map((point) => hitTest.elementFromPoint(point.x, point.y)).filter((hit): hit is Element => hit !== null);
+  const ours = (hit: Element) => anchor.contains(hit) || hit.closest(`[${APERTURE_HOST_ATTR}]`) !== null || hit.getRootNode() === root;
+  const cover = hits.length > 0 && !hits.some(ours) ? hits[0]! : null;
+  const coverName = cover ? `${cover.tagName.toLowerCase()}${cover.id ? `#${cover.id}` : ""}` : null;
+  const detail = `ring measured at left ${Math.round(rect.left)}, top ${Math.round(rect.top)}, ${Math.round(rect.width)}×${Math.round(rect.height)}, opacity ${opacity.toFixed(2)}, ${visibility}, on top: ${coverName ?? (hits.length ? "the ring" : "not known")}`;
+  const cause =
+    rect.width <= 0 || rect.height <= 0
+      ? "zeroSize"
+      : rect.right <= 0 || rect.bottom <= 0 || rect.left >= window.innerWidth || rect.top >= window.innerHeight
+        ? "offscreen"
+        : opacity < 0.05
+          ? "transparent"
+          : visibility === "hidden" || visibility === "collapse"
+            ? "invisible"
+            : cover
+              ? "covered"
+              : null;
+  apertureTrail.record(
+    cause
+      ? { kind: "ring", step: "hidden", detail, why: { kind: "hidden", cause, ...(coverName ? { by: coverName } : {}) } }
+      : { kind: "ring", step: "seen", detail },
+  );
+}
+
 const passageOf = (selection: ApertureSelection) => `${selection.targetId}:${selection.start}:${selection.end}`;
 const keyLabel = (binding: string) => binding.replace(/(^|\+)([a-z])$/u, (_, plus: string, key: string) => plus + key.toUpperCase());
 
@@ -141,9 +192,34 @@ function RingAtSelection({
   const open = opened !== null;
   const setOpened = (next: { readonly fromHandle: boolean }) => onOpen(next.fromHandle);
 
+  // What stands at the finished selection, as the trigger decides it, goes on the trail.
+  useEffect(() => {
+    if (open) return;
+    if (selection.outside) {
+      apertureTrail.record({ kind: "ring", step: "note", detail: "said the text is a note or diagram and can't be edited" });
+    } else if (trigger === "handle") {
+      apertureTrail.record({ kind: "ring", step: "handle", detail: "handle shown at the end of the selection" });
+    } else {
+      apertureTrail.record({
+        kind: "trigger",
+        step: trigger,
+        detail: trigger === "auto" ? `the ring opens by itself after ${RING_AUTO_PAUSE_MS} ms` : `the ring waits for its key (${keyLabel(openRing)})`,
+      });
+    }
+  }, [trigger, open, passage, selection.outside]);
+
   useEffect(() => {
     if (trigger !== "auto" || open || selection.outside) return;
-    const pause = setTimeout(() => setOpened({ fromHandle: false }), RING_AUTO_PAUSE_MS);
+    const cause = apertureTimerRestartCause(apertureTrail.events());
+    apertureTrail.record(
+      cause === null
+        ? { kind: "timer", step: "started", detail: `the ring opens in ${RING_AUTO_PAUSE_MS} ms` }
+        : { kind: "timer", step: "restarted", detail: `waiting again from zero: ${cause}` },
+    );
+    const pause = setTimeout(() => {
+      apertureTrail.record({ kind: "timer", step: "fired", detail: "the pause ended" });
+      setOpened({ fromHandle: false });
+    }, RING_AUTO_PAUSE_MS);
     return () => clearTimeout(pause);
   }, [trigger, open, passage]);
 
@@ -201,6 +277,31 @@ function RingAtSelection({
     return () => observer.disconnect();
   }, [open]);
 
+  // Where the open ring was placed and how big it is drawn, for the trail; set at each render once open.
+  const placed = useRef<{ left: number; top: number; width: number; height: number; viewport: Size } | null>(null);
+  const reported = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      reported.current = false;
+      return;
+    }
+    const spot = placed.current;
+    if (!size || !spot || reported.current) return;
+    reported.current = true;
+    const { left, top, width, height, viewport } = spot;
+    apertureTrail.record({
+      kind: "ring",
+      step: "placed",
+      detail: `ring placed at left ${Math.round(left)}, top ${Math.round(top)}, ${Math.round(width)}×${Math.round(height)}, in a ${viewport.width}×${viewport.height} window`,
+    });
+    // Placement numbers are our own; once the opening has played, measure what the page really shows.
+    const measure = setTimeout(() => {
+      const anchor = box.current;
+      if (anchor) recordRingSeen(anchor);
+    }, RING_MEASURE_MS);
+    return () => clearTimeout(measure);
+  }, [open, size]);
+
   if (selection.outside) {
     // Not the turn's own text: say so where the handle would stand, rather than show nothing.
     return (
@@ -254,6 +355,7 @@ function RingAtSelection({
     reach: ARC_REACH,
     covered: (spot) => pageCover(document, spot),
   });
+  placed.current = { left: at.left, top: at.top, width: sizes.ring.width, height: sizes.ring.height, viewport };
   const growFrom = opened?.fromHandle
     ? { x: handle.left + handleSize.width / 2 - at.left, y: handle.top + handleSize.height / 2 - at.top }
     : undefined;
@@ -280,19 +382,53 @@ function RingAtSelection({
   );
 }
 
-function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeof useAperture>; adapter: ApertureDomAdapter }) {
+const CLOSED_BY: Readonly<Record<ApertureRingEvent["type"], "blur" | "scrollOut" | "clickAway" | "escape" | "gone">> = {
+  select: "gone",
+  deselect: "gone",
+  open: "gone",
+  escape: "escape",
+  act: "escape",
+  clickAway: "clickAway",
+  scrollOut: "scrollOut",
+  blur: "blur",
+};
+
+function ApertureSurface({ controller, adapter, canSend }: { controller: ReturnType<typeof useAperture>; adapter: ApertureDomAdapter; canSend: boolean }) {
   const shortcuts = useApertureShortcuts();
   const skinId = useApertureSkinId();
   const { selection } = controller;
   // The ring follows the lifecycle written in core: one state for the page's one selection.
-  const [ring, step] = useReducer((state: ApertureRingState, event: ApertureRingEvent) => ringNext(state, event), APERTURE_RING_START);
+  const [ring, dispatch] = useReducer((state: ApertureRingState, event: ApertureRingEvent) => ringNext(state, event), APERTURE_RING_START);
+  // The last event sent to the ring, and its circumstances in plain words, so a close says what closed it.
+  const cause = useRef<{ readonly event: ApertureRingEvent; readonly detail: string } | null>(null);
+  const step = (event: ApertureRingEvent, detail = "") => {
+    cause.current = { event, detail };
+    dispatch(event);
+  };
+  const before = useRef(ring);
+  useEffect(() => {
+    const was = before.current;
+    before.current = ring;
+    if (ring.kind === "open" && was.kind !== "open") {
+      apertureTrail.record({ kind: "ring", step: "open", detail: ring.fromHandle ? "opened from the handle" : "opened by itself or by its key" });
+    } else if (ring.kind === "none" && was.kind !== "none") {
+      const by = cause.current?.event.type ?? "deselect";
+      const detail = by === "deselect" ? "the selection is gone" : `${by}${cause.current?.detail ? `: ${cause.current.detail}` : ""}`;
+      apertureTrail.record({ kind: "ring", step: "closed", detail, why: { kind: "closed", cause: CLOSED_BY[by] } });
+    }
+  }, [ring]);
   const passage = selection ? passageOf(selection) : null;
   useEffect(() => step(passage ? { type: "select", passage } : { type: "deselect" }), [passage]);
+  // A view that cannot send reads selections but opens no ring; it says so instead.
   useEffect(() => {
-    const blur = () => step({ type: "blur" });
+    if (passage && !canSend) apertureTrail.record({ kind: "ring", step: "off", detail: "this view has no way to send, so no ring opens" });
+  }, [passage, canSend]);
+  useEffect(() => {
+    const blur = () => step({ type: "blur" }, "the window lost focus");
     // A press anywhere but on Aperture's own controls puts the ring away; a new drag then selects anew.
     const press = (event: PointerEvent) => {
-      if (!(event.target instanceof Element && event.target.closest(`[${APERTURE_HOST_ATTR}]`))) step({ type: "clickAway" });
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest(`[${APERTURE_HOST_ATTR}]`)) step({ type: "clickAway" }, `a press on ${target?.tagName.toLowerCase() ?? "the page"}`);
     };
     window.addEventListener("blur", blur);
     document.addEventListener("pointerdown", press, true);
@@ -306,7 +442,10 @@ function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeo
   useEffect(() => {
     if (!anchor) return;
     const pane = anchor.pane ?? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
-    if (anchor.top + anchor.height < pane.top || anchor.top > pane.top + pane.height) step({ type: "scrollOut" });
+    if (anchor.top + anchor.height < pane.top || anchor.top > pane.top + pane.height) {
+      const box = (b: { top: number; height: number }) => `top ${Math.round(b.top)}, height ${Math.round(b.height)}`;
+      step({ type: "scrollOut" }, `selection at ${box(anchor)}, pane at ${box(pane)}`);
+    }
   }, [anchor]);
   const ringAdapter = useMemo(() => {
     const act = (event: ApertureRingEvent) => step(event);
@@ -374,7 +513,7 @@ function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeo
           ),
         ];
       })}
-      {selection && ring.kind !== "none" && ring.passage === passageOf(selection) ? (
+      {canSend && selection && ring.kind !== "none" && ring.passage === passageOf(selection) ? (
         <RingAtSelection
           key={selection.targetId}
           selection={selection}
@@ -459,12 +598,12 @@ function ApertureDock({
   );
 }
 
-export function ApertureRoot({ adapter, options }: { adapter: ApertureDomAdapter; options?: UseApertureOptions }) {
+export function ApertureRoot({ adapter, options, canSend = true }: { adapter: ApertureDomAdapter; options?: UseApertureOptions; canSend?: boolean }) {
   const controller = useAperture(adapter, options);
   return (
     <ApertureHostProvider host={controller.host}>
       <SkinnedRoot>
-        <ApertureSurface controller={controller} adapter={adapter} />
+        <ApertureSurface controller={controller} adapter={adapter} canSend={canSend} />
       </SkinnedRoot>
     </ApertureHostProvider>
   );

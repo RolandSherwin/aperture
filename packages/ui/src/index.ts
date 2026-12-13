@@ -15,6 +15,7 @@ export { ApertureMarkdown, parseMarkdownBlocks } from "./markdown";
 export { type ApertureMermaidRenderer, type MermaidPalette } from "./mermaidBlock";
 export { createMermaidRenderer, type MermaidLike, mermaidThemeVariables, type MermaidThemeVariables } from "./mermaidRenderer";
 export { type ApertureMount, type MountApertureOptions, mountAperture } from "./mount";
+export { apertureTrail, copyApertureTrail } from "./ApertureTrail";
 export { APERTURE_CSS, shadowMountPoint } from "./shadow";
 export { APERTURE_SKINS, resolveApertureSkin } from "./skins/registry";
 export type { ApertureRingSkin } from "./skins/types";

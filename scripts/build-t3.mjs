@@ -28,8 +28,13 @@ const checkout = resolve(args.includes("--checkout") ? args[args.indexOf("--chec
 const run = (command, argv, cwd, env = {}) => execFileSync(command, argv, { cwd, stdio: "inherit", env: { ...process.env, ...env } });
 const git = (...argv) => execFileSync("git", argv, { cwd: checkout, encoding: "utf8" }).trim();
 
-console.log(`\n[1/4] Aperture's bundle`);
-run("npx", ["vite", "build", "--config", join(adapter, "vite.config.ts")], root);
+// The build stamp: this checkout's commit, marked when tracked files differ from it. The bundle carries it,
+// and the overlay shows it in its settings and at the top of a copied trail.
+const own = (...argv) => execFileSync("git", argv, { cwd: root, encoding: "utf8" }).trim();
+const stamp = own("rev-parse", "--short=12", "HEAD") + (own("status", "--porcelain", "--untracked-files=no") ? "+changes" : "");
+
+console.log(`\n[1/4] Aperture's bundle, build ${stamp}`);
+run("npx", ["vite", "build", "--config", join(adapter, "vite.config.ts")], root, { APERTURE_BUILD: stamp });
 
 console.log(`\n[2/4] T3 Code ${pin.tag} in ${checkout}`);
 if (!existsSync(join(checkout, ".git"))) {
@@ -62,4 +67,4 @@ const out = join(root, "build/t3-frontend");
 rmSync(out, { recursive: true, force: true });
 cpSync(join(checkout, "apps/web/dist"), out, { recursive: true });
 cpSync(join(checkout, "LICENSE"), join(out, "LICENSE.t3code"));
-console.log(`\nBuilt ${out}\nIn T3 Code choose View → Use Custom Frontend…, pick that folder, then Trust and Use.`);
+console.log(`\nBuilt ${out} (Aperture build ${stamp})\nIn T3 Code choose View → Use Custom Frontend…, pick that folder, then Trust and Use.`);

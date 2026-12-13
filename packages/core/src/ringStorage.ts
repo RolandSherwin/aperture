@@ -155,6 +155,27 @@ export function migrateApertureRingConfigV1(v1: ApertureRingConfigV1): ApertureR
   };
 }
 
+/** Where the Ring config in force came from: what was saved, a v1 save migrated, nothing saved, or a save this build refused. */
+export type ApertureRingConfigSource = "saved" | "migrated" | "default" | "rejected";
+
+const parseJson = (raw: string | null): unknown => {
+  if (raw === null) return undefined;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+};
+
+/** The one loader for saved Ring config: what the overlay runs, and where it came from. */
+export function loadApertureRingConfig(raw: string | null, rawV1: string | null): { readonly config: ApertureRingConfig; readonly source: ApertureRingConfigSource } {
+  const v2 = decodeApertureRingConfig(parseJson(raw));
+  if (v2) return { config: v2, source: "saved" };
+  const v1 = decodeApertureRingConfigV1(parseJson(rawV1));
+  if (v1) return { config: migrateApertureRingConfigV1(v1), source: "migrated" };
+  return { config: DEFAULT_APERTURE_RING_CONFIG, source: raw === null && rawV1 === null ? "default" : "rejected" };
+}
+
 export type ApertureTranslate = (text: string) => string;
 
 export function resolveAperturePetals(
