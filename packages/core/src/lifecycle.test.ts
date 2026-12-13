@@ -15,9 +15,9 @@ import { formatApertureBatchPrompt } from "./queue.ts";
 
 // The oracle is the owner's own rules for the ring, written here as checks on a run of events, not
 // read from the transition table: the ring belongs to its selection; it closes on Escape, a click away,
-// a new selection, the passage leaving the view or the window losing focus; never orphaned.
+// a new selection or the window losing focus; scrolling the passage away keeps it; never orphaned.
 const PASSAGES = ["a", "b", "c"];
-const PUT_AWAY = new Set(["escape", "clickAway", "scrollOut", "blur", "act"]);
+const PUT_AWAY = new Set(["escape", "clickAway", "blur", "act"]);
 
 function seeded(seed: number) {
   let x = seed;
@@ -29,7 +29,7 @@ function seeded(seed: number) {
 
 function randomEvent(random: () => number): ApertureRingEvent {
   const pick = <T,>(items: ReadonlyArray<T>) => items[Math.floor(random() * items.length)]!;
-  const type = pick(["select", "select", "deselect", "open", "open", "escape", "clickAway", "scrollOut", "blur", "act"] as const);
+  const type = pick(["select", "select", "deselect", "open", "open", "escape", "clickAway", "blur", "act"] as const);
   if (type === "select") return { type, passage: pick(PASSAGES) };
   if (type === "open") return { type, fromHandle: random() < 0.5 };
   return { type };

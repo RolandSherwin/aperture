@@ -33,8 +33,11 @@ const PAGE = `
 
 const autoConfig = JSON.stringify({ ...DEFAULT_APERTURE_RING_CONFIG, shortcuts: { ...DEFAULT_APERTURE_RING_CONFIG.shortcuts, trigger: "auto" } });
 
+// The why line is a diagnostic, off by default; this suite reads it, so it turns it on.
+const WHY_ON = "aperture:why-line:v1";
+
 function memoryStorage(initial: Record<string, string> = {}): ApertureStorage {
-  const data = new Map(Object.entries(initial));
+  const data = new Map(Object.entries({ [WHY_ON]: "on", ...initial }));
   const listeners = new Set<() => void>();
   return {
     get: (key) => data.get(key) ?? null,
@@ -120,6 +123,7 @@ beforeEach(() => {
   // React schedules its work on setImmediate, which stays real; the page's own timers are faked.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "requestAnimationFrame", "cancelAnimationFrame"] });
   localStorage.clear();
+  localStorage.setItem(`aperture-t3:${WHY_ON}`, "on");
   document.body.innerHTML = PAGE;
 });
 afterEach(() => {
@@ -233,7 +237,9 @@ describe("the one line that says why no ring opened", () => {
     const trail = watchTrail();
     const broken: ApertureStorage = {
       ...memoryStorage(),
-      get: () => {
+      // The why line was turned on before the store broke; every other read throws.
+      get: (key) => {
+        if (key === WHY_ON) return "on";
         throw new TypeError("storage is broken\nsecond line quoting a message");
       },
     };
@@ -293,7 +299,19 @@ describe("the one line that says why no ring opened", () => {
     expect(whyLine()).toMatch(/isn't loaded/u);
   });
 
-  it("a ring that opens and is put away at once by a scroll-out says so, naming the scroll", async () => {
+  it("the why line is off until the reader turns it on: a ring-off view says nothing by default", async () => {
+    localStorage.removeItem(`aperture-t3:${WHY_ON}`);
+    const mount = mountApertureInT3({ threadKey: "t", send: undefined });
+    dispose = mount.dispose;
+    mount.setTurns([TURN]);
+    await advance(0);
+
+    await drag(sentence(), ...words("distributed Redis"));
+    await advance(1500);
+    expect(whyLine()).toBeNull();
+  });
+
+  it("an open ring stays open when the thread scrolls its selection out of the pane", async () => {
     localStorage.setItem(`aperture-t3:${APERTURE_RING_CONFIG_KEY}`, autoConfig);
     const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
     dispose = mount.dispose;
@@ -307,8 +325,13 @@ describe("the one line that says why no ring opened", () => {
     layout.selectionTop = -600;
     document.dispatchEvent(new Event("scroll"));
     await advance(1500);
-    expect(ringShown()).toBe(false);
-    expect(whyLine()).toMatch(/closed at once because the selection scrolled out of view/u);
+    expect(ringShown()).toBe(true);
+    expect(whyLine()).toBeNull();
+    // Scrolled back, the same ring is still there; Escape is what puts it away.
+    layout.selectionTop = 200;
+    document.dispatchEvent(new Event("scroll"));
+    await advance(100);
+    expect(ringShown()).toBe(true);
   });
 
   it("a ring drawn fully transparent says it could not be seen, from the real element's measure", async () => {
