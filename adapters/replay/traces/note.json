@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "title": "A finished diagram is a passage of its own, edited in place",
+  "turns": [
+    {
+      "id": "turn-1",
+      "role": "user",
+      "text": "How does our job queue handle a job that keeps failing?"
+    },
+    {
+      "id": "turn-2",
+      "role": "assistant",
+      "text": "Each job enters the queue with an attempt count of zero. A worker leases it for thirty seconds, runs it, and acknowledges it on success, which removes it for good.\n\nIf the job throws, the worker records the error, increments the attempt count and puts the job back with a delay that doubles on each attempt: ten seconds, then twenty, then forty. After five failed attempts the job moves to a dead-letter queue instead, where it waits for a person rather than retrying forever.\n\nA worker that crashes never acknowledges, so its lease runs out and another worker picks the job up. That is why every job must be safe to run twice: give anything that charges money or sends email an idempotency key.\n\nThe dead-letter queue deserves an alert of its own. One job there is usually a bad input; a steady trickle means a dependency is down and the retries are only hiding it."
+    }
+  ],
+  "script": [
+    {
+      "atMs": 1600,
+      "kind": "select",
+      "turnId": "turn-2",
+      "quote": "If the job throws, the worker records the error, increments the attempt count and puts the job back with a delay that doubles on each attempt: ten seconds, then twenty, then forty. After five failed attempts the job moves to a dead-letter queue instead, where it waits for a person rather than retrying forever."
+    },
+    {
+      "atMs": 3000,
+      "kind": "click",
+      "target": "petal:diagram"
+    },
+    {
+      "atMs": 3300,
+      "kind": "deselect"
+    },
+    {
+      "atMs": 8600,
+      "kind": "select",
+      "turnId": "replay-assistant-1",
+      "quote": "From there it leaves the retry loop for the dead-letter queue, where a person decides what happens next."
+    },
+    {
+      "atMs": 9800,
+      "kind": "click",
+      "target": "petal:condense"
+    },
+    {
+      "atMs": 10100,
+      "kind": "deselect"
+    },
+    {
+      "atMs": 14500,
+      "kind": "end"
+    }
+  ],
+  "exchanges": [
+    {
+      "prompt": "<!-- aperture:v2 mode=attach op=diagram scope=phrase target=turn-2 start=165 end=476 label=Diagram -->\n> If the job throws, the worker records the error, increments the attempt count and puts the job back with a delay that doubles on each attempt: ten seconds, then twenty, then forty. After five failed attempts the job moves to a dead-letter queue instead, where it waits for a person rather than retrying forever.\n\nDiagram the cited passage as a Mermaid flowchart of the components and how data or control flows between them, then explain the diagram in two sentences.",
+      "reply": [
+        {
+          "afterMs": 250,
+          "text": "```mermaid\nflowchart LR\n  Q[Queue] -->|lease 30 "
+        },
+        {
+          "afterMs": 370,
+          "text": "s| W[Worker]\n  W -->|success| A[Acknowledged]\n "
+        },
+        {
+          "afterMs": 490,
+          "text": " W -->|throws| R{Fifth failure?}\n  R "
+        },
+        {
+          "afterMs": 610,
+          "text": "-->|no: wait 10 s, 20 s, 40 s| "
+        },
+        {
+          "afterMs": 730,
+          "text": "Q\n  R -->|yes| D[Dead-letter queue]\n```\n"
+        },
+        {
+          "afterMs": 850,
+          "text": "\nA failing job loops back to the "
+        },
+        {
+          "afterMs": 970,
+          "text": "queue with a doubling delay until its fifth "
+        },
+        {
+          "afterMs": 1090,
+          "text": "failure. From there it leaves the retry loop "
+        },
+        {
+          "afterMs": 1210,
+          "text": "for the dead-letter queue, where a person decides "
+        },
+        {
+          "afterMs": 1330,
+          "text": "what happens next."
+        }
+      ]
+    },
+    {
+      "prompt": "<!-- aperture:v2 mode=replace op=condense scope=phrase target=replay-assistant-1 start=289 end=393 label=Condense -->\n> From there it leaves the retry loop for the dead-letter queue, where a person decides what happens next.\n\nCondense the cited passage to its essentials as tight, natural prose shorter than the original. Keep every decision, number and constraint; drop everything else.\n\nRespond with ONLY the exact replacement text for the cited passage (matching the surrounding markdown style, with no preamble, no surrounding quotes, and no meta-commentary) so it can replace the passage directly in place.",
+      "reply": [
+        {
+          "afterMs": 250,
+          "text": "Then it parks in the dead-letter "
+        },
+        {
+          "afterMs": 360,
+          "text": "queue for a person to decide."
+        }
+      ]
+    }
+  ]
+}

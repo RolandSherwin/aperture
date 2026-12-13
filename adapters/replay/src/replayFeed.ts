@@ -8,7 +8,7 @@ import {
 } from "@aperture/core";
 import type { ApertureTurnFeed } from "@aperture/ui";
 
-import type { ReplayTrace } from "./trace";
+import { type ReplayTrace, replayReplyId } from "./trace";
 
 /** A prompt the trace has no recording for. The message carries the whole prompt, so it can be recorded. */
 export class ReplayGapError extends Error {
@@ -63,7 +63,7 @@ export function createReplayFeed(trace: ReplayTrace, clock: ReplayClock = { setT
     const reply = replies.get(normalizePrompt(prompt));
     if (!reply) throw new ReplayGapError(prompt, trace.exchanges.length);
     sent += 1;
-    const replyId = `replay-assistant-${sent}`;
+    const replyId = replayReplyId(sent);
     publish([
       ...turns,
       { id: `replay-user-${sent}`, role: "user", text: prompt },

@@ -10,6 +10,7 @@
 //                               header names the capture command)
 //   footage/<clip>@<frame>.png  frame <frame> (0-based, 60 fps) of build/<clip>.mp4, cut with ffmpeg: a clip
 //                               cannot hold one frame partway through, so a held frame is a still
+//   audio/<sound>.wav           from build/audio/, made by scripts/foley.mjs
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -47,7 +48,7 @@ function stage(name) {
   mkdirSync(join(out, "footage"), { recursive: true });
   for (const file of readdirSync(src)) if (statSync(join(src, file)).isFile()) copyFileSync(join(src, file), join(out, file));
   const html = readFileSync(join(src, "index.html"), "utf8");
-  const refs = new Set([...html.matchAll(/["(]((?:fonts|footage)\/[^"')]+)|["(](gsap\.min\.js)/g)].map((m) => m[1] ?? m[2]));
+  const refs = new Set([...html.matchAll(/["(]((?:fonts|footage|audio)\/[^"')]+)|["(](gsap\.min\.js)/g)].map((m) => m[1] ?? m[2]));
   for (const ref of refs) {
     const dest = join(out, ref);
     mkdirSync(dirname(dest), { recursive: true });
@@ -55,6 +56,10 @@ function stage(name) {
       copyFileSync(join(root, "node_modules/gsap/dist/gsap.min.js"), dest);
     } else if (ref.startsWith("fonts/")) {
       copyFileSync(join(root, "video", ref), dest);
+    } else if (ref.startsWith("audio/")) {
+      const sound = join(root, "build", ref);
+      if (!existsSync(sound)) fail(`${ref} needs ${sound}: make it first with node scripts/foley.mjs`);
+      copyFileSync(sound, dest);
     } else {
       const still = /^footage\/(.+)@(\d+)\.png$/.exec(ref);
       const clip = join(root, "build", `${still ? still[1] : ref.slice("footage/".length).replace(/\.mp4$/, "")}.mp4`);

@@ -1,4 +1,4 @@
-import { APERTURE_ORIGINAL_ATTR, APERTURE_TURN_ATTR } from "@aperture/ui";
+import { APERTURE_NOTE_TURN_ATTR, APERTURE_ORIGINAL_ATTR, APERTURE_SLOT_ATTR, APERTURE_TURN_ATTR } from "@aperture/ui";
 
 import { TYPE_CHAR_MS, type ReplayTarget, type ScriptStep } from "./trace";
 
@@ -7,9 +7,25 @@ export class ReplayScriptError extends Error {
   override readonly name = "ReplayScriptError";
 }
 
+/**
+ * Where a turn's own text is drawn: the turn's original rendering, or, for a reply that came back as
+ * a finished note, that note's card.
+ */
+export function passageRoot(doc: Document, turnId: string): Element | null {
+  const id = CSS.escape(turnId);
+  const own = doc.querySelector(`[${APERTURE_TURN_ATTR}="${id}"] [${APERTURE_ORIGINAL_ATTR}]`);
+  if (own) return own;
+  // an edited turn and its notes are drawn in the turn slot's shadow root
+  for (const slot of doc.querySelectorAll(`[${APERTURE_SLOT_ATTR}]`)) {
+    const note = slot.shadowRoot?.querySelector(`[${APERTURE_NOTE_TURN_ATTR}="${id}"]`);
+    if (note) return note;
+  }
+  return null;
+}
+
 /** The range of `quote` inside one turn's own rendering, across however many text nodes it spans. */
 export function quoteRange(doc: Document, turnId: string, quote: string): Range {
-  const original = doc.querySelector(`[${APERTURE_TURN_ATTR}="${CSS.escape(turnId)}"] [${APERTURE_ORIGINAL_ATTR}]`);
+  const original = passageRoot(doc, turnId);
   if (!original) throw new ReplayScriptError(`select: turn "${turnId}" is not on the page.`);
   const walker = doc.createTreeWalker(original, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
@@ -34,8 +50,8 @@ function selectQuote(doc: Document, turnId: string, quote: string) {
   const range = quoteRange(doc, turnId, quote);
   const selection = doc.getSelection();
   if (!selection) throw new ReplayScriptError("select: the document has no selection.");
-  selection.removeAllRanges();
-  selection.addRange(range);
+  // setBaseAndExtent, unlike addRange, also takes a range inside a shadow root (a note in a turn slot)
+  selection.setBaseAndExtent(range.startContainer, range.startOffset, range.endContainer, range.endOffset);
 }
 
 const CONTROL: Record<"petal" | "queue", (id: string) => string> = {

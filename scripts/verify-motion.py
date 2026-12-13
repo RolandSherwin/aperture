@@ -6,6 +6,9 @@
 
 Format: 1920x1080, 60 fps, h264, yuv420p, aac 48000 Hz, 4-30 s long.
 Loudness: integrated -15..-13 LUFS, true peak <= -1.5 dBFS (EBU R128).
+--quiet: a cut whose only sound is sparse foley clicks over real silence (no music bed) cannot
+reach -14 LUFS without being loud, so it is gated as quiet instead: some sound (integrated above
+-70 LUFS), integrated <= -20 LUFS and true peak <= -6 dBFS.
 --no-audio: a clip with no audio stream (a silent replay capture) skips the audio format and
 loudness gates. A clip that has audio is still gated on it; every motion gate always runs.
 Motion: the mean luma difference between consecutive frames over the window's centre
@@ -79,7 +82,7 @@ def probe(path, allow_silent):
     return failures, bool(audio)
 
 
-def loudness(path):
+def loudness(path, quiet=False):
     stderr = run(
         ["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-map", "0:a:0",
          "-af", "ebur128=peak=true", "-f", "null", "-"]
@@ -89,10 +92,16 @@ def loudness(path):
     peak = re.search(r"Peak:\s+(-?[\d.]+|-inf) dBFS", summary).group(1)
     true_peak = float("-inf") if peak == "-inf" else float(peak)
     failures = []
-    if not -15.0 <= integrated <= -13.0:
-        failures.append(f"loudness {integrated} LUFS (want -15..-13)")
-    if true_peak > -1.5:
-        failures.append(f"true peak {true_peak} dBFS (want <= -1.5)")
+    if quiet:
+        if not -70.0 < integrated <= -20.0:
+            failures.append(f"loudness {integrated} LUFS (want -70..-20 for a quiet foley cut)")
+        if true_peak > -6.0:
+            failures.append(f"true peak {true_peak} dBFS (want <= -6 for a quiet foley cut)")
+    else:
+        if not -15.0 <= integrated <= -13.0:
+            failures.append(f"loudness {integrated} LUFS (want -15..-13)")
+        if true_peak > -1.5:
+            failures.append(f"true peak {true_peak} dBFS (want <= -1.5)")
     print(f"loudness: {integrated} LUFS, true peak {true_peak} dBFS",
           "ok" if not failures else "; ".join(failures))
     return failures
@@ -150,12 +159,14 @@ def main():
     parser.add_argument("mp4", help="the rendered video")
     parser.add_argument("--no-audio", action="store_true",
                         help="accept a clip with no audio stream and skip its loudness gates")
+    parser.add_argument("--quiet", action="store_true",
+                        help="gate the audio as a quiet foley-only cut instead of the -14 LUFS target")
     options = parser.parse_args()
     path = options.mp4
     try:
         failures, has_audio = probe(path, options.no_audio)
         if has_audio:
-            failures += loudness(path)
+            failures += loudness(path, options.quiet)
         failures += motion(path, 60)
     except (RuntimeError, KeyError, ValueError, AttributeError) as error:
         print(f"verify-motion: could not check {path}: {error}", file=sys.stderr)

@@ -59,7 +59,7 @@ describe("replay trace format", () => {
   });
 
   it("names the valid traces when asked for an unknown one", () => {
-    expect(() => pickReplayTrace("demo")).toThrow('No trace named "demo". Valid traces: rewrite, batch, diagram, customise, skins, edit-prompt, variants.');
+    expect(() => pickReplayTrace("demo")).toThrow('No trace named "demo". Valid traces: rewrite, batch, diagram, customise, skins, edit-prompt, variants, topic, note.');
   });
 
   it("reads hover and type steps on named controls, and keeps the next step until typing ends", () => {
