@@ -65,6 +65,7 @@ export function selectionFromQuote(input: {
   readonly quote: string;
   readonly context: string;
   readonly anchor?: ApertureSelection["anchor"];
+  readonly outside?: boolean;
 }): ApertureSelection | null {
   const quote = input.quote.replace(/\s+/gu, " ").trim();
   if (!quote) return null;
@@ -77,6 +78,7 @@ export function selectionFromQuote(input: {
     context: input.context,
     markdown: input.markdown,
     ...(input.anchor ? { anchor: input.anchor } : {}),
+    ...(input.outside ? { outside: true } : {}),
   };
 }
 
@@ -147,7 +149,7 @@ export const APERTURE_CHROME_ATTR = "data-aperture-chrome";
  */
 function quotedText(range: Range, root: Node): string {
   const walker = (root.ownerDocument ?? (root as Document)).createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const parts: Array<{ text: string; start: number; end: number }> = [];
+  const parts: Array<{ text: string; start: number; end: number; block: Element | null }> = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (!range.intersectsNode(node) || node.parentElement?.closest(`[${APERTURE_CHROME_ATTR}], button`)) continue;
     const text = node.textContent ?? "";
@@ -155,6 +157,7 @@ function quotedText(range: Range, root: Node): string {
       text,
       start: node === range.startContainer ? range.startOffset : 0,
       end: node === range.endContainer ? range.endOffset : text.length,
+      block: node.parentElement?.closest(BLOCK_SELECTOR) ?? null,
     });
   }
   const first = parts[0];
@@ -162,8 +165,11 @@ function quotedText(range: Range, root: Node): string {
   if (!first || !last) return "";
   first.start = snapToWords(first.text, first.start, first.end).start;
   last.end = snapToWords(last.text, last.start, last.end).end;
-  return parts.map((part) => part.text.slice(part.start, part.end)).join("");
+  // Two blocks meet at a line break, as in the Markdown, never run together ("in time.Next").
+  return parts.map((part, index) => (index > 0 && part.block !== parts[index - 1]!.block ? "\n" : "") + part.text.slice(part.start, part.end)).join("");
 }
+
+const BLOCK_SELECTOR = "p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th, [role=heading]";
 
 const HEADING = /^H([1-6])$/u;
 const HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6, [role=heading]";
@@ -278,13 +284,13 @@ export function createDomHostAdapter(options: {
         const textRoot = inOverlay ? (root.querySelector("[data-aperture-message]") ?? root) : (turnEl.querySelector(`[${APERTURE_ORIGINAL_ATTR}]`) ?? turnEl);
         const raw = quotedText(range, textRoot);
         if (raw.trim().length < MIN_SELECTION_LENGTH) return listener(null);
-        const block = element?.closest("p, li, h1, h2, h3, h4, blockquote, td");
+        const block = element?.closest(BLOCK_SELECTOR);
         const context = block?.textContent ?? raw;
         const scope = scopeOf(range, textRoot, raw.replace(/\s+/gu, " ").trim());
         showScope(doc, scope?.range ?? null);
-        // Text an earlier edit put there is not in the turn's own markdown, so there is nothing to cite.
         const quote = scope?.quote ?? raw.replace(/\s+/gu, " ").trim();
-        if (inOverlay && !reanchorQuote(turn.text, { text: quote, start: 0, context })) return listener(null);
+        // A note or diagram Aperture added is not part of the turn's text: it is named, not refused silently.
+        const outside = Boolean(element?.closest("[data-aperture-note]"));
         const rect = range.getBoundingClientRect();
         const last = [...range.getClientRects()].findLast((line) => line.width > 0) ?? rect;
         listener(
@@ -293,6 +299,7 @@ export function createDomHostAdapter(options: {
             markdown: turn.text,
             quote,
             context,
+            ...(outside ? { outside: true } : {}),
             anchor: {
               left: rect.left,
               top: rect.top,

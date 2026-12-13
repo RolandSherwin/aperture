@@ -87,6 +87,37 @@ export function ApertureEditStatus({
   );
 }
 
+/** An edit waiting behind another on the same passage, with the reader's two ways to move it. */
+export function ApertureHeldLine({
+  edit,
+  onSend,
+  onCancel,
+}: {
+  edit: { readonly label: string; readonly waitingOn: string; readonly stuck?: boolean | undefined };
+  onSend: () => void;
+  onCancel: () => void;
+}) {
+  const gt = useGT();
+  const { Button } = useApertureHost().components;
+  return (
+    <div role="status" data-aperture-held="" className={classes(APERTURE_GLASS_PILL, "max-w-full ps-2.5")}>
+      <span className="min-w-0 truncate py-0.5">
+        {edit.stuck
+          ? gt({ context: "a waiting edit cannot run: the text it quotes was rewritten" })`${edit.label} can't follow ${edit.waitingOn}'s rewrite; select the new text to try again`
+          : gt({ context: "an edit waits for another on the same passage; {label} and {other} name the actions" })`${edit.label} waits for ${edit.waitingOn}`}
+      </span>
+      {edit.stuck ? null : (
+        <Button size="xs-pill" variant="ghost" onClick={onSend}>
+          {gt({ context: "button, starts a waiting edit right away" })`Send now`}
+        </Button>
+      )}
+      <Button size="xs-pill" variant="ghost-muted" onClick={onCancel}>
+        {gt`Cancel`}
+      </Button>
+    </div>
+  );
+}
+
 const EXCERPT_LENGTH = 32;
 
 export function apertureExcerpt(text: string): string {
@@ -303,6 +334,7 @@ export function ApertureAttachedCard({
   const [collapsed, setCollapsed] = useState(false);
   return (
     <section
+      data-aperture-note=""
       aria-label={effect.label}
       className="aperture-glass rounded-2xl border border-(--aperture-edge) bg-(--aperture-glass) text-foreground shadow-aperture-card"
     >

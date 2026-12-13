@@ -1,7 +1,16 @@
 import { ApertureIcon } from "lucide-react";
 import { createPortal } from "react-dom";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { APERTURE_PROMPT_MAX_LENGTH, type ApertureSelection, type ApertureTurnOverlay, matchesShortcut } from "@aperture/core";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import {
+  APERTURE_PROMPT_MAX_LENGTH,
+  APERTURE_RING_START,
+  type ApertureRingEvent,
+  type ApertureRingState,
+  type ApertureSelection,
+  type ApertureTurnOverlay,
+  matchesShortcut,
+  ringNext,
+} from "@aperture/core";
 
 import { ApertureActionRing } from "./ApertureActionRing";
 import { ApertureHostProvider } from "./ApertureHost";
@@ -104,24 +113,29 @@ const keyLabel = (binding: string) => binding.replace(/(^|\+)([a-z])$/u, (_, plu
  */
 function RingAtSelection({
   selection,
-  controller,
   adapter,
+  opened,
+  onOpen,
   onDismiss,
+  ringAdapter,
 }: {
   selection: ApertureSelection;
-  controller: ReturnType<typeof useAperture>;
   adapter: ApertureDomAdapter;
+  /** Null while only the selection stands; how the ring was opened once it is. */
+  opened: { readonly fromHandle: boolean } | null;
+  onOpen: (fromHandle: boolean) => void;
   onDismiss: () => void;
+  ringAdapter: ReturnType<typeof useAperture>["ringAdapter"];
 }) {
   const gt = useGT();
   const { trigger, openRing } = useApertureShortcuts();
   const passage = passageOf(selection);
-  const [opened, setOpened] = useState<{ readonly passage: string; readonly fromHandle: boolean } | null>(null);
-  const open = opened?.passage === passage;
+  const open = opened !== null;
+  const setOpened = (next: { readonly fromHandle: boolean }) => onOpen(next.fromHandle);
 
   useEffect(() => {
-    if (trigger !== "auto" || open) return;
-    const pause = setTimeout(() => setOpened({ passage, fromHandle: false }), RING_AUTO_PAUSE_MS);
+    if (trigger !== "auto" || open || selection.outside) return;
+    const pause = setTimeout(() => setOpened({ fromHandle: false }), RING_AUTO_PAUSE_MS);
     return () => clearTimeout(pause);
   }, [trigger, open, passage]);
 
@@ -134,7 +148,7 @@ function RingAtSelection({
         // The host must not read the key as typing: it is the ring's.
         event.preventDefault();
         event.stopImmediatePropagation();
-        setOpened({ passage, fromHandle: trigger === "handle" });
+        setOpened({ fromHandle: trigger === "handle" });
         return true;
       }
       // Escape puts away whatever stands at the selection. Focus inside the ring is the ring's own
@@ -179,6 +193,19 @@ function RingAtSelection({
     return () => observer.disconnect();
   }, [open]);
 
+  if (selection.outside) {
+    // Not the turn's own text: say so where the handle would stand, rather than show nothing.
+    return (
+      <div
+        role="status"
+        data-aperture-outside=""
+        className="aperture-glass pointer-events-none fixed z-50 rounded-full border border-(--aperture-edge) bg-(--aperture-surface) px-2.5 py-1 text-(--aperture-ink-muted) text-xs shadow-aperture-chip"
+        style={{ left: handle.left, top: handle.top + focus.height + RING_HANDLE_GAP }}
+      >
+        {gt`Notes and diagrams can't be edited in place yet. Select the reply's own text.`}
+      </div>
+    );
+  }
   if (!open) {
     if (trigger !== "handle") return null;
     const label = gt`Open Aperture`;
@@ -192,7 +219,7 @@ function RingAtSelection({
         data-aperture-handle=""
         // A press on the handle must not take the selection it stands for.
         onPointerDown={(event) => event.preventDefault()}
-        onClick={() => setOpened({ passage, fromHandle: true })}
+        onClick={() => setOpened({ fromHandle: true })}
       >
         <ApertureIcon aria-hidden="true" strokeWidth={1.75} style={{ width: focus.height * 0.68, height: focus.height * 0.68 }} />
       </button>
@@ -226,7 +253,7 @@ function RingAtSelection({
       {/* Mounted once its place is known, so it grows from the handle and not from a first guess. */}
       <ApertureActionRing
         key={size ? "placed" : "measuring"}
-        adapter={controller.ringAdapter}
+        adapter={ringAdapter}
         selection={selection}
         disabled={selection.text.length > APERTURE_PROMPT_MAX_LENGTH}
         scale={fit.scale}
@@ -244,12 +271,51 @@ function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeo
   const shortcuts = useApertureShortcuts();
   const skinId = useApertureSkinId();
   const { selection } = controller;
-  // A dismissed passage stays dismissed while it is still selected, however the page moves under it.
-  const [dismissed, setDismissed] = useState<string | null>(null);
+  // The ring follows the lifecycle written in core: one state for the page's one selection.
+  const [ring, step] = useReducer((state: ApertureRingState, event: ApertureRingEvent) => ringNext(state, event), APERTURE_RING_START);
+  const passage = selection ? passageOf(selection) : null;
+  useEffect(() => step(passage ? { type: "select", passage } : { type: "deselect" }), [passage]);
   useEffect(() => {
-    if (!selection) setDismissed(null);
-  }, [selection]);
+    const blur = () => step({ type: "blur" });
+    // A press anywhere but on Aperture's own controls puts the ring away; a new drag then selects anew.
+    const press = (event: PointerEvent) => {
+      if (!(event.target instanceof Element && event.target.closest(`[${APERTURE_HOST_ATTR}]`))) step({ type: "clickAway" });
+    };
+    window.addEventListener("blur", blur);
+    document.addEventListener("pointerdown", press, true);
+    return () => {
+      window.removeEventListener("blur", blur);
+      document.removeEventListener("pointerdown", press, true);
+    };
+  }, []);
+  // The ring moves with its text as the page scrolls, and goes once the text has left the reading pane.
+  const anchor = selection?.anchor;
+  useEffect(() => {
+    if (!anchor) return;
+    const pane = anchor.pane ?? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+    if (anchor.top + anchor.height < pane.top || anchor.top > pane.top + pane.height) step({ type: "scrollOut" });
+  }, [anchor]);
+  const ringAdapter = useMemo(() => {
+    const act = (event: ApertureRingEvent) => step(event);
+    const base = controller.ringAdapter;
+    return {
+      ...base,
+      send: (prompt: string) => {
+        act({ type: "act" });
+        base.send(prompt);
+      },
+      ...(base.queueEdit
+        ? {
+            queueEdit: (edit: Parameters<NonNullable<typeof base.queueEdit>>[0]) => {
+              act({ type: "act" });
+              base.queueEdit?.(edit);
+            },
+          }
+        : {}),
+    };
+  }, [controller.ringAdapter]);
   const targets = [...controller.effectsByTarget.keys()];
+  const [markers, setMarkers] = useState<ReadonlyArray<{ readonly id: string; readonly label: string; readonly targetId: string }>>([]);
   const overlays = useTurnOverlays(adapter, targets);
   useApertureTimelineShortcuts({
     enabled: controller.effects.length > 0,
@@ -277,9 +343,17 @@ function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeo
                 effects={controller.effectsByTarget.get(targetId) ?? []}
                 diffing={controller.diffingIds.has(targetId)}
                 queuedCount={controller.queuedByTarget.get(targetId) ?? 0}
+                held={controller.held.filter((edit) => edit.targetId === targetId)}
                 onToggleDiff={() => controller.toggleDiff(targetId)}
                 onUndo={controller.undo}
                 onRestore={controller.restore}
+                onLanded={(effect) => {
+                  // A result that lands out of sight leaves a marker that takes the reader to it.
+                  const rect = container.getBoundingClientRect();
+                  if (rect.bottom < 0 || rect.top > window.innerHeight) setMarkers((now) => [...now.filter((marker) => marker.id !== effect.id), { id: effect.id, label: effect.label, targetId }]);
+                }}
+                onSendHeld={controller.releaseHeld}
+                onCancelHeld={controller.cancelHeld}
               />
             </div>,
             shadowMountPoint(container),
@@ -287,18 +361,23 @@ function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeo
           ),
         ];
       })}
-      {selection && passageOf(selection) !== dismissed ? (
+      {selection && ring.kind !== "none" && ring.passage === passageOf(selection) ? (
         <RingAtSelection
           key={selection.targetId}
           selection={selection}
-          controller={controller}
           adapter={adapter}
-          onDismiss={() => {
-            setDismissed(passageOf(selection));
-            controller.clearSelection();
-          }}
+          ringAdapter={ringAdapter}
+          opened={ring.kind === "open" ? { fromHandle: ring.fromHandle } : null}
+          onOpen={(fromHandle) => step({ type: "open", fromHandle })}
+          onDismiss={() => step({ type: "escape" })}
         />
       ) : null}
+      <ApertureDock
+        working={controller.effects.filter((effect) => effect.streaming && !effect.undone).length}
+        markers={markers}
+        frameOf={(targetId) => overlays.get(targetId) ?? null}
+        onGone={(id) => setMarkers((now) => now.filter((marker) => marker.id !== id))}
+      />
       {controller.queuedEdits.length > 0 ? (
         <div className="pointer-events-auto fixed inset-x-4 bottom-4 z-50 mx-auto max-w-2xl">
           <ApertureQueueTray
@@ -310,6 +389,60 @@ function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeo
         </div>
       ) : null}
     </MermaidContext>
+  );
+}
+
+/**
+ * A quiet corner that says how many edits are working, and holds a marker for each result that landed
+ * out of sight: a click takes the reader there. A marker goes once its passage is in view.
+ */
+function ApertureDock({
+  working,
+  markers,
+  frameOf,
+  onGone,
+}: {
+  working: number;
+  markers: ReadonlyArray<{ readonly id: string; readonly label: string; readonly targetId: string }>;
+  frameOf: (targetId: string) => HTMLElement | null;
+  onGone: (id: string) => void;
+}) {
+  const gt = useGT();
+  const inView = (element: HTMLElement | null) => {
+    const rect = element?.getBoundingClientRect();
+    return rect !== undefined && rect.bottom > 0 && rect.top < window.innerHeight;
+  };
+  useEffect(() => {
+    if (markers.length === 0) return;
+    const check = () => {
+      for (const marker of markers) if (inView(frameOf(marker.targetId))) onGone(marker.id);
+    };
+    document.addEventListener("scroll", check, { capture: true, passive: true });
+    return () => document.removeEventListener("scroll", check, { capture: true });
+  });
+  if (working === 0 && markers.length === 0) return null;
+  return (
+    <div data-aperture-dock="" className="pointer-events-none fixed end-6 bottom-36 z-40 flex flex-col items-end gap-1.5">
+      {markers.map((marker) => (
+        <button
+          key={marker.id}
+          type="button"
+          data-aperture-landed-marker=""
+          className="aperture-glass pointer-events-auto animate-aperture-chip rounded-full border border-(--aperture-edge) bg-(--aperture-surface) px-2.5 py-1 text-(--aperture-ink) text-xs shadow-aperture-chip motion-reduce:animate-none"
+          onClick={() => {
+            frameOf(marker.targetId)?.scrollIntoView({ block: "center", behavior: "smooth" });
+            onGone(marker.id);
+          }}
+        >
+          {gt({ context: "a result landed out of sight; {label} names the action" })`${marker.label} landed · show`}
+        </button>
+      ))}
+      {working > 0 ? (
+        <div role="status" data-aperture-working-count="" className="rounded-full px-2 py-0.5 text-(--aperture-ink-muted) text-[11px]">
+          {working === 1 ? gt`1 edit working` : gt`${working} edits working`}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

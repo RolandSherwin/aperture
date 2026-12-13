@@ -228,6 +228,21 @@ export function apertureVersionSnapshots(
   return snapshots;
 }
 
+/** A turn as the reader sees it now: its original text with every applied edit spliced in, in order. */
+export const currentApertureVersion = (originalMarkdown: string, effects: ReadonlyArray<ApertureProjectedEffect>) =>
+  apertureVersionSnapshots(originalMarkdown, apertureReplacements(effects)).at(-1)!;
+
+/**
+ * Places a selection made on what the reader sees in the current version of its turn, so text an
+ * earlier edit wrote is as editable as the original. Null only when the quote is nowhere in it.
+ */
+export function selectionInVersion<
+  S extends { readonly text: string; readonly start: number; readonly end: number; readonly context?: string | undefined; readonly markdown?: string | undefined },
+>(selection: S, current: string): S | null {
+  const span = reanchorQuote(current, { text: selection.text, start: selection.start, context: selection.context ?? "" });
+  return span ? { ...selection, start: span.start, end: span.end, markdown: current } : null;
+}
+
 export interface ApertureScopedSelection {
   readonly scope: ApertureMarkerScope;
   readonly text: string;

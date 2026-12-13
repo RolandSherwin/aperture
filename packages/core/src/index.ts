@@ -3,6 +3,7 @@ export * from "./blockquoteCitation.ts";
 export * from "./codec.ts";
 export * from "./defaultPetals.ts";
 export * from "./dispatch.ts";
+export * from "./lifecycle.ts";
 export * from "./markdownSpans.ts";
 export * from "./projection.ts";
 export * from "./queue.ts";

@@ -98,6 +98,11 @@ export interface ApertureSelection {
   readonly end: number;
   readonly context: string;
   readonly markdown?: string | undefined;
+  /**
+   * Not in the turn's own text: inside a note or diagram Aperture added under the passage, or text that
+   * cannot be found in the passage's current version. The ring says so instead of opening.
+   */
+  readonly outside?: boolean | undefined;
   /** Where the selection sits in the host's viewport, so the ring can open beside it. */
   readonly anchor?: ApertureAnchor | undefined;
 }
