@@ -103,7 +103,13 @@ export function useApertureRingController<Selection extends ApertureSelection>({
   };
   const enterPetal = (petal: AperturePetal) => {
     setActiveId(petal.id);
-    if (hasFan(petal) && panel.kind === "closed") holdFanOf(petal.id);
+    if (panel.kind !== "closed") return;
+    if (hasFan(petal)) holdFanOf(petal.id);
+    else {
+      // A key with no options closes the last key's fan at once, so the arc names only this one.
+      window.clearTimeout(fanTimer.current);
+      setFanId(null);
+    }
   };
   const leavePetal = (petal: AperturePetal) => {
     if (hasFan(petal)) releaseFanSoon();

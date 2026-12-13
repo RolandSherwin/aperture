@@ -195,6 +195,59 @@ const ringLabelLegible = (scheme: Scheme) => async (replay: Replay) => {
   await expectLegible(scheme, "Ring petal label", label.first());
 };
 
+/**
+ * Stops the script while the Ring is open and sweeps the real pointer round it in polar terms: round
+ * the dial each sector lights its own key with no dead zone between keys, then out along Diagram's
+ * angle into the arc corridor, where the fan holds and the lit option follows the pointer's angle.
+ */
+const polarSweep = async (replay: Replay) => {
+  await playUntil(replay.page, ringIsOpen);
+  await settled(replay);
+  const { page } = replay;
+  const ring = page.locator("[data-aperture-ring-anchor]");
+  const box = (await ring.locator("[data-aperture-dial-centre]").boundingBox())!;
+  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const at = async (radius: number, degrees: number) => {
+    const angle = (degrees * Math.PI) / 180;
+    await page.mouse.move(centre.x + radius * Math.sin(angle), centre.y - radius * Math.cos(angle));
+  };
+  const petals = await ring.locator("[data-aperture-petal]").evaluateAll((keys) => keys.map((key) => key.getAttribute("data-aperture-petal")!));
+  const step = 360 / petals.length;
+  const lit = () => ring.locator("[data-aperture-petal][data-active]").getAttribute("data-aperture-petal");
+
+  // Round the dial between the keys' wells and the rim, where no key's button is: each point
+  // still lights its nearest key.
+  for (let degrees = 5; degrees < 360; degrees += 10) {
+    await at(62, degrees);
+    expect(await lit(), `at ${degrees} degrees`).toBe(petals[Math.round(degrees / step) % petals.length]);
+  }
+
+  const diagram = petals.indexOf("diagram");
+  expect(diagram).toBeGreaterThanOrEqual(0);
+  await at(45, diagram * step);
+  const options = ring.getByRole("group", { name: "Diagram options" });
+  await options.waitFor({ timeout: 2_000 });
+  await settled(replay);
+
+  // Out into the corridor and along the arc: the fan holds, the key stays, the lit option moves.
+  const seen: string[] = [];
+  // The arc is laid out clockwise from just before the key, so the sweep runs well past it.
+  for (let offset = -90; offset <= 150; offset += 3) {
+    await at(90, diagram * step + offset);
+    expect(await options.count(), `fan dropped at offset ${offset}`).toBe(1);
+    expect(await lit()).toBe("diagram");
+    const on = await options.locator(".op-seg[data-on]").getAttribute("aria-label");
+    if (on && seen.at(-1) !== on) seen.push(on);
+  }
+  expect(seen).toEqual(["Flow", "Sequence", "Table", "Mind map"]);
+  const glide = await ring.locator("[data-aperture-glide]").getAttribute("data-aperture-glide");
+  expect(glide).not.toBeNull();
+
+  // The noisy helper line under the dial is gone; the Queue toggle carries the hint.
+  expect(await page.locator("[data-aperture-ring-hint]").count()).toBe(0);
+  await page.mouse.move(5, 5);
+};
+
 const overlay = '[data-aperture-turn="turn-2"] [data-aperture-slot]';
 const turn = '[data-aperture-turn="turn-2"]';
 const diagramSvg = `${overlay} [data-aperture-mermaid="rendered"] svg`;
@@ -272,6 +325,10 @@ describe.each<Scheme>(["light", "dark"])("replay page in the %s scheme (run `npm
       expect(await replay.page.locator('[data-aperture-skin="lens"]').count()).toBe(1);
       expect(await replay.page.getByRole("dialog", { name: "Customize actions" }).count()).toBe(0);
     });
+  }, 90_000);
+
+  it.each(["lens", "liquid", "frost"])("tracks the pointer round the %s ring and along its option arc", async (skin) => {
+    await played("diagram", scheme, async () => {}, { skin, midway: polarSweep });
   }, 90_000);
 
   it.each(["lens", "liquid", "frost"])("shows a legible Ring label in the %s skin", async (skin) => {

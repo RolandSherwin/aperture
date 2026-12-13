@@ -65,7 +65,7 @@ export function ApertureRingFooter({
           title={
             queue.locked
               ? gt`Edits keep queueing until you send or clear them`
-              : gt`Queue edits to send together (or Shift+click an action)`
+              : gt`Queue edits to send together (or Shift+click an action). How the ring opens and its look live behind the settings button.`
           }
           onClick={queue.onToggle}
         >
@@ -96,26 +96,5 @@ export function ApertureRingFooter({
         </Button>
       ) : null}
     </div>
-  );
-}
-
-/**
- * One quiet line under the footer that says what the ring hides: how to collect several edits, and
- * that the way the ring opens is set behind the settings button.
- */
-export function ApertureRingHint({ queueing }: { queueing: boolean }) {
-  const gt = useGT();
-  return (
-    <p
-      data-aperture-ring-hint=""
-      className="pointer-events-none flex items-center gap-1 whitespace-nowrap text-[11px] text-(--aperture-ink-muted)"
-    >
-      {queueing
-        ? gt`Pick more actions, then send them together`
-        : gt`Shift+click to queue several`}
-      <span aria-hidden="true">·</span>
-      <Settings2Icon aria-hidden="true" className="size-3" />
-      {gt({ context: "where the ring's settings live: how it opens, and its look" })`trigger and skin`}
-    </p>
   );
 }
