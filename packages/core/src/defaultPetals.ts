@@ -113,7 +113,8 @@ export const DEFAULT_APERTURE_PETALS: ReadonlyArray<AperturePetalDefault> = [
 ];
 
 export const DEFAULT_APERTURE_SHORTCUTS: ApertureShortcuts = {
-  hoverTrigger: "Control",
+  trigger: "handle",
+  openRing: "Alt+a",
   editActivePetal: "f",
   toggleDiff: "Shift+d",
   undoEdit: "Alt+Shift+z",

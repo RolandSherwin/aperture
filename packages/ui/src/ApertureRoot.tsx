@@ -1,20 +1,30 @@
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { APERTURE_PROMPT_MAX_LENGTH, type ApertureSelection, type ApertureTurnOverlay } from "@aperture/core";
+import { APERTURE_PROMPT_MAX_LENGTH, type ApertureSelection, type ApertureTurnOverlay, matchesShortcut } from "@aperture/core";
 
 import { ApertureActionRing } from "./ApertureActionRing";
 import { ApertureHostProvider } from "./ApertureHost";
 import { ApertureQueueTray } from "./ApertureQueueTray";
-import { APERTURE_TURN_ATTR } from "./domHost";
+import { APERTURE_HOST_ATTR, APERTURE_TURN_ATTR } from "./domHost";
 import { shadowMountPoint } from "./shadow";
 import { MermaidContext } from "./mermaidBlock";
-import { placeRing, type RingSide, ringSide } from "./ringPlacement";
+import { useGT } from "./i18n";
+import { placeRing, ringScale } from "./ringPlacement";
 import { TurnEffects } from "./TurnEffects";
 import { type ApertureDomAdapter, type UseApertureOptions, useAperture } from "./useAperture";
 import { useApertureShortcuts } from "./useApertureStorage";
 import { useApertureTimelineShortcuts } from "./useApertureTimelineShortcuts";
 
 const RING_MARGIN = 12;
+const RING_HANDLE_SIZE = 12;
+/** With the `auto` trigger, how long a finished selection stands before the ring opens on it. */
+const RING_AUTO_PAUSE_MS = 320;
+
+interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+const sameSize = (a: Size, b: Size) => a.width === b.width && a.height === b.height;
 
 /**
  * Mounts one overlay slot per edited turn and hides the host's own rendering of it. A host with a
@@ -79,58 +89,138 @@ function useTurnOverlays(adapter: ApertureDomAdapter, turnIds: ReadonlyArray<str
   return overlays;
 }
 
+const passageOf = (selection: ApertureSelection) => `${selection.targetId}:${selection.start}:${selection.end}`;
+const keyLabel = (binding: string) => binding.replace(/(^|\+)([a-z])$/u, (_, plus: string, key: string) => plus + key.toUpperCase());
+
+/**
+ * What stands at a finished selection. With the `handle` trigger a small handle sits where the
+ * selection ends and the ring grows out of it on a click; with `auto` the ring opens by itself after
+ * a pause; with `key` nothing shows. The ring's key opens it in every mode.
+ */
 function RingAtSelection({
   selection,
   controller,
+  adapter,
+  onDismiss,
 }: {
   selection: ApertureSelection;
   controller: ReturnType<typeof useAperture>;
+  adapter: ApertureDomAdapter;
+  onDismiss: () => void;
 }) {
+  const gt = useGT();
+  const { trigger, openRing } = useApertureShortcuts();
+  const passage = passageOf(selection);
+  const [opened, setOpened] = useState<{ readonly passage: string; readonly fromHandle: boolean } | null>(null);
+  const open = opened?.passage === passage;
+
+  useEffect(() => {
+    if (trigger !== "auto" || open) return;
+    const pause = setTimeout(() => setOpened({ passage, fromHandle: false }), RING_AUTO_PAUSE_MS);
+    return () => clearTimeout(pause);
+  }, [trigger, open, passage]);
+
+  const dismiss = useRef(onDismiss);
+  dismiss.current = onDismiss;
+  useEffect(() => {
+    return adapter.subscribeKeys((event) => {
+      if (event.isComposing || event.repeat) return false;
+      if (!open && matchesShortcut(event, openRing)) {
+        // The host must not read the key as typing: it is the ring's.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setOpened({ passage, fromHandle: trigger === "handle" });
+        return true;
+      }
+      // Escape puts away whatever stands at the selection. Focus inside the ring is the ring's own
+      // affair: there Escape closes an open panel first.
+      const inRing = event.target instanceof Element && event.target.closest(`[${APERTURE_HOST_ATTR}]`) !== null;
+      if (event.key !== "Escape" || inRing || (!open && trigger !== "handle")) return false;
+      dismiss.current();
+      return true;
+    });
+  }, [adapter, open, openRing, passage, trigger]);
+
   const anchor = selection.anchor ?? { left: RING_MARGIN, top: RING_MARGIN, width: 0, height: 0 };
+  const focus = anchor.focus ?? { left: anchor.left + anchor.width, top: anchor.top, height: anchor.height };
+  // The handle hangs off the trailing corner of the last selected line, clear of the words themselves.
+  const handle = { left: focus.left + 1, top: focus.top + focus.height - 3 };
+
   const box = useRef<HTMLDivElement>(null);
-  // Layout size, which the bloom's scale does not change; null until the ring has been laid out once.
-  const [size, setSize] = useState<{ readonly width: number; readonly height: number } | null>(null);
+  // Layout sizes, which the opening animation's scale does not change; null until the ring is laid out.
+  const [size, setSize] = useState<{ readonly ring: Size; readonly dial: Size } | null>(null);
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
+    // The dial is looked up at each measure: the ring is mounted again once it is placed, so an element
+    // found earlier may be gone. The box holds the dial, so watching the box sees the dial resize too.
     const measure = () =>
-      setSize((now) =>
-        now?.width === element.offsetWidth && now.height === element.offsetHeight
-          ? now
-          : { width: element.offsetWidth, height: element.offsetHeight },
-      );
+      setSize((now) => {
+        const dial = element.querySelector<HTMLElement>("[data-aperture-dial]");
+        if (!dial) return now;
+        const next = {
+          ring: { width: element.offsetWidth, height: element.offsetHeight },
+          dial: { width: dial.offsetWidth, height: dial.offsetHeight },
+        };
+        return now && sameSize(now.ring, next.ring) && sameSize(now.dial, next.dial) ? now : next;
+      });
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
-  // The side is chosen once per selection, so a panel that opens beside the ring cannot flip it.
-  const chosen = useRef<{ readonly at: string; readonly side: RingSide } | null>(null);
-  const at = `${anchor.left}:${anchor.top}:${anchor.width}:${anchor.height}`;
-  if (size && chosen.current?.at !== at) {
-    chosen.current = { at, side: ringSide(anchor, size.height, window.innerHeight, RING_MARGIN) };
+  }, [open]);
+
+  if (!open) {
+    if (trigger !== "handle") return null;
+    const label = gt`Open Aperture`;
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        title={`${label} (${keyLabel(openRing)})`}
+        className="pointer-events-auto fixed z-50 grid animate-aperture-bloom cursor-pointer place-items-center rounded-full border-0 bg-(--aperture-surface) p-0 shadow-aperture-chip ring-1 ring-(--aperture-edge) transition-[scale] duration-150 ease-(--ease-aperture) hover:scale-125 motion-reduce:animate-none"
+        style={{ left: handle.left, top: handle.top, width: RING_HANDLE_SIZE, height: RING_HANDLE_SIZE }}
+        data-aperture-handle=""
+        // A press on the handle must not take the selection it stands for.
+        onPointerDown={(event) => event.preventDefault()}
+        onClick={() => setOpened({ passage, fromHandle: true })}
+      >
+        <span aria-hidden="true" className="size-[5px] rounded-full bg-(--aperture-accent)" />
+      </button>
+    );
   }
-  const side = chosen.current?.side ?? "below";
-  const { left, top } = placeRing(
+
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  const scale = ringScale({ width: anchor.columnWidth ?? viewport.width, height: viewport.height });
+  const at = placeRing({
     anchor,
-    size ?? { width: 0, height: 0 },
-    { width: window.innerWidth, height: window.innerHeight },
-    side,
-    RING_MARGIN,
-  );
+    focusLeft: focus.left,
+    line: focus.height,
+    dial: size?.dial ?? { width: 0, height: 0 },
+    ring: size?.ring ?? { width: 0, height: 0 },
+    viewport,
+    margin: RING_MARGIN,
+  });
+  const growFrom = opened?.fromHandle
+    ? { x: handle.left + RING_HANDLE_SIZE / 2 - at.left, y: handle.top + RING_HANDLE_SIZE / 2 - at.top }
+    : undefined;
   return (
     <div
       ref={box}
-      className="pointer-events-auto fixed z-50"
-      style={{ left, top, visibility: size ? undefined : "hidden" }}
+      className="pointer-events-none fixed z-50"
+      style={{ left: at.left, top: at.top, visibility: size ? undefined : "hidden" }}
       data-aperture-ring-anchor=""
-      data-side={side}
+      data-side={at.side}
     >
+      {/* Mounted once its place is known, so it grows from the handle and not from a first guess. */}
       <ApertureActionRing
+        key={size ? "placed" : "measuring"}
         adapter={controller.ringAdapter}
         selection={selection}
         disabled={selection.text.length > APERTURE_PROMPT_MAX_LENGTH}
-        onDismiss={controller.clearSelection}
+        scale={scale}
+        growFrom={growFrom}
+        onDismiss={onDismiss}
       />
     </div>
   );
@@ -138,6 +228,12 @@ function RingAtSelection({
 
 function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeof useAperture>; adapter: ApertureDomAdapter }) {
   const shortcuts = useApertureShortcuts();
+  const { selection } = controller;
+  // A dismissed passage stays dismissed while it is still selected, however the page moves under it.
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!selection) setDismissed(null);
+  }, [selection]);
   const targets = [...controller.effectsByTarget.keys()];
   const overlays = useTurnOverlays(adapter, targets);
   useApertureTimelineShortcuts({
@@ -176,8 +272,17 @@ function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeo
           ),
         ];
       })}
-      {controller.selection ? (
-        <RingAtSelection key={controller.selection.targetId} selection={controller.selection} controller={controller} />
+      {selection && passageOf(selection) !== dismissed ? (
+        <RingAtSelection
+          key={selection.targetId}
+          selection={selection}
+          controller={controller}
+          adapter={adapter}
+          onDismiss={() => {
+            setDismissed(passageOf(selection));
+            controller.clearSelection();
+          }}
+        />
       ) : null}
       {controller.queuedEdits.length > 0 ? (
         <div className="pointer-events-auto fixed inset-x-4 bottom-4 z-50 mx-auto max-w-2xl">

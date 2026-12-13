@@ -21,11 +21,11 @@ Aperture is a toolkit for editing an AI answer in place: you select a passage, p
 ### The answer and the edit
 
 **Turn**:
-One message in a host's conversation, with role `user`, `assistant` or `activity`. `packages/core/src/types.ts:105`
+One message in a host's conversation, with role `user`, `assistant` or `activity`. `packages/core/src/types.ts:116`
 _Avoid_: message, entry
 
 **Selection**:
-Text the user has selected inside one assistant turn: the text, its offsets, the surrounding context and an optional viewport anchor. `packages/core/src/types.ts:87`
+Text the user has selected inside one assistant turn: the text, its offsets, the surrounding context and an optional viewport anchor. `packages/core/src/types.ts:94`
 _Avoid_: highlight, range
 
 **Petal**:
@@ -40,8 +40,16 @@ _Avoid_: custom petal, preset
 The radial menu of Petals that opens beside a Selection. `packages/ui/src/ApertureActionRing.tsx:16`
 _Avoid_: menu, toolbar, popover
 
+**Handle**:
+The small dot at the end of a finished Selection that opens the Ring. `packages/ui/src/ApertureRoot.tsx:100`
+_Avoid_: tooltip, button, bubble
+
+**Trigger**:
+What opens the Ring on a finished Selection: `handle` (the default), `auto` (by itself after a pause) or `key` (nothing shows until the ring's key). It is kept in the Ring config. `packages/core/src/types.ts:64`
+_Avoid_: mode, hover trigger
+
 **Ring config**:
-The stored list of Actions, plus shortcuts and the chosen Skin. `packages/core/src/ringStorage.ts:52`
+The stored list of Actions, plus shortcuts, the Trigger and the chosen Skin. `packages/core/src/ringStorage.ts:52`
 _Avoid_: settings
 
 **Skin**:
@@ -91,7 +99,7 @@ The live list of turns a DOM chat page shows, which the DOM host subscribes to. 
 _Avoid_: stream, store
 
 **DOM host**:
-A Host adapter for any DOM chat page, built from a Turn feed, a send function and a key store. `packages/ui/src/domHost.ts:87`
+A Host adapter for any DOM chat page, built from a Turn feed, a send function and a key store. `packages/ui/src/domHost.ts:112`
 _Avoid_: generic adapter
 
 **Host colours**:
@@ -123,7 +131,7 @@ _Avoid_: miss, unrecorded error
 - The Queue sends one In-place edit when it holds one edit and no note, and a Batch otherwise (`packages/core/src/queue.ts:51`).
 - The Projection reads each user turn for a Marker or a Batch and folds it, with its reply, into the target turn as Effects (`packages/core/src/projection.ts:112`). `ApertureThread` leaves the folded turns out of the thread (`packages/ui/src/ApertureThread.tsx:10`).
 - Applied `replace` Effects are spliced into the original Markdown of their turn (`packages/core/src/projection.ts:211`).
-- `ApertureRoot` asks the Host adapter for a Turn overlay for each edited turn and hides the host's copy of it, and asks again when a host's virtualized list rebuilds or reuses that turn's elements (`packages/ui/src/ApertureRoot.tsx:24`). The Ring opens below the Selection, or above it when only that side holds it, and stays inside the window (`packages/ui/src/ringPlacement.ts:12`). `TurnEffects` renders the edited turn there (`packages/ui/src/TurnEffects.tsx:29`).
+- `ApertureRoot` asks the Host adapter for a Turn overlay for each edited turn and hides the host's copy of it, and asks again when a host's virtualized list rebuilds or reuses that turn's elements (`packages/ui/src/ApertureRoot.tsx:34`). Nothing shows while a selection is being dragged. Once it is finished a Handle stands where it ends, and the Ring grows out of the Handle on a click or on the ring's key (`packages/ui/src/ApertureRoot.tsx:100`). The Ring's dial takes at most a fifth of the shorter side of the reading column, down to the size its labels stay readable at (`packages/ui/src/ringPlacement.ts:26`), and opens one line clear of the Selection: below it, above it when only that side has room, beside it when neither has (`packages/ui/src/ringPlacement.ts:48`). `TurnEffects` renders the edited turn there (`packages/ui/src/TurnEffects.tsx:29`).
 - `mountAperture` puts the Ring, the Queue tray and the edit controls in one Shadow DOM host above the page (`packages/ui/src/mount.tsx:22`).
 - Aperture takes its Host colours from the page: `.aperture-root` reads them, or the page's `CanvasText` and `Canvas` when unset, and mixes every other colour from them (`packages/ui/src/styles.css:86`). A Mermaid card reads them resolved at a probe and re-renders when the scheme flips or the page re-themes `<html>` or `<body>` (`packages/ui/src/mermaidBlock.tsx:73`); `mermaidThemeVariables` turns them into Mermaid's theme (`packages/ui/src/mermaidRenderer.ts:36`).
 - The Ring config holds the Skin id (`packages/core/src/ringStorage.ts:56`), and `resolveApertureSkin` maps it to a Skin (`packages/ui/src/skins/registry.ts:47`).

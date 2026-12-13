@@ -23,5 +23,8 @@ export default defineConfig({
     emptyOutDir: true,
     target: "es2022",
     lib: { entry: at("src/entry.ts"), formats: ["es"], fileName: "aperture" },
+    // T3 Code's build runs the React Compiler over every file it bundles, this one included. Compiled
+    // code calls into T3 Code's React while Aperture renders with its own, so every chunk opts out.
+    rollupOptions: { output: { banner: '"use no memo";' } },
   },
 });

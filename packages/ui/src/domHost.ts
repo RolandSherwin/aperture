@@ -105,6 +105,9 @@ function overlaySlot(turnId: string, root: ParentNode): ApertureTurnOverlay<HTML
   };
 }
 
+const MIN_SELECTION_LENGTH = 3;
+const SELECTION_PAUSE_MS = 220;
+
 /** A DOM chat page host: eight members, nothing else, and no host-specific import. */
 export function createDomHostAdapter(options: {
   readonly feed: ApertureTurnFeed;
@@ -140,29 +143,87 @@ export function createDomHostAdapter(options: {
         // selection; the passage the ring acts on still holds until focus or a selection returns to the page.
         if (!host && doc.activeElement?.closest(`[${APERTURE_HOST_ATTR}]`)) return;
         if (!range || !host || !turnEl || !turn || turn.role !== "assistant") return listener(null);
+        // A plain click, or a slip of a character or two, is not a passage to act on.
+        if (range.toString().trim().length < MIN_SELECTION_LENGTH) return listener(null);
         const block = element?.closest("p, li, h1, h2, h3, h4, blockquote, td");
         const context = block?.textContent ?? range.toString();
         // Text an earlier edit put there is not in the turn's own markdown, so there is nothing to cite.
         const quote = range.toString().replace(/\s+/gu, " ").trim();
         if (inOverlay && !reanchorQuote(turn.text, { text: quote, start: 0, context })) return listener(null);
         const rect = range.getBoundingClientRect();
+        const last = [...range.getClientRects()].findLast((line) => line.width > 0) ?? rect;
         listener(
           selectionFromQuote({
             turnId: turn.id,
             markdown: turn.text,
             quote: range.toString(),
             context,
-            anchor: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+            anchor: {
+              left: rect.left,
+              top: rect.top,
+              width: rect.width,
+              height: rect.height,
+              focus: { left: last.right, top: last.top, height: last.height },
+              columnWidth: turnEl.getBoundingClientRect().width,
+            },
           }),
         );
+      };
+      // Nothing is reported while the pointer is down: a selection being dragged is not one to act on
+      // yet, and anything already showing for the last one goes. A selection made without the pointer
+      // (the keyboard, a script) is reported once it has stood still for a moment.
+      const inAperture = (target: EventTarget | null) => target instanceof Element && target.closest(`[${APERTURE_HOST_ATTR}]`) !== null;
+      let dragging = false;
+      let settling: ReturnType<typeof setTimeout> | undefined;
+      const settle = (after: number) => {
+        clearTimeout(settling);
+        settling = setTimeout(read, after);
+      };
+      const onPointerDown = (event: Event) => {
+        if (!inAperture(event.target)) dragging = true;
+      };
+      const onPointerUp = () => {
+        if (!dragging) return;
+        dragging = false;
+        settle(0);
+      };
+      const onSelectionChange = () => {
+        if (dragging) {
+          clearTimeout(settling);
+          if (!inAperture(doc.activeElement)) listener(null);
+          return;
+        }
+        if (doc.getSelection()?.isCollapsed === false) return settle(SELECTION_PAUSE_MS);
+        clearTimeout(settling);
+        read();
+      };
+      // The selection moves with the page, so what is anchored to it is placed again as it scrolls.
+      let scrolled = 0;
+      const onScroll = () => {
+        if (dragging || scrolled) return;
+        scrolled = requestAnimationFrame(() => {
+          scrolled = 0;
+          const selection = doc.getSelection();
+          if (!dragging && selection && selection.rangeCount > 0) read();
+        });
       };
       // The selection is resolved against the latest turns, so it follows the feed while it is watched.
       const stopFeed = options.feed.subscribe((turns) => {
         turnsNow.current = turns;
       });
-      doc.addEventListener("selectionchange", read);
+      doc.addEventListener("selectionchange", onSelectionChange);
+      doc.addEventListener("pointerdown", onPointerDown, true);
+      doc.addEventListener("pointerup", onPointerUp, true);
+      doc.addEventListener("pointercancel", onPointerUp, true);
+      doc.addEventListener("scroll", onScroll, { capture: true, passive: true });
       return () => {
-        doc.removeEventListener("selectionchange", read);
+        clearTimeout(settling);
+        cancelAnimationFrame(scrolled);
+        doc.removeEventListener("selectionchange", onSelectionChange);
+        doc.removeEventListener("pointerdown", onPointerDown, true);
+        doc.removeEventListener("pointerup", onPointerUp, true);
+        doc.removeEventListener("pointercancel", onPointerUp, true);
+        doc.removeEventListener("scroll", onScroll, { capture: true });
         stopFeed();
       };
     },

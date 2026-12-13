@@ -48,14 +48,21 @@ export interface AperturePetalText {
 }
 
 export interface ApertureShortcuts {
-  readonly hoverTrigger: ApertureHoverTrigger;
+  /** What opens the ring once a selection is still. */
+  readonly trigger: ApertureRingTrigger;
+  /** Opens the ring on the current selection, in every trigger mode. */
+  readonly openRing: string;
   readonly editActivePetal: string;
   readonly toggleDiff: string;
   readonly undoEdit: string;
 }
 
-export const APERTURE_HOVER_TRIGGERS = ["Control", "Alt", "Alt+a"] as const;
-export type ApertureHoverTrigger = (typeof APERTURE_HOVER_TRIGGERS)[number];
+/**
+ * `handle`: a small handle shows at the end of the selection and opens the ring when clicked.
+ * `auto`: the ring opens by itself after a short pause. `key`: nothing shows until the key.
+ */
+export const APERTURE_RING_TRIGGERS = ["handle", "auto", "key"] as const;
+export type ApertureRingTrigger = (typeof APERTURE_RING_TRIGGERS)[number];
 
 export interface ApertureRun {
   readonly op: string;
@@ -100,6 +107,10 @@ export interface ApertureAnchor {
   readonly top: number;
   readonly width: number;
   readonly height: number;
+  /** Where the selection ends: the trailing edge of its last line. The handle sits here. */
+  readonly focus?: { readonly left: number; readonly top: number; readonly height: number } | undefined;
+  /** The width of the column of text the selection is read in. The ring is sized against it. */
+  readonly columnWidth?: number | undefined;
 }
 
 export interface ApertureTurn {
