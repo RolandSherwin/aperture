@@ -3,6 +3,7 @@ export { ApertureThread } from "./ApertureThread";
 export { ApertureHostProvider, useApertureHost } from "./ApertureHost";
 export { DEFAULT_APERTURE_COMPONENTS } from "./components";
 export {
+  APERTURE_NOTE_TURN_ATTR,
   APERTURE_ORIGINAL_ATTR,
   APERTURE_SLOT_ATTR,
   APERTURE_TURN_ATTR,

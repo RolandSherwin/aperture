@@ -38,6 +38,8 @@ export const APERTURE_HOST_ATTR = "data-aperture-host";
 export const APERTURE_TURN_ATTR = "data-aperture-turn";
 export const APERTURE_ORIGINAL_ATTR = "data-aperture-original";
 export const APERTURE_SLOT_ATTR = "data-aperture-slot";
+/** On a finished note's card: the id of the reply it shows, so a selection in it edits that reply. */
+export const APERTURE_NOTE_TURN_ATTR = "data-aperture-note-turn";
 
 /** Web Storage-backed key store. Only the host layer is allowed to touch it. */
 export function createDomStorage(storage: Storage, prefix = ""): ApertureStorage {
@@ -383,7 +385,7 @@ export function createDomHostAdapter(options: {
         // A finished note or diagram is a passage of its own, edited in place as its reply; one still
         // being written is named, not refused silently.
         const note = element?.closest<HTMLElement>("[data-aperture-note]") ?? null;
-        const noteId = note?.getAttribute("data-aperture-note-turn") ?? null;
+        const noteId = note?.getAttribute(APERTURE_NOTE_TURN_ATTR) ?? null;
         const noteTurn = noteId ? turnsNow.current.find((entry) => (entry.meta?.messageId ?? entry.id) === noteId) : undefined;
         const outside = note !== null && !noteTurn;
         // Only the turn's own text is quoted: not the host's toolbar beside it, nor Aperture's controls.

@@ -2,8 +2,10 @@ import batch from "../traces/batch.json";
 import customise from "../traces/customise.json";
 import diagram from "../traces/diagram.json";
 import editPrompt from "../traces/edit-prompt.json";
+import note from "../traces/note.json";
 import rewrite from "../traces/rewrite.json";
 import skins from "../traces/skins.json";
+import topic from "../traces/topic.json";
 import variants from "../traces/variants.json";
 
 /** A conversation turn as recorded: the thread the page opens on. */
@@ -69,6 +71,9 @@ const text = (value: unknown, field: string, nonEmpty = true): string =>
 const time = (value: unknown, field: string): number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : fail(field, "a whole number of milliseconds, 0 or more");
 
+/** The id the replay feed gives the reply to the n-th prompt sent (1-based). */
+export const replayReplyId = (n: number) => `replay-assistant-${n}`;
+
 /** How long typing one character takes when a `type` step names no `charMs`. */
 export const TYPE_CHAR_MS = 28;
 
@@ -105,7 +110,7 @@ function parseStep(raw: unknown, field: string, assistantIds: ReadonlySet<string
   switch (step["kind"]) {
     case "select": {
       const turnId = text(step["turnId"], `${field}.turnId`);
-      if (!assistantIds.has(turnId)) fail(`${field}.turnId`, "the id of an assistant turn in `turns`");
+      if (!assistantIds.has(turnId)) fail(`${field}.turnId`, "the id of an assistant turn in `turns`, or `replay-assistant-<n>`, the reply to the n-th exchange sent");
       return { atMs, kind: "select", turnId, quote: text(step["quote"], `${field}.quote`) };
     }
     case "click": {
@@ -142,8 +147,9 @@ export function parseReplayTrace(raw: unknown): ReplayTrace {
     if (ids.has(turn.id)) fail(`turns[${index}].id`, `unique (\`${turn.id}\` repeats)`);
     ids.add(turn.id);
   }
-  const assistantIds = new Set(turns.filter((turn) => turn.role === "assistant").map((turn) => turn.id));
   const exchanges = list(trace["exchanges"], "exchanges").map((exchange, index) => parseExchange(exchange, `exchanges[${index}]`));
+  // a selection can also land in a reply the script sent (a finished note): replayFeed names it replay-assistant-<n>
+  const assistantIds = new Set([...turns.filter((turn) => turn.role === "assistant").map((turn) => turn.id), ...exchanges.map((_, index) => replayReplyId(index + 1))]);
   const steps = list(trace["script"], "script");
   let previous = 0;
   const script = steps.map((raw, index) => {
@@ -158,7 +164,7 @@ export function parseReplayTrace(raw: unknown): ReplayTrace {
 }
 
 /** The recorded traces, bundled into the page so a replay needs no network. */
-export const TRACES = { rewrite, batch, diagram, customise, skins, "edit-prompt": editPrompt, variants } as const satisfies Record<string, unknown>;
+export const TRACES = { rewrite, batch, diagram, customise, skins, "edit-prompt": editPrompt, variants, topic, note } as const satisfies Record<string, unknown>;
 export type ReplayTraceName = keyof typeof TRACES;
 export const REPLAY_TRACE_NAMES = Object.keys(TRACES) as ReadonlyArray<ReplayTraceName>;
 

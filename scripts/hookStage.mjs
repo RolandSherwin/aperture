@@ -133,7 +133,9 @@ function measurePage({ quote, control, turnId }) {
   };
   const replay = window.__apertureReplay;
   let quoted = null;
-  const original = quote && document.querySelector(`[data-aperture-turn="${CSS.escape(quote.turnId)}"] [data-aperture-original]`);
+  const id = quote && CSS.escape(quote.turnId);
+  // a turn's own rendering, or the card of a finished note that shows that reply
+  const original = quote && (document.querySelector(`[data-aperture-turn="${id}"] [data-aperture-original]`) ?? [...document.querySelectorAll("[data-aperture-slot]")].map((slot) => slot.shadowRoot?.querySelector(`[data-aperture-note-turn="${id}"]`)).find(Boolean));
   if (original && original.offsetParent !== null) {
     let range = null;
     try {

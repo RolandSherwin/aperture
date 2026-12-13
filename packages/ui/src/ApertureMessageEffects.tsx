@@ -11,6 +11,7 @@ import {
 import { useState } from "react";
 
 import { useApertureHost } from "./ApertureHost";
+import { APERTURE_NOTE_TURN_ATTR } from "./domHost";
 import {
   type ApertureProjectedEffect,
   isAppliedReplace,
@@ -336,7 +337,7 @@ export function ApertureAttachedCard({
     <section
       data-aperture-note=""
       // A finished note is a passage of its own: a selection in it edits it in place.
-      {...(effect.replyId && !effect.streaming ? { "data-aperture-note-turn": effect.replyId } : {})}
+      {...(effect.replyId && !effect.streaming ? { [APERTURE_NOTE_TURN_ATTR]: effect.replyId } : {})}
       aria-label={effect.label}
       className="aperture-glass rounded-2xl border border-(--aperture-edge) bg-(--aperture-glass) text-foreground shadow-aperture-card"
     >

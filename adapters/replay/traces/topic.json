@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "title": "A heading edits its whole topic in place",
+  "turns": [
+    {
+      "id": "turn-1",
+      "role": "user",
+      "text": "How does SQLite's WAL mode keep reads fast while it writes?"
+    },
+    {
+      "id": "turn-2",
+      "role": "assistant",
+      "text": "WAL mode splits every write into two steps: append now, fold back later. That split is what keeps reads fast on a single-node workspace.\n\n### Write-ahead log\n\nA writer appends each changed page to the log instead of rewriting the main database file. Readers keep reading the last committed snapshot while that one writer appends, so neither side waits on the other.\n\n### Checkpointing\n\nCheckpoints fold WAL frames back into the main database file automatically, so the log never grows without bound. SQLite runs one each time the log passes 1,000 pages, and a reader still on an older snapshot holds the fold back only as far as the frames it needs.\n\n- **Threshold:** `PRAGMA wal_autocheckpoint` sets the page count; raise it for bursty imports.\n- **Truncation:** a `TRUNCATE` checkpoint also shrinks the log file back to zero bytes once every reader has moved on.\n\n### Durability\n\nKeep `synchronous=NORMAL` with WAL for local desktop apps: a crash can lose the last few commits, never corrupt the file, and no write waits on an fsync."
+    }
+  ],
+  "script": [
+    {
+      "atMs": 1600,
+      "kind": "select",
+      "turnId": "turn-2",
+      "quote": "Checkpointing"
+    },
+    {
+      "atMs": 2800,
+      "kind": "click",
+      "target": "petal:condense"
+    },
+    {
+      "atMs": 3100,
+      "kind": "deselect"
+    },
+    {
+      "atMs": 7500,
+      "kind": "end"
+    }
+  ],
+  "exchanges": [
+    {
+      "prompt": "<!-- aperture:v2 mode=replace op=condense scope=section target=turn-2 start=367 end=864 label=Condense -->\n> ### Checkpointing\n>\n> Checkpoints fold WAL frames back into the main database file automatically, so the log never grows without bound. SQLite runs one each time the log passes 1,000 pages, and a reader still on an older snapshot holds the fold back only as far as the frames it needs.\n>\n> - **Threshold:** `PRAGMA wal_autocheckpoint` sets the page count; raise it for bursty imports.\n> - **Truncation:** a `TRUNCATE` checkpoint also shrinks the log file back to zero bytes once every reader has moved on.\n\nCondense the cited passage to its essentials as tight, natural prose shorter than the original. Keep every decision, number and constraint; drop everything else.\n\nThe quoted markdown is one whole topic: its heading or bold lead and everything under it (paragraphs, bullets, sub-bullets). Read it all, then rewrite it coherently in one pass: carry the change through the title, its body and its sub-points, and adjust any line in the topic that depends on what changed. Respond with ONLY the replacement markdown for the whole topic (its heading or lead included, the same markdown structure, no preamble, no surrounding quotes, no code fence) so it can replace the topic directly in place.",
+      "reply": [
+        {
+          "afterMs": 250,
+          "text": "### Checkpointing\n\nEvery 1,000 pages a checkpoint "
+        },
+        {
+          "afterMs": 360,
+          "text": "folds the log back into the main file, so it never "
+        },
+        {
+          "afterMs": 470,
+          "text": "grows without bound; a reader on an older snapshot "
+        },
+        {
+          "afterMs": 580,
+          "text": "holds back only the frames it needs.\n\n- **Threshold:** "
+        },
+        {
+          "afterMs": 690,
+          "text": "`PRAGMA wal_autocheckpoint`; raise it for bursty "
+        },
+        {
+          "afterMs": 800,
+          "text": "imports.\n- **Truncation:** `TRUNCATE` shrinks the "
+        },
+        {
+          "afterMs": 910,
+          "text": "log to zero once readers move on."
+        }
+      ]
+    }
+  ]
+}
