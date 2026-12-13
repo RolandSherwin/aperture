@@ -39,7 +39,7 @@
     {
       "atMs": 5200,
       "kind": "click",
-      "target": "control:Lens"
+      "target": "control:Frost"
     },
     {
       "atMs": 6200,

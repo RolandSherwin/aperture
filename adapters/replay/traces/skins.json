@@ -29,17 +29,12 @@
     {
       "atMs": 3500,
       "kind": "click",
-      "target": "control:Halo"
+      "target": "control:Liquid"
     },
     {
       "atMs": 4300,
       "kind": "click",
-      "target": "control:Orbit"
-    },
-    {
-      "atMs": 5100,
-      "kind": "click",
-      "target": "control:Micro"
+      "target": "control:Frost"
     },
     {
       "atMs": 5900,

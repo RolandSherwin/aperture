@@ -204,16 +204,14 @@ try {
   };
   const EDITED = "nobody else can take it during that window";
   const petal = (id) => page.locator(`[data-aperture-petal="${id}"]`).first();
-  // A petal is a clipped wedge of a button that spans the whole ring; its label sits at its transform origin.
+  // A petal's key is a round button; its transform origin is its centre.
   const press = async (id) => {
     await petal(id).waitFor({ timeout: 5_000 });
     await page.waitForTimeout(500);
     const at = await petal(id).evaluate((button) => {
       const box = button.getBoundingClientRect();
       const [x, y] = getComputedStyle(button).transformOrigin.split(" ").map(Number.parseFloat);
-      // The dial is scaled as one piece; a length inside it is that much shorter on the page.
-      const zoom = button.currentCSSZoom ?? 1;
-      return { x: box.left + x * zoom, y: box.top + y * zoom };
+      return { x: box.left + x, y: box.top + y };
     });
     await page.mouse.click(at.x, at.y);
   };
@@ -229,9 +227,8 @@ try {
     await page.waitForTimeout(500);
   };
   /**
-   * The ring as painted, against the selection it stands at. The dial may take a fifth of the shorter
-   * side of the reading column, or the size its labels stay readable at when that is larger, and it
-   * never covers a selected line or the line above or below it.
+   * The ring as painted, against the selection it stands at. The dial is drawn at its true desktop
+   * size whatever the column, and it never covers a selected line or the line above or below it.
    */
   const ringFits = async (what, { offText = false } = {}) => {
     const facts = await page.evaluate(() => {
@@ -257,9 +254,9 @@ try {
       };
     });
     const { dial, lines, column, window: view } = facts;
-    // The compact dial is 146px however narrow the column; a wider column gets its fifth.
-    const allowed = Math.max(0.2 * Math.min(column, view.height), 146);
-    if (dial.width > allowed + 1) throw new Error(`${what}: the dial is ${dial.width}px across, more than the ${allowed}px it may take in a ${column}px column`);
+    // Every skin's dial is 140px across, however wide the column.
+    const allowed = 140;
+    if (dial.width > allowed + 1) throw new Error(`${what}: the dial is ${dial.width}px across, more than its ${allowed}px in a ${column}px column`);
     if (dial.left < 0 || dial.top < 0 || dial.right > view.width || dial.bottom > view.height) throw new Error(`${what}: the dial is off the window: ${JSON.stringify({ dial, placed: facts.placed, lines })}`);
     const line = lines.at(-1).height;
     const covered = lines.find((rect) => dial.left < rect.right && rect.left < dial.right && dial.top < rect.bottom + line * 0.9 && rect.top - line * 0.9 < dial.bottom);
@@ -611,12 +608,12 @@ try {
     });
     if (panel.out.length > 0) throw new Error(`the settings panel lets skins out of its frame: ${panel.out.join(", ")}`);
     if (panel.rows.some((offset) => Math.abs(offset) > 1)) throw new Error(`the settings panel's action rows are not flush with its content edge: ${panel.rows.join(", ")}px`);
-    await page.locator("[data-aperture-host]").getByText("Lens", { exact: true }).first().click({ timeout: 5_000 });
+    await page.locator("[data-aperture-host]").getByText("Frost", { exact: true }).first().click({ timeout: 5_000 });
   });
-  await page.locator("[data-aperture-lens-pill]").first().waitFor({ timeout: 5_000 });
+  await page.locator('[data-aperture-skin="frost"]').first().waitFor({ timeout: 5_000 });
   await page.waitForTimeout(600);
   await shot("5-dial");
-  ok(`the ring switched to the Lens dial (${latest})`);
+  ok(`the ring switched to the Frost dial (${latest})`);
 
   // The trigger is a setting with three values. Handle is the default and has run until here.
   await trigger("auto");
@@ -658,7 +655,7 @@ try {
   if (kept.handle || kept.ring) throw new Error("the key trigger did not survive the reload");
   await page.keyboard.press("Alt+a");
   await ringBox.waitFor({ timeout: 3_000 });
-  await page.locator("[data-aperture-lens-pill]").first().waitFor({ timeout: 5_000 });
+  await page.locator('[data-aperture-skin="frost"]').first().waitFor({ timeout: 5_000 });
   await page.waitForTimeout(600);
   await shot("7-reload");
   await deselect();

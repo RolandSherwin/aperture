@@ -1,0 +1,200 @@
+/* The three optical skins: Machined Lens, Liquid Optics, Hairline Frost (Doop canvas VmagPd0jK5).
+   Each block sets the --op-* colours its look paints with, for either scheme through light-dark().
+   They dress the ring ([data-aperture-skin]) and, through the id both Aperture roots carry as
+   [data-aperture-look], the Handle and the settings panel. Unlayered, so it sits over the utilities. */
+
+[data-aperture-skin="lens"], .aperture-root[data-aperture-look="lens"] {
+  --op-accent: var(--aperture-signal);
+  --op-accent-text: light-dark(color-mix(in srgb, var(--aperture-signal) 82%, black), color-mix(in srgb, var(--aperture-signal) 88%, white));
+  --op-m1: light-dark(#d7dade, #1b1d22); --op-m2: light-dark(#fafbfc, #4b505a); --op-m3: light-dark(#b9bdc5, #16181c);
+  --op-m4: light-dark(#eef0f3, #30343b); --op-m5: light-dark(#c3c7ce, #101115); --op-m6: light-dark(#fbfbfc, #454a53);
+  --op-m7: light-dark(#b6bac2, #16181c); --op-m8: light-dark(#d7dade, #2a2d33);
+  --op-bezel-top: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.22));
+  --op-bezel-low: light-dark(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.8));
+  --op-drop: light-dark(rgb(20 25 40 / 0.45), rgb(0 0 0 / 0.95));
+  --op-drop-near: light-dark(rgb(20 25 40 / 0.18), rgb(0 0 0 / 0.7));
+  --op-knurl: light-dark(rgb(20 24 32 / 0.42), rgb(255 255 255 / 0.55));
+  --op-knurl-fine: light-dark(rgb(20 24 32 / 0.18), rgb(255 255 255 / 0.2));
+  --op-cham-light: light-dark(rgb(255 255 255 / 1), rgb(255 255 255 / 0.3));
+  --op-cham-dark: light-dark(rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.9));
+  --op-face-from: light-dark(#f4f5f7, #1a1c21); --op-face-to: light-dark(#d9dce2, #0a0b0e);
+  --op-face-sheen: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.1));
+  --op-hairline: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.05));
+  --op-well-from: light-dark(#e2e5ea, #0b0c0f); --op-well-to: light-dark(#f7f8fa, #1b1d22);
+  --op-well-edge: light-dark(rgb(15 20 30 / 0.22), rgb(0 0 0 / 0.8));
+  --op-well-lip: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.05));
+  --op-icon: light-dark(rgb(30 34 42 / 0.55), rgb(225 230 238 / 0.42));
+  --op-icon-on: #ffe9e1;
+  --op-hub: light-dark(#eceef1, #121318);
+  --op-sapphire-from: light-dark(#24324a, #1b2a40); --op-sapphire-to: light-dark(#05080d, #030508);
+  --op-blade-from: light-dark(#c9cdd5, #5d636e); --op-blade-to: light-dark(#7d838e, #1a1c21);
+  --op-blade-edge: rgb(255 255 255 / 0.42); --op-blade-shadow: rgb(0 0 0 / 0.65);
+  --op-iris-rim: rgb(0 0 0 / 0.6);
+  --op-seg-from: light-dark(#ffffff, #24272e); --op-seg-to: light-dark(#e6e8ec, #0f1014);
+  --op-seg-edge: light-dark(rgb(15 20 30 / 0.14), rgb(255 255 255 / 0.1));
+  --op-seg-ink: light-dark(rgb(30 34 42 / 0.7), rgb(220 225 233 / 0.62));
+  --op-seg-ink-on: light-dark(#14161b, #fff);
+  --op-pencil: linear-gradient(135deg, var(--op-seg-from), var(--op-seg-to));
+  --op-handle: linear-gradient(180deg, light-dark(#ffffff, #24272e), light-dark(#e9ebef, #14161a));
+}
+
+[data-aperture-skin="liquid"], .aperture-root[data-aperture-look="liquid"] {
+  --op-accent: light-dark(#1f7ae0, #7cc4ff);
+  --op-accent-text: light-dark(#1a66c2, #8fcbff);
+  --op-drop-0: light-dark(rgb(255 255 255 / 0.85), rgb(201 220 242 / 0.16));
+  --op-drop-1: light-dark(rgb(233 238 245 / 0.35), rgb(90 115 150 / 0.07));
+  --op-drop-2: light-dark(rgb(159 176 198 / 0.35), rgb(5 8 14 / 0.55));
+  --op-drop-3: light-dark(rgb(111 132 162 / 0.6), rgb(182 212 255 / 0.42));
+  --op-lit-0: light-dark(rgb(216 236 255 / 0.9), rgb(216 236 255 / 0.26));
+  --op-lit-1: light-dark(rgb(207 227 251 / 0.5), rgb(29 79 134 / 0.28));
+  --op-lit-2: light-dark(rgb(127 169 220 / 0.6), rgb(4 16 31 / 0.6));
+  --op-lit-3: light-dark(rgb(31 122 224 / 0.9), rgb(124 196 255 / 0.9));
+  --op-drop-shadow: light-dark(rgb(40 50 70 / 0.22), rgb(0 0 0 / 0.7));
+  --op-caustic: light-dark(rgb(255 255 255 / 0.95), rgb(191 224 255 / 0.32));
+  --op-drop-rim: light-dark(rgb(70 90 120 / 0.35), rgb(210 228 255 / 0.22));
+  --op-specular: light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.5));
+  --op-refraction: light-dark(rgb(255 255 255 / 0.9), rgb(170 210 255 / 0.38));
+  --op-orbit: light-dark(rgb(40 60 90 / 0.12), rgb(190 215 255 / 0.08));
+  --op-orbit-faint: light-dark(rgb(40 60 90 / 0.08), rgb(190 215 255 / 0.05));
+  --op-orbit-sheen: light-dark(rgb(255 255 255 / 0.9), rgb(220 235 255 / 0.16));
+  --op-icon: light-dark(rgb(30 40 55 / 0.62), rgb(220 232 245 / 0.55));
+  --op-icon-on: light-dark(#0b3d78, #fff);
+  --op-blade-from: light-dark(#c3d0e2, #4a6487); --op-blade-to: light-dark(#6c7f9b, #0a121f);
+  --op-blade-edge: light-dark(rgb(255 255 255 / 0.7), rgb(200 225 255 / 0.55)); --op-blade-shadow: rgb(0 6 16 / 0.55);
+  --op-stop: light-dark(#0b1424, #02050a);
+  --op-iris-rim: rgb(0 8 20 / 0.55);
+  --op-seg-base: light-dark(rgb(255 255 255 / 0.72), #141b26);
+  --op-seg-base-on: light-dark(#d9eaff, #14406f);
+  --op-seg-rim: light-dark(rgb(60 80 110 / 0.2), rgb(200 222 255 / 0.2));
+  --op-seg-ink: light-dark(rgb(30 40 55 / 0.72), rgb(220 232 245 / 0.72));
+  --op-seg-ink-on: light-dark(#0b3d78, #fff);
+  --op-pencil: radial-gradient(60% 40% at 35% 25%, light-dark(#fff, rgb(255 255 255 / 0.3)), transparent 70%), light-dark(rgb(255 255 255 / 0.6), rgb(20 27 38 / 0.85));
+  --op-handle: radial-gradient(60% 50% at 35% 20%, light-dark(#fff, rgb(255 255 255 / 0.14)), transparent 70%), light-dark(rgb(255 255 255 / 0.86), rgb(20 27 38 / 0.86));
+}
+
+[data-aperture-skin="frost"], .aperture-root[data-aperture-look="frost"] {
+  --op-accent: light-dark(#6366f1, #818cf8);
+  --op-accent-hi: light-dark(#4f46e5, #c7d2fe);
+  --op-accent-text: light-dark(#4f46e5, #a5b4fc);
+  --op-disc-0: light-dark(#ffffff, rgb(170 180 230 / 0.12));
+  --op-disc-1: light-dark(#f3f4f7, rgb(120 130 190 / 0.06));
+  --op-disc-2: light-dark(#eceef2, rgb(255 255 255 / 0.03));
+  --op-disc-tint: light-dark(rgb(255 255 255 / 0.55), rgb(14 15 22 / 0.55));
+  --op-hairline: light-dark(rgb(15 23 42 / 0.06), rgb(255 255 255 / 0.045));
+  --op-tick: light-dark(rgb(15 23 42 / 0.28), rgb(255 255 255 / 0.26));
+  --op-tick-fine: light-dark(rgb(15 23 42 / 0.1), rgb(255 255 255 / 0.08));
+  --op-rim: light-dark(rgb(15 23 42 / 0.1), rgb(255 255 255 / 0.1));
+  --op-rim-sheen: light-dark(#fff, rgb(255 255 255 / 0.22));
+  --op-well-from: light-dark(#eceef3, rgb(0 0 0 / 0.42)); --op-well-to: light-dark(#ffffff, rgb(0 0 0 / 0.12));
+  --op-well-edge: light-dark(rgb(15 23 42 / 0.09), rgb(255 255 255 / 0.08));
+  --op-well-shade: light-dark(rgb(15 23 42 / 0.1), rgb(0 0 0 / 0.55));
+  --op-well-light: light-dark(#fff, rgb(255 255 255 / 0.1));
+  --op-icon: light-dark(rgb(30 34 50 / 0.55), rgb(226 230 245 / 0.5));
+  --op-icon-on: light-dark(#3730a3, #eef0ff);
+  --op-hub: light-dark(#f4f5f8, rgb(12 13 19 / 0.35));
+  --op-blade-from: light-dark(#e7e9f2, #2c3150); --op-blade-to: light-dark(#b8bdd2, #0e1019);
+  --op-blade-edge: light-dark(rgb(255 255 255 / 0.8), rgb(165 180 252 / 0.55)); --op-blade-shadow: rgb(0 0 0 / 0.5);
+  --op-stop: light-dark(#1b1e2e, #04050a);
+  --op-iris-rim: light-dark(rgb(15 23 42 / 0.15), rgb(255 255 255 / 0.12));
+  --op-seg-fill: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.035));
+  --op-seg-edge: light-dark(rgb(15 23 42 / 0.12), rgb(255 255 255 / 0.12));
+  --op-seg-ink: light-dark(rgb(30 34 50 / 0.68), rgb(226 230 245 / 0.62));
+  --op-seg-ink-on: light-dark(#312e81, #fff);
+  --op-pencil: light-dark(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.05));
+  --op-handle: light-dark(#fff, rgb(255 255 255 / 0.06));
+}
+
+/* ── The dial body: the machined bezel, the frosted disc; Liquid has none ── */
+[data-aperture-skin="lens"] .op-body {
+  inset: 1.25%;
+  background: conic-gradient(from 210deg, var(--op-m1), var(--op-m2) 10%, var(--op-m3) 24%, var(--op-m4) 38%, var(--op-m5) 52%, var(--op-m6) 66%, var(--op-m7) 80%, var(--op-m8) 92%, var(--op-m1));
+  box-shadow: inset 0 1px 0 var(--op-bezel-top), inset 0 -1px 0 var(--op-bezel-low), 0 18px 34px -12px var(--op-drop), 0 4px 10px var(--op-drop-near), 0 0 0 1px light-dark(rgb(15 20 30 / 0.08), rgb(0 0 0 / 0.6));
+}
+[data-aperture-skin="frost"] .op-body {
+  inset: 1.25%;
+  background: radial-gradient(circle at 35% 22%, var(--op-disc-0), var(--op-disc-1) 58%, var(--op-disc-2)), var(--op-disc-tint);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+  box-shadow: inset 0 1px 0 light-dark(#fff, rgb(255 255 255 / 0.1)), 0 0 0 1px light-dark(rgb(15 23 42 / 0.07), rgb(255 255 255 / 0.04)), 0 16px 30px -14px light-dark(rgb(30 35 60 / 0.3), rgb(0 0 0 / 0.95)), 0 2px 8px light-dark(rgb(30 35 60 / 0.08), rgb(0 0 0 / 0.5));
+}
+[data-aperture-skin="liquid"] .op-body { display: none; }
+
+/* ── The keys: a resting well, a lit one; the mark turns to the lit key ── */
+[data-aperture-skin] .op-on { opacity: 0; transition: opacity 180ms var(--ease-aperture); }
+[data-aperture-skin] .op-off { transition: opacity 180ms var(--ease-aperture); }
+[data-aperture-skin] .op-key[data-active] .op-on { opacity: 1; }
+[data-aperture-skin] .op-key[data-active] .op-off { opacity: 0; }
+[data-aperture-skin] .op-key { color: var(--op-icon); transition: scale 160ms var(--ease-aperture); }
+[data-aperture-skin] .op-key[data-active] { color: var(--op-icon-on); }
+[data-aperture-skin] .op-key:active { scale: 0.92; }
+[data-aperture-skin] .op-key:disabled, [data-aperture-skin] .op-hub:disabled { opacity: 0.6; cursor: default; }
+[data-aperture-skin] .op-key:focus-visible, [data-aperture-skin] .op-hub:focus-visible, [data-aperture-skin] .op-seg:focus-visible, [data-aperture-skin] .op-pencil:focus-visible {
+  outline: 1.5px solid var(--op-accent); outline-offset: 1px;
+}
+[data-aperture-skin="liquid"] .op-key[data-active] .op-icon { scale: 1.2; }
+.op-icon { transition: scale 200ms var(--ease-aperture); }
+.op-focus { opacity: 0; transform-box: view-box; transform-origin: 200px 200px; transition: rotate 300ms var(--ease-aperture), opacity 200ms; }
+.op-focus[data-active] { opacity: 1; }
+
+/* The iris opens a little under the pointer: the hub is where you ask. */
+.op-blades { transform-box: view-box; transform-origin: 200px 200px; transition: rotate 420ms var(--ease-aperture); }
+.op-hub:hover .op-blades, .op-hub:focus-visible .op-blades { rotate: 22deg; }
+.op-hub:active { scale: 0.96; }
+
+@media (prefers-reduced-motion: reduce) {
+  .op-focus, .op-blades, .op-icon, [data-aperture-skin] .op-on, [data-aperture-skin] .op-off { transition: none; }
+}
+
+/* ── The outer arc: the key's name, its options, the pencil ── */
+.op-label {
+  fill: currentColor; color: var(--op-accent-text);
+  font: 600 10px/1 "Geist Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.12em; text-transform: uppercase;
+}
+.op-label-key { opacity: 0.8; }
+.op-seg-text {
+  fill: currentColor; color: var(--op-seg-ink);
+  font: 500 10px/1 "Geist Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.06em; text-transform: uppercase;
+}
+.op-seg[data-on] .op-seg-text { color: var(--op-seg-ink-on); font-weight: 600; }
+.op-seg path { fill: none; stroke: none; }
+.op-seg { transition: scale 150ms var(--ease-aperture); }
+.op-seg:active { scale: 0.97; }
+
+[data-aperture-skin="lens"] .op-seg .op-seg-band { fill: color-mix(in srgb, var(--op-seg-from) 55%, var(--op-seg-to)); stroke: var(--op-seg-edge); }
+[data-aperture-skin="lens"] .op-seg[data-on] .op-seg-band { stroke: color-mix(in srgb, var(--op-accent) 60%, transparent); }
+[data-aperture-skin="lens"] .op-seg[data-on] .op-seg-mark-in { stroke: var(--op-accent); stroke-width: 1.6; stroke-linecap: round; }
+
+[data-aperture-skin="liquid"] .op-seg .op-seg-capsule-rim { stroke: var(--op-seg-rim); stroke-width: 22; stroke-linecap: round; }
+[data-aperture-skin="liquid"] .op-seg .op-seg-capsule { stroke: var(--op-seg-base); stroke-width: 20.5; stroke-linecap: round; }
+[data-aperture-skin="liquid"] .op-seg[data-on] .op-seg-capsule-rim { stroke: var(--op-accent); }
+[data-aperture-skin="liquid"] .op-seg[data-on] .op-seg-capsule { stroke: var(--op-seg-base-on); }
+[data-aperture-skin="liquid"] .op-seg .op-seg-mark-out { stroke: rgb(255 255 255 / 0.3); stroke-width: 1; stroke-linecap: round; }
+[data-aperture-skin="liquid"] .op-seg[data-on] .op-seg-mark-out { stroke: rgb(255 255 255 / 0.55); }
+
+[data-aperture-skin="frost"] .op-seg .op-seg-band { fill: var(--op-seg-fill); stroke: var(--op-seg-edge); }
+[data-aperture-skin="frost"] .op-seg { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+[data-aperture-skin="frost"] .op-seg[data-on] .op-seg-band { fill: color-mix(in srgb, var(--op-accent) 18%, transparent); stroke: color-mix(in srgb, var(--op-accent) 75%, transparent); }
+[data-aperture-skin="frost"] .op-seg[data-on] .op-seg-mark-out { stroke: var(--op-accent-hi); stroke-opacity: 0.8; }
+
+.op-pencil {
+  background: var(--op-pencil); color: var(--aperture-ink);
+  box-shadow: inset 0 0 0 1px var(--op-seg-edge, var(--op-seg-rim)), 0 4px 10px -4px rgb(0 0 0 / 0.5);
+  transition: scale 150ms var(--ease-aperture);
+}
+.op-pencil:hover { scale: 1.08; }
+.op-pencil:active { scale: 0.9; }
+
+/* ── The Handle: an iris pill with the skin's one accent dot ── */
+.aperture-root[data-aperture-look] [data-aperture-handle] {
+  background: var(--op-handle); border-color: transparent;
+  box-shadow: inset 0 1px 0 light-dark(#fff, rgb(255 255 255 / 0.14)), inset 0 0 0 1px light-dark(rgb(15 20 30 / 0.1), rgb(255 255 255 / 0.07)), 0 4px 12px -2px light-dark(rgb(20 25 40 / 0.16), rgb(0 0 0 / 0.6));
+  color: var(--aperture-ink);
+}
+.aperture-root[data-aperture-look] [data-aperture-handle-dot] { background: var(--op-accent); box-shadow: 0 0 6px color-mix(in srgb, var(--op-accent) 70%, transparent); }
+.aperture-root[data-aperture-look="frost"] [data-aperture-handle], .aperture-root[data-aperture-look="liquid"] [data-aperture-handle] { -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+
+/* ── The settings panel wears the skin's accent ── */
+.aperture-root[data-aperture-look] [role="dialog"] [role="radio"][aria-checked="true"] { background: var(--op-accent); color: white; }
+.aperture-root[data-aperture-look="frost"] [role="dialog"] { -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); }

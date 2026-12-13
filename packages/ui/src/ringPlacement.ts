@@ -1,5 +1,3 @@
-import { RING_SIZE } from "@aperture/core";
-
 export interface RingBox {
   readonly left: number;
   readonly top: number;
@@ -14,23 +12,6 @@ interface Size {
 
 /** Where the dial went: in the margin beside the column, after the reply's end, or below or above the selection. */
 export type RingSide = "margin" | "after" | "below" | "above";
-
-/** The dial takes at most this share of the shorter side of the column the selection is read in. */
-export const RING_COLUMN_SHARE = 0.2;
-/** Below this the petals' 12px labels stop being readable, so the labelled dial is not drawn smaller. */
-export const RING_MIN_SCALE = 0.8;
-/** The compact dial: icons only, an action named beside its petal on hover or focus. */
-export const RING_COMPACT_SIZE = 146;
-
-/**
- * How the dial is drawn for a reading column. It may take a fifth of the column's shorter side. Where
- * that still leaves the labels readable the labelled dial is scaled to it; where it does not, the
- * compact dial is drawn at its own size instead of shrinking the labels past reading.
- */
-export function ringFit(column: Size): { readonly compact: boolean; readonly scale: number } {
-  const wanted = (RING_COLUMN_SHARE * Math.min(column.width, column.height)) / RING_SIZE;
-  return wanted < RING_MIN_SCALE ? { compact: true, scale: RING_MIN_SCALE } : { compact: false, scale: Math.min(1, wanted) };
-}
 
 const overlaps = (a: RingBox, b: RingBox) =>
   a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;

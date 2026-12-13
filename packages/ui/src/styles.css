@@ -5,7 +5,7 @@
 @import "tailwindcss/theme" layer(theme);
 @import "tailwindcss/utilities" layer(utilities);
 @source "./**/*.{ts,tsx}";
-@import "./skins/looks.css";
+@import "./skins/optical.css";
 
 @theme inline {
   --color-background: var(--aperture-page);
@@ -21,7 +21,7 @@
   --color-popover-foreground: var(--aperture-ink);
   --color-primary: var(--aperture-inverse);
   --color-primary-foreground: var(--aperture-inverse-ink);
-  /* The smallest step: orbit and halo labels, hints and field errors. 11px is the floor. */
+  /* The smallest step: hints and field errors. 11px is the floor. */
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
   /* Each keyframe set ends on the element's own style, so nothing fills forwards: an animation
@@ -37,17 +37,12 @@
   /* The instant an edit lands: the passage glows once and settles, under half a second. */
   --animate-aperture-settle: aperture-settle 450ms var(--ease-aperture);
   --ease-aperture: cubic-bezier(0.23, 1, 0.32, 1);
-  --shadow-aperture-ring:
-    0 2px 6px -2px var(--aperture-shadow), 0 14px 32px -14px var(--aperture-shadow),
-    0 40px 88px -32px var(--aperture-shadow);
   --shadow-aperture-card:
     inset 0 1px 0 var(--aperture-specular), 0 1px 2px -1px var(--aperture-shadow),
     0 10px 24px -12px var(--aperture-shadow), 0 28px 64px -28px var(--aperture-shadow);
   --shadow-aperture-chip: var(--aperture-chip-shadow);
   --shadow-aperture-rim:
     inset 0 1px 0 var(--aperture-specular), 0 6px 16px -10px var(--aperture-shadow);
-  --shadow-aperture-signal:
-    inset 0 1px 0 var(--aperture-specular), 0 0 14px var(--aperture-signal-glow);
 }
 
 @keyframes aperture-bloom {
@@ -144,26 +139,8 @@
   --aperture-active: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 84%, var(--aperture-accent)) 92%, transparent);
   --aperture-active-ink: color-mix(in srgb, var(--aperture-ink) 88%, var(--aperture-accent));
   --aperture-glow: color-mix(in srgb, var(--aperture-accent) 42%, transparent);
-  --aperture-halo-from: color-mix(in srgb, color-mix(in srgb, var(--aperture-accent) 60%, var(--aperture-lit)) 80%, transparent);
-  --aperture-halo-to: color-mix(in srgb, color-mix(in srgb, var(--aperture-accent) 40%, var(--aperture-lit)) 45%, transparent);
   --aperture-shadow: color-mix(in srgb, var(--aperture-shade) 45%, transparent);
   --aperture-diff-add: color-mix(in srgb, var(--aperture-accent) 18%, transparent);
-  --aperture-satin-from: color-mix(in srgb, var(--aperture-lit) 92%, transparent);
-  --aperture-satin-to: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 93%, var(--aperture-ink)) 88%, transparent);
-  --aperture-plate: color-mix(in srgb, var(--aperture-surface) 86%, transparent);
-  --aperture-plate-rim: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 80%, var(--aperture-ink)) 90%, transparent);
-  --aperture-hub: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 90%, var(--aperture-shade)) 94%, transparent);
-  --aperture-ice-from: color-mix(in srgb, color-mix(in srgb, var(--aperture-accent) 25%, var(--aperture-lit)) 90%, transparent);
-  --aperture-ice-to: color-mix(in srgb, color-mix(in srgb, var(--aperture-accent) 10%, var(--aperture-surface)) 90%, transparent);
-  --aperture-ice-rim: color-mix(in srgb, color-mix(in srgb, var(--aperture-accent) 60%, var(--aperture-lit)) 88%, transparent);
-  --aperture-pearl: color-mix(in srgb, var(--aperture-surface) 20%, white);
-  --aperture-track: color-mix(in srgb, var(--aperture-lit) 92%, transparent);
-  --aperture-metal-dark: color-mix(in srgb, var(--aperture-surface) 70%, var(--aperture-ink));
-  --aperture-metal-light: color-mix(in srgb, var(--aperture-surface) 40%, white);
-  --aperture-sector-from: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 60%, var(--aperture-lit)) 92%, transparent);
-  --aperture-sector-to: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 94%, var(--aperture-ink)) 88%, transparent);
-  --aperture-bloom: color-mix(in srgb, color-mix(in srgb, var(--aperture-accent) 70%, var(--aperture-lit)) 36%, transparent);
-  --aperture-orbit-frost: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 84%, var(--aperture-lit)) 92%, transparent);
   --aperture-option: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 95%, var(--aperture-accent)) 95%, transparent);
   --aperture-option-edge: color-mix(in srgb, var(--aperture-ink) 16%, transparent);
   --aperture-chip-shadow:
@@ -172,18 +149,8 @@
     inset 0 1px 0 color-mix(in srgb, var(--aperture-specular) 60%, transparent);
   --aperture-inverse: color-mix(in srgb, color-mix(in srgb, var(--aperture-ink) 94%, var(--aperture-surface)) 95%, transparent);
   --aperture-inverse-ink: var(--aperture-surface);
-  /* Text in signal or danger: enough ink mixed in to read at 4.5:1 on Canvas, on a near-black page and on the
-     Lens option chip's active wash, in either scheme. */
-  --aperture-signal-ink: color-mix(in oklab, var(--aperture-signal) 76%, var(--aperture-ink));
+  /* Text in danger: enough ink mixed in to read at 4.5:1 on Canvas and on a near-black page, in either scheme. */
   --aperture-danger-ink: color-mix(in oklab, var(--aperture-danger) 66%, var(--aperture-ink));
-  --aperture-signal-wash: color-mix(in srgb, var(--aperture-signal) 12%, transparent);
-  --aperture-signal-glow: color-mix(in srgb, var(--aperture-signal) 40%, transparent);
-  --aperture-groove: color-mix(in srgb, var(--aperture-surface) 35%, var(--aperture-shade));
-  --aperture-bezel: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 70%, var(--aperture-shade)) 90%, var(--aperture-ink));
-  --aperture-bezel-hi: var(--aperture-lit);
-  --aperture-lens-face: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 88%, var(--aperture-shade)) 96%, var(--aperture-ink));
-  --aperture-lens: color-mix(in srgb, var(--aperture-surface) 70%, var(--aperture-shade));
-  --aperture-tick: color-mix(in srgb, var(--aperture-ink) 56%, transparent);
 }
 
 @utility aperture-glass {
@@ -192,18 +159,6 @@
   backdrop-filter: var(--aperture-frost);
 }
 
-@utility aperture-brushed {
-  background-image: conic-gradient(
-    from 210deg,
-    var(--aperture-bezel-hi),
-    var(--aperture-bezel) 16%,
-    var(--aperture-bezel-hi) 33%,
-    var(--aperture-bezel) 52%,
-    var(--aperture-bezel-hi) 68%,
-    var(--aperture-bezel) 85%,
-    var(--aperture-bezel-hi)
-  );
-}
 
 [data-aperture-morphing="true"] {
   animation: aperture-shimmer 1.6s ease-in-out infinite;

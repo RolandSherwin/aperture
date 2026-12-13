@@ -176,15 +176,15 @@ function apertureSettled() {
 }
 
 /**
- * Stops the script while the Ring is open and checks the "Zoom in" action's name is legible. The demo's
- * column gets the compact dial, which names an action beside its petal on hover or focus; a skin with labels always on needs neither.
+ * Stops the script while the Ring is open and checks the "Zoom in" action's name is legible. The optical
+ * skins name an action on the curve outside the dial once its key has hover or focus.
  */
 const ringLabelLegible = (scheme: Scheme) => async (replay: Replay) => {
   await playUntil(replay.page, ringIsOpen);
   await settled(replay);
   const ring = replay.page.locator("[data-aperture-ring-anchor]");
   const always = ring.getByText("Zoom in", { exact: true }).filter({ visible: true });
-  const named = ring.locator("[data-aperture-micro-label]").filter({ hasText: "Zoom in", visible: true });
+  const named = ring.locator("[data-aperture-ring-label]").filter({ hasText: "Zoom in", visible: true });
   if ((await always.count()) === 0) {
     await ring.locator('[data-aperture-petal="zoomIn"]').focus();
     await named.first().waitFor({ timeout: 5_000 });
@@ -260,9 +260,9 @@ describe.each<Scheme>(["light", "dark"])("replay page in the %s scheme (run `npm
     });
   }, 90_000);
 
-  it("rearranges the ring and switches it to the lens skin from the Actions panel", async () => {
+  it("rearranges the ring and switches it to the frost skin from the Actions panel", async () => {
     await played("customise", scheme, async (replay) => {
-      expect(await replay.page.locator('[data-aperture-skin="lens"]').count()).toBe(1);
+      expect(await replay.page.locator('[data-aperture-skin="frost"]').count()).toBe(1);
       expect(await replay.page.getByRole("dialog", { name: "Customize actions" }).count()).toBe(0);
     });
   }, 90_000);
@@ -274,7 +274,7 @@ describe.each<Scheme>(["light", "dark"])("replay page in the %s scheme (run `npm
     });
   }, 90_000);
 
-  it("shows a legible Ring label in the lens skin", async () => {
-    await played("diagram", scheme, async () => {}, { skin: "lens", midway: ringLabelLegible(scheme) });
+  it.each(["lens", "liquid", "frost"])("shows a legible Ring label in the %s skin", async (skin) => {
+    await played("diagram", scheme, async () => {}, { skin, midway: ringLabelLegible(scheme) });
   }, 90_000);
 });
