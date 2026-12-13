@@ -111,6 +111,8 @@ export interface ApertureAnchor {
   readonly focus?: { readonly left: number; readonly top: number; readonly height: number } | undefined;
   /** The reading column the selection is in: the ring is sized to it and looks for empty space around it. */
   readonly column?: { readonly left: number; readonly top: number; readonly width: number; readonly height: number } | undefined;
+  /** The scrolling pane the column is in. The ring stays inside it, off the host's other panes. */
+  readonly pane?: { readonly left: number; readonly top: number; readonly width: number; readonly height: number } | undefined;
 }
 
 export interface ApertureTurn {

@@ -206,6 +206,7 @@ function RingAtSelection({
     anchor,
     focus,
     column: anchor.column,
+    pane: anchor.pane,
     ...sizes,
     viewport,
     margin: RING_MARGIN,
@@ -231,6 +232,7 @@ function RingAtSelection({
         scale={fit.scale}
         compact={fit.compact}
         panelBefore={at.panel === "before"}
+        panelLift={Math.max(0, Math.min(at.top - RING_MARGIN, at.top + sizes.ring.height - (viewport.height - RING_MARGIN)))}
         growFrom={growFrom}
         onDismiss={onDismiss}
       />

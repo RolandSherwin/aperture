@@ -62,6 +62,8 @@ export function placeRing(input: {
   readonly focus: { readonly left: number; readonly top: number; readonly height: number };
   /** The reading column the selection is in. */
   readonly column?: RingBox | undefined;
+  /** The pane of the host the column scrolls in; the dial stays inside it. */
+  readonly pane?: RingBox | undefined;
   readonly dial: Size;
   readonly ring: Size;
   readonly viewport: Size;
@@ -71,9 +73,17 @@ export function placeRing(input: {
 }): { readonly left: number; readonly top: number; readonly side: RingSide; readonly panel: "after" | "before" } {
   const { anchor, focus, column, dial, ring, viewport, margin } = input;
   const line = focus.height;
-  const within = (value: number, size: number, limit: number) => Math.max(margin, Math.min(value, limit - margin - size));
-  const under = within(focus.left - dial.width / 2, dial.width, viewport.width);
-  const level = within(focus.top + line / 2 - dial.height / 2, dial.height, viewport.height);
+  const within = (value: number, size: number, limit: number, from = 0) => Math.max(from + margin, Math.min(value, limit - margin - size));
+  // The dial's room: the window, and inside it the host's pane when the host has one.
+  const pane = input.pane ?? { left: 0, top: 0, ...viewport };
+  const room = {
+    left: Math.max(0, pane.left),
+    top: Math.max(0, pane.top),
+    right: Math.min(viewport.width, pane.left + pane.width),
+    bottom: Math.min(viewport.height, pane.top + pane.height),
+  };
+  const under = within(focus.left - dial.width / 2, dial.width, room.right, room.left);
+  const level = within(focus.top + line / 2 - dial.height / 2, dial.height, room.bottom, room.top);
   const below = anchor.top + anchor.height + line;
   const spots: Array<{ readonly left: number; readonly top: number; readonly side: RingSide }> = [
     { left: under, top: below, side: "below" },
@@ -92,14 +102,14 @@ export function placeRing(input: {
   for (const spot of spots) {
     const box = { left: spot.left, top: spot.top, ...dial };
     const inside =
-      box.left >= margin && box.top >= margin && box.left + box.width <= viewport.width - margin && box.top + box.height <= viewport.height - margin;
+      box.left >= room.left + margin && box.top >= room.top + margin && box.left + box.width <= room.right - margin && box.top + box.height <= room.bottom - margin;
     if (!inside || overlaps(box, clear)) continue;
     const away = Math.hypot(box.left + box.width / 2 - focus.left, box.top + box.height / 2 - (focus.top + line / 2));
     const cost = (input.covered?.(box) ?? 0) + (DISTANCE_WEIGHT * away) / diagonal;
     if (!best || cost < best.cost) best = { spot, cost };
   }
   // A window that holds the dial nowhere clear keeps it inside the window, under the selection's end.
-  const spot = best?.spot ?? { left: under, top: within(below, dial.height, viewport.height), side: "below" as const };
+  const spot = best?.spot ?? { left: under, top: within(below, dial.height, room.bottom, room.top), side: "below" as const };
   const panel = ring.width - dial.width;
   if (spot.left + ring.width <= viewport.width - margin) return { ...spot, panel: "after" };
   if (spot.left - panel >= margin) return { ...spot, left: spot.left - panel, panel: "before" };

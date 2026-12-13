@@ -68,6 +68,18 @@ describe("ring placement", () => {
     expect(dialCoversSelection(dialAt(at, dial, ring), dial, selection(400, 100, 300).anchor, line)).toBe(false);
   });
 
+  it("stays inside the host's pane: a sidebar's empty space is not the reader's margin", () => {
+    const pane = { left: 256, top: 52, width: 1184, height: 700 };
+    const all = { ...column, top: -400, height: 2000 };
+    // The selection ends near the column's left edge, so the left margin is the nearer one.
+    const at = placeRing({ ...selection(400, 384, 60), column: all, pane, dial, ring, viewport, margin: 12, covered: columnText });
+    const spot = dialAt(at, dial, ring);
+
+    expect(at.side).toBe("margin");
+    expect(spot.left).toBeGreaterThanOrEqual(column.left + column.width);
+    expect(placeRing({ ...selection(400, 384, 60), column: all, dial, ring, viewport, margin: 12, covered: columnText }).left).toBeLessThan(column.left);
+  });
+
   it("takes the nearer of two spots that cover the same", () => {
     const at = placeRing({ ...selection(400), column, dial, ring, viewport, margin: 12 });
 

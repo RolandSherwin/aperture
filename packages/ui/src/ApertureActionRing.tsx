@@ -25,6 +25,8 @@ export function ApertureActionRing<Selection extends ApertureSelection>(props: {
   compact?: boolean;
   /** The panel column opens before the dial instead of after it. */
   panelBefore?: boolean;
+  /** How far the panel column is raised so a tall panel stays in the window. */
+  panelLift?: number;
   /** The handle's centre, measured from the ring's top-left corner: the ring grows out of it. */
   growFrom?: { readonly x: number; readonly y: number } | undefined;
   onDismiss: () => void;
@@ -131,7 +133,7 @@ export function ApertureActionRing<Selection extends ApertureSelection>(props: {
           />
         </div>
         </div>
-        <div className="pointer-events-auto w-72">
+        <div className="pointer-events-auto w-72" style={props.panelLift ? { translate: `0 ${-props.panelLift}px` } : undefined}>
           {editedPetal ? (
             <AperturePromptEditor
               key={`${editedPetal.id}:${editedPetal.label}:${editedPetal.prompt}`}
