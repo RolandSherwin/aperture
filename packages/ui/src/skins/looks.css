@@ -257,3 +257,40 @@
 [data-aperture-skin="smoke"] [role="dialog"] [role="radio"][aria-checked="true"] { background: var(--lk-smoke-ink); color: rgb(14 15 18); }
 [data-aperture-skin="line"] [role="dialog"] [role="radio"][aria-checked="true"], [data-aperture-skin="type"] [role="dialog"] [role="radio"][aria-checked="true"] { background: transparent; color: var(--aperture-ink); box-shadow: inset 0 0 0 1px var(--aperture-ink); }
 [data-aperture-skin="prism"] [role="dialog"] [role="radio"][aria-checked="true"] { background: var(--lk-spectrum); color: #111; }
+
+/* ── Pass 3: glass that reads over an empty dark page. A lit rim that fades round the edge,
+   an inner highlight, a cool tint and a lifting shadow, so the pane catches light even with
+   nothing behind it to blur. ── */
+.aperture-root { --lk-tint: light-dark(rgb(236 242 255 / 0.5), rgb(190 205 235 / 0.11)); }
+.lk-frost-disc, .lk-capsule, [data-aperture-skin="frost"] [role="dialog"], [data-aperture-skin="capsule"] [role="dialog"] {
+  background:
+    var(--lk-grain),
+    radial-gradient(120% 70% at 50% -10%, light-dark(rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.16)), transparent 55%),
+    radial-gradient(90% 60% at 50% 115%, light-dark(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.05)), transparent 60%),
+    var(--lk-tint);
+  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.15);
+  backdrop-filter: blur(16px) saturate(190%) brightness(1.15);
+  box-shadow:
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 1), rgb(255 255 255 / 0.32)),
+    inset 0 -1px 0 light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.08)),
+    inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.16)),
+    inset 0 0 18px light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.04)),
+    0 2px 4px light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.5)),
+    0 18px 44px -16px light-dark(rgb(30 40 70 / 0.3), rgb(0 0 0 / 0.9));
+}
+.lk-frost-disc::before, .lk-capsule::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(160deg, light-dark(rgb(255 255 255 / 1), rgb(255 255 255 / 0.55)), light-dark(rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.04)) 45%, light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.18)));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.lk-frost-key[data-active], .lk-capsule-key[data-active] { background: light-dark(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.14)); box-shadow: inset 0 1px 0 light-dark(#fff, rgb(255 255 255 / 0.3)), 0 2px 6px -2px rgb(0 0 0 / 0.3); }
+.lk-frost-hub { background: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.06)); box-shadow: inset 0 1px 2px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.5)), inset 0 0 0 0.5px var(--lk-frost-edge); }
+/* Frost, brighter: less blur so the words behind show as soft shapes, a stronger pane. */
+.aperture-root { --lk-tint: light-dark(rgb(236 242 255 / 0.42), rgb(205 220 250 / 0.15)); }
+.lk-frost-disc, .lk-capsule, [data-aperture-skin="frost"] [role="dialog"], [data-aperture-skin="capsule"] [role="dialog"] {
+  -webkit-backdrop-filter: blur(7px) saturate(200%) brightness(1.3) contrast(0.92);
+  backdrop-filter: blur(7px) saturate(200%) brightness(1.3) contrast(0.92);
+}
+[data-aperture-skin="frost"] [role="dialog"], [data-aperture-skin="capsule"] [role="dialog"] { -webkit-backdrop-filter: blur(24px) saturate(200%) brightness(1.2); backdrop-filter: blur(24px) saturate(200%) brightness(1.2); }
+/* The skin row wraps instead of running off the panel. */
+.aperture-root[data-aperture-skin] [role="dialog"] [role="radiogroup"] { flex-wrap: wrap; row-gap: 4px; }
