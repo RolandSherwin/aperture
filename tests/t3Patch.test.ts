@@ -34,17 +34,20 @@ describe("the T3 Code patch", () => {
     expect(read("LICENSE.t3code")).toMatch(/MIT License[\s\S]*T3 Tools Inc\./u);
   });
 
-  it("ships a glue file that imports T3 Code only by relative path and Aperture only as the bundle", () => {
+  it("ships a glue file that imports T3 Code only by relative path or its own packages, and Aperture only as the bundle", () => {
     const glue = read("ApertureTimeline.tsx");
     const imports = [...glue.matchAll(/from\s+"([^"]+)"/gu)].map((match) => match[1]!);
-    expect(imports.filter((spec) => !spec.startsWith("../") && spec !== "./bundle/aperture.js" && spec !== "react" && spec !== "@t3tools/contracts")).toEqual([]);
+    expect(imports.filter((spec) => !spec.startsWith("../") && !spec.startsWith("@t3tools/") && spec !== "./bundle/aperture.js" && spec !== "react")).toEqual([]);
   });
 });
 
 describe("the check's scripted agent", () => {
-  it("answers a plain prompt, rewrites on an edit marker and draws on a diagram marker", () => {
-    expect(replyFor("How does the queue work?")).toContain("attempt count of zero");
-    expect(replyFor("<!-- aperture:v2 mode=replace op=zoomIn scope=phrase target=t start=0 end=4 label=Zoom%20in -->\n> text")).toContain("nobody else can take it");
-    expect(replyFor("<!-- aperture:v2 mode=attach op=diagram scope=phrase target=t start=0 end=4 label=Diagram -->\n> text")).toMatch(/^```mermaid/u);
+  it("answers the question after a tool run, and answers edits by the action they name", () => {
+    const text = (prompt: string) => (replyFor(prompt) as { text: string }).text;
+    expect(replyFor("How does our job queue handle a job that keeps failing?")).toMatchObject({ tool: true });
+    expect(text("How does our job queue handle a job that keeps failing?")).toContain("attempt count of zero");
+    expect(text("Zoom in: Zoom in on the cited passage.\n\n[Assistant quote](t3-citation://v1/e/t/m?text=x)")).toContain("nobody else can take it");
+    expect(text("Diagram: Draw it.")).toMatch(/^```mermaid/u);
+    expect(text("<!-- aperture:v2 mode=attach op=diagram scope=phrase target=t start=0 end=4 label=Diagram -->\n> text")).toMatch(/^```mermaid/u);
   });
 });

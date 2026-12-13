@@ -1,56 +1,110 @@
 #!/usr/bin/env node
 // A scripted Agent Client Protocol agent for the T3 Code check: no model, no network, no login.
-// It answers a plain prompt with a fixed answer and an Aperture edit request with a fixed edit,
-// so the check exercises T3's real server, provider runtime and web app end to end.
+// It behaves like a real agent where that has broken Aperture before: it streams in small pieces
+// over seconds, says something and runs a tool before it answers (so T3 holds the reply as
+// several messages and shows the last), writes long answers with headings, lists, a quote and code, forks a session natively
+// (as Antigravity does), and is often still busy when an edit arrives. Every prompt it gets is
+// appended to $APERTURE_AGENT_LOG, so the check can read what the agent was told.
 import { randomUUID } from "node:crypto";
+import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
-const ANSWER = [
+/** The first answer: long, with headings, a list, a quote and code, after a tool run as real agents do. */
+export const ANSWER = [
+  "## How a failing job moves",
   "Each job enters the queue with an attempt count of zero. A worker leases it for thirty seconds, runs it, and acknowledges it on success, which removes it for good.",
   "If the job throws, the worker records the error, increments the attempt count and puts the job back with a delay that doubles on each attempt: ten seconds, then twenty, then forty. After five failed attempts the job moves to a dead-letter queue instead.",
+  "### What the worker checks",
+  "- The lease is still held when the job finishes.\n- The attempt count is below the limit of five.\n- The error is worth retrying, not a bad payload.",
+  "> A retry that cannot succeed only delays the alert.",
+  "```ts\nconst delay = 10_000 * 2 ** (attempt - 1);\n```",
+  "## When a worker crashes",
   "A worker that crashes never acknowledges, so its lease runs out and another worker picks the job up. That is why every job must be safe to run twice.",
 ].join("\n\n");
+/** A long answer for the question the check sends to keep the agent busy while edits arrive. */
+const BUSY =
+  "Dead letters stay until someone looks at them.\n\nThe queue keeps each one with its last error, its payload and every attempt's timestamp, so the person on call can see what went wrong without rerunning it.\n\nMost teams replay a dead letter by hand once the cause is fixed, and delete the ones that can never succeed.";
+const SHORT = "The on-call engineer gets the alert, through the same channel as any other page.";
+/** What a real agent says before it runs a tool in an edit's side chat; T3 folds it away as work. */
+const PREAMBLE = "Reading the thread first.";
 const DIAGRAM =
   "```mermaid\nflowchart LR\n  Q[Queue] -->|lease| W[Worker]\n  W -->|success| D[Done]\n  W -->|failure| R[Retry with delay]\n  R --> Q\n  R -->|five failures| X[Dead letter]\n```\n\nA failed job returns to the queue with a longer delay each time. After five failures it leaves for the dead-letter queue.";
+// Two paragraphs, because T3 Code hands a reply to its web app a paragraph at a time.
 const REWRITE =
-  // Two paragraphs, because T3 Code hands a reply to its web app a paragraph at a time.
   "A worker leases the job for thirty seconds and nobody else can take it during that window.\n\nIf the worker finishes, it acknowledges the job, and the queue deletes it.";
+const CONDENSE = "Failures retry with a doubling delay; five failures send the job to the dead-letter queue.";
 
-/** The reply for one prompt: Aperture's marker names the action, a plain prompt gets the answer. */
+/**
+ * What one prompt gets: optional words before a tool run, the tool run, then the answer itself.
+ * T3 shows the last message as the reply and folds what came before the tool into "Worked for".
+ */
 export function replyFor(prompt) {
-  const op = /<!-- aperture:v2 [^>]*\bop=([A-Za-z]+)/u.exec(prompt)?.[1];
-  if (!op) return ANSWER;
-  return op === "diagram" ? DIAGRAM : REWRITE;
+  // T3 puts handed-over history (a fork's thread, a merged edit) before the person's own message;
+  // only that message is the request.
+  const request = (prompt.split("User message:\n").at(-1) ?? prompt).replace(/^[\s\S]*<user_request>\n?/u, "").trim();
+  // An edit names its action at the start of its request ("Zoom in: ...") or, in older edits, in its marker.
+  const marker = /^<!-- aperture:v2 [^>]*\bop=([A-Za-z]+)/u.exec(request)?.[1];
+  const named = /^(Diagram|Condense|Zoom in|Redirect|Research|Prove):/u.exec(request)?.[1];
+  const action = marker ?? named?.toLowerCase().replace(" in", "In");
+  if (action === "diagram") return { before: PREAMBLE, tool: true, text: DIAGRAM };
+  if (action === "condense") return { before: null, tool: false, text: CONDENSE };
+  if (action) return { before: PREAMBLE, tool: true, text: REWRITE };
+  if (/dead letters stay/iu.test(request)) return { before: null, tool: true, text: BUSY, slow: true };
+  if (/keeps failing/iu.test(request)) return { before: null, tool: true, text: ANSWER };
+  return { before: null, tool: false, text: SHORT };
 }
 
-// Slow enough that the check can look at a reply while it is still arriving.
-const CHUNK_MS = 60;
+// Small pieces at a steady pace, as a model streams; the busy answer is slower, so edits land mid-turn.
+const CHUNK_MS = Number(process.env.APERTURE_AGENT_CHUNK_MS ?? 25);
+const SLOW_CHUNK_MS = Number(process.env.APERTURE_AGENT_SLOW_CHUNK_MS ?? 160);
+const TOOL_MS = 900;
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const MODELS = { currentModelId: "scripted", availableModels: [{ modelId: "scripted", name: "Scripted" }] };
+const log = (entry) => process.env.APERTURE_AGENT_LOG && appendFileSync(process.env.APERTURE_AGENT_LOG, `${JSON.stringify({ at: Date.now(), ...entry })}\n`);
+
+async function stream(sessionId, text, pace) {
+  for (const chunk of text.match(/.{1,6}/gsu) ?? []) {
+    await sleep(pace);
+    send({ method: "session/update", params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: chunk } } } });
+  }
+}
 
 async function handle(method, params) {
   switch (method) {
     case "initialize":
       return {
         protocolVersion: 1,
-        agentCapabilities: { loadSession: true, promptCapabilities: { image: false, audio: false, embeddedContext: true } },
+        agentCapabilities: {
+          loadSession: true,
+          promptCapabilities: { image: false, audio: false, embeddedContext: true },
+          sessionCapabilities: { fork: {}, load: {} },
+        },
         authMethods: [],
-        agentInfo: { name: "aperture-check", version: "1" },
+        agentInfo: { name: "aperture-check", version: "2" },
       };
     case "session/new":
       return { sessionId: randomUUID(), models: MODELS };
     case "session/load":
       return { models: MODELS };
+    case "session/fork": {
+      const sessionId = randomUUID();
+      log({ kind: "fork", from: params.sessionId, sessionId });
+      return { sessionId, models: MODELS };
+    }
     case "session/prompt": {
       const prompt = (params.prompt ?? []).map((part) => (part.type === "text" ? part.text : "")).join("\n");
-      for (const chunk of replyFor(prompt).match(/\S+\s*|\s+/gu) ?? []) {
-        await sleep(CHUNK_MS);
-        send({
-          method: "session/update",
-          params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: chunk } } },
-        });
+      log({ kind: "prompt", sessionId: params.sessionId, prompt });
+      const reply = replyFor(prompt);
+      if (reply.before) await stream(params.sessionId, reply.before, CHUNK_MS);
+      if (reply.tool) {
+        const toolCallId = `tool-${randomUUID()}`;
+        const update = (fields) => send({ method: "session/update", params: { sessionId: params.sessionId, update: { toolCallId, ...fields } } });
+        update({ sessionUpdate: "tool_call", title: "Read the thread", kind: "read", status: "in_progress" });
+        await sleep(TOOL_MS);
+        update({ sessionUpdate: "tool_call_update", status: "completed" });
       }
+      await stream(params.sessionId, reply.text, reply.slow ? SLOW_CHUNK_MS : CHUNK_MS);
       return { stopReason: "end_turn" };
     }
     default:

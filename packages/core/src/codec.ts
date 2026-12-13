@@ -247,3 +247,69 @@ export function withApertureRevertNote(
 }
 
 export const stripApertureRevertedHeader = (text: string) => text.replace(REVERTED_HEADER, "");
+
+/** One edit read back out of an in-place prompt or a batch: what a host needs to run it on its own. */
+export interface ApertureEditRequest {
+  readonly marker: ApertureMarkerFields;
+  readonly citedText: string;
+  /** The action's instruction as the reader would read it, without the quote or the reply format. */
+  readonly instruction: string;
+  /** The batch's note for every edit, empty when there is none. */
+  readonly note: string;
+  /** This edit alone as an in-place prompt, which the projection folds into the turn it edits. */
+  readonly prompt: string;
+}
+
+const DIRECTIVES = [APERTURE_REPLACE_DIRECTIVE, APERTURE_SECTION_DIRECTIVE];
+const BATCH_NOTE = /^Applies to every edit: (.*)$/mu;
+
+/** The instruction in an edit's body: what follows its blockquote, without the reply-format directive. */
+function instructionOf(body: string): string {
+  let text = body.replace(/^\s*(?:>[^\n]*(?:\n|$))+/u, "").trim();
+  for (const directive of DIRECTIVES) if (text.endsWith(directive)) text = text.slice(0, -directive.length).trim();
+  return text;
+}
+
+const fieldsOf = ({ citedText: _cited, ...fields }: ApertureMarker): ApertureMarkerFields => fields;
+
+/**
+ * Splits what Aperture sends into its edits, so a host can run each one apart (in its own side
+ * chat, say) and still fold every reply into the turn it edits. Null for a prompt that is no edit.
+ */
+export function splitAperturePrompt(text: string): ReadonlyArray<ApertureEditRequest> | null {
+  const quoted = (body: string) => {
+    const lines = body.split("\n");
+    const start = lines.findIndex((line) => line.startsWith(">"));
+    if (start === -1) return null;
+    const end = lines.findIndex((line, index) => index > start && !line.startsWith(">"));
+    return blockquoteText(lines.slice(start, end === -1 ? undefined : end).join("\n"));
+  };
+  const read = (marker: ApertureMarker, body: string, note: string): ApertureEditRequest => {
+    const instruction = instructionOf(body);
+    const fields = fieldsOf(marker);
+    const citation = `${apertureBlockquote(marker.citedText)}\n\n`;
+    const withNote = note ? `${instruction}\n\n${note}` : instruction;
+    return {
+      marker: fields,
+      citedText: marker.citedText,
+      instruction,
+      note,
+      prompt: encodeApertureInPlacePrompt({ marker: fields, citation, citedText: marker.citedText, instruction: withNote }),
+    };
+  };
+  const match = matchMarker(text);
+  if (match) {
+    const body = text.slice(match.source.length);
+    const marker = decodeMarker(match.fields, body, (inner) => quoted(inner));
+    return marker ? [read(marker, body, "")] : null;
+  }
+  const batch = parseApertureBatch(text, (inner) => quoted(inner));
+  if (!batch) return null;
+  const note = BATCH_NOTE.exec(text)?.[1]?.trim() ?? "";
+  const items = [...text.matchAll(APERTURE_BATCH_ITEM)];
+  return batch.items.map((item, position) => {
+    const match = items[position]!;
+    const body = text.slice(match.index + match[0].length, items[position + 1]?.index ?? text.length);
+    return read(item, body, note);
+  });
+}
