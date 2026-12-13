@@ -73,8 +73,10 @@ export function selectionFromQuote(input: {
   readonly context: string;
   readonly anchor?: ApertureSelection["anchor"];
   readonly outside?: boolean;
+  /** The quote is the markdown's own text, whitespace and all (a whole note), not text read off the page. */
+  readonly verbatim?: boolean;
 }): ApertureSelection | null {
-  const quote = input.quote.replace(/\s+/gu, " ").trim();
+  const quote = input.verbatim ? input.quote.trim() : input.quote.replace(/\s+/gu, " ").trim();
   if (!quote) return null;
   const span = reanchorQuote(input.markdown, { text: quote, start: 0, context: input.context });
   return {
@@ -191,8 +193,8 @@ const LIST_ITEM_SHARE = 0.5;
 
 /**
  * The part of the turn an edit on this selection acts on, when it is more than the selection: a selected
- * heading means its whole section (up to the next heading of its level or above), and most of one list
- * item means the whole item. `quote` is the item's text when it takes the item.
+ * heading means its whole section (up to the next heading of its level or above), a bold lead its topic,
+ * and most of one list item means the whole item. `quote` is the item's text when it takes the item.
  */
 function scopeOf(range: Range, textRoot: Node, quote: string): { range: Range; quote: string } | null {
   const within = (node: Node) => {
@@ -214,6 +216,29 @@ function scopeOf(range: Range, textRoot: Node, quote: string): { range: Range; q
     section.setStartBefore(heading);
     section.setEndAfter(last);
     return { range: section, quote };
+  }
+  // A bold lead names its topic, as core reads it: a list item's lead takes the item and its sub-items;
+  // a bold line standing alone takes what follows up to the next heading or bold line like it.
+  const strong = start?.closest("strong, b");
+  const leadBlock = strong?.parentElement?.closest("li, p");
+  const flatText = (element: Element) => (element.textContent ?? "").replace(/\s+/gu, " ").trim();
+  if (strong && leadBlock && textRoot.contains(leadBlock) && flatText(strong) && flatText(leadBlock).startsWith(flatText(strong))) {
+    const topic = (range.startContainer.ownerDocument ?? document).createRange();
+    const standsAlone = (block: Element) => {
+      const lead = block.querySelector("strong, b");
+      return block.tagName === "P" && lead !== null && /^[:.]?$/u.test(flatText(block).slice(flatText(lead).length).trim()) && flatText(block).startsWith(flatText(lead));
+    };
+    if (leadBlock.tagName === "LI") {
+      topic.selectNodeContents(leadBlock);
+    } else if (standsAlone(leadBlock)) {
+      let last: Element = leadBlock;
+      for (let next = leadBlock.nextElementSibling; next && headingLevel(next) === null && !standsAlone(next); next = next.nextElementSibling) last = next;
+      topic.setStartBefore(leadBlock);
+      topic.setEndAfter(last);
+    } else {
+      topic.selectNodeContents(leadBlock);
+    }
+    return { range: topic, quote };
   }
   const item = start?.closest("li");
   const endItem = within(range.endContainer)?.closest("li");
@@ -355,8 +380,14 @@ export function createDomHostAdapter(options: {
         // A plain click, or a slip of a character or two, is not a passage to act on.
         const length = range.toString().trim().length;
         if (length < MIN_SELECTION_LENGTH) return drop("short", `${length} characters selected, ${MIN_SELECTION_LENGTH} needed`);
+        // A finished note or diagram is a passage of its own, edited in place as its reply; one still
+        // being written is named, not refused silently.
+        const note = element?.closest<HTMLElement>("[data-aperture-note]") ?? null;
+        const noteId = note?.getAttribute("data-aperture-note-turn") ?? null;
+        const noteTurn = noteId ? turnsNow.current.find((entry) => (entry.meta?.messageId ?? entry.id) === noteId) : undefined;
+        const outside = note !== null && !noteTurn;
         // Only the turn's own text is quoted: not the host's toolbar beside it, nor Aperture's controls.
-        const textRoot = inOverlay ? (root.querySelector("[data-aperture-message]") ?? root) : (turnEl.querySelector(`[${APERTURE_ORIGINAL_ATTR}]`) ?? turnEl);
+        const textRoot = note ?? (inOverlay ? (root.querySelector("[data-aperture-message]") ?? root) : (turnEl.querySelector(`[${APERTURE_ORIGINAL_ATTR}]`) ?? turnEl));
         const raw = quotedText(range, textRoot);
         const kept = raw.trim().length;
         if (kept < MIN_SELECTION_LENGTH) {
@@ -367,23 +398,24 @@ export function createDomHostAdapter(options: {
         const scope = scopeOf(range, textRoot, raw.replace(/\s+/gu, " ").trim());
         if (options.highlightScope !== false) showScope(doc, scope?.range ?? null);
         const quote = scope?.quote ?? raw.replace(/\s+/gu, " ").trim();
-        // A note or diagram Aperture added is not part of the turn's text: it is named, not refused silently.
-        const outside = Boolean(element?.closest("[data-aperture-note]"));
         const rect = range.getBoundingClientRect();
         const last = [...range.getClientRects()].findLast((line) => line.width > 0) ?? rect;
         const at = spot();
         apertureTrail.record({
           kind: "selection",
           step: ended ? "ended" : "reread",
-          detail: `turn ${turn.id}, ${quote.length} characters quoted${scope ? " (whole scope)" : ""}${outside ? ", in a note" : ""}`,
+          detail: `turn ${turn.id}, ${quote.length} characters quoted${scope ? " (whole scope)" : ""}${outside ? ", in a note still being written" : noteTurn ? `, in note ${noteId}` : ""}`,
           ...(ended && at ? { spot: at } : {}),
         });
+        const target = noteTurn ? { turnId: noteId!, markdown: noteTurn.text } : { turnId: turn.id, markdown: turn.text };
+        // Text a note draws but does not hold (a diagram's labels, drawn from its source) edits the whole note.
+        const whole = noteTurn && !reanchorQuote(noteTurn.text, { text: quote, start: 0, context });
         listener(
           selectionFromQuote({
-            turnId: turn.id,
-            markdown: turn.text,
-            quote,
-            context,
+            ...target,
+            quote: whole ? noteTurn.text : quote,
+            context: whole ? noteTurn.text : context,
+            ...(whole ? { verbatim: true } : {}),
             ...(outside ? { outside: true } : {}),
             anchor: {
               left: rect.left,

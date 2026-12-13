@@ -7,7 +7,7 @@ import type { ApertureProjectedEffect } from "./projection.ts";
  * each edit on a passage moves through its own phases. Every case the UI meets is a row here.
  *
  * Ring:    none ──select──▶ selected ──open──▶ open
- *          selected|open ──escape | clickAway | scrollOut | blur | act──▶ none (that passage is put away)
+ *          selected|open ──escape | clickAway | blur | act──▶ none (that passage is put away)
  *          any ──deselect──▶ none          any ──select(another passage)──▶ selected
  * A passage put away stays away while it is still the selection; selecting anything else brings the
  * ring back. The ring is never open without a selection, and never shown for a passage put away.
@@ -25,7 +25,6 @@ export type ApertureRingEvent =
   | { readonly type: "open"; readonly fromHandle: boolean }
   | { readonly type: "escape" }
   | { readonly type: "clickAway" }
-  | { readonly type: "scrollOut" }
   | { readonly type: "blur" }
   | { readonly type: "act" };
 
@@ -39,8 +38,8 @@ export type ApertureRingMove = "keep" | "open" | "putAway" | "none";
 export const APERTURE_RING_TRANSITIONS: Readonly<
   Record<"selected" | "open", Readonly<Record<Exclude<ApertureRingEventType, "select" | "deselect">, ApertureRingMove>>>
 > = {
-  selected: { open: "open", escape: "putAway", clickAway: "putAway", scrollOut: "putAway", blur: "putAway", act: "putAway" },
-  open: { open: "keep", escape: "putAway", clickAway: "putAway", scrollOut: "putAway", blur: "putAway", act: "putAway" },
+  selected: { open: "open", escape: "putAway", clickAway: "putAway", blur: "putAway", act: "putAway" },
+  open: { open: "keep", escape: "putAway", clickAway: "putAway", blur: "putAway", act: "putAway" },
 };
 
 export const APERTURE_RING_START: ApertureRingState = { kind: "none", putAway: null };

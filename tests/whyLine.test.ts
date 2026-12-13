@@ -33,8 +33,11 @@ const PAGE = `
 
 const autoConfig = JSON.stringify({ ...DEFAULT_APERTURE_RING_CONFIG, shortcuts: { ...DEFAULT_APERTURE_RING_CONFIG.shortcuts, trigger: "auto" } });
 
+// The why line is a diagnostic, off by default; this suite reads it, so it turns it on.
+const WHY_ON = "aperture:why-line:v1";
+
 function memoryStorage(initial: Record<string, string> = {}): ApertureStorage {
-  const data = new Map(Object.entries(initial));
+  const data = new Map(Object.entries({ [WHY_ON]: "on", ...initial }));
   const listeners = new Set<() => void>();
   return {
     get: (key) => data.get(key) ?? null,
@@ -120,6 +123,7 @@ beforeEach(() => {
   // React schedules its work on setImmediate, which stays real; the page's own timers are faked.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "requestAnimationFrame", "cancelAnimationFrame"] });
   localStorage.clear();
+  localStorage.setItem(`aperture-t3:${WHY_ON}`, "on");
   document.body.innerHTML = PAGE;
 });
 afterEach(() => {
@@ -233,7 +237,9 @@ describe("the one line that says why no ring opened", () => {
     const trail = watchTrail();
     const broken: ApertureStorage = {
       ...memoryStorage(),
-      get: () => {
+      // The why line was turned on before the store broke; every other read throws.
+      get: (key) => {
+        if (key === WHY_ON) return "on";
         throw new TypeError("storage is broken\nsecond line quoting a message");
       },
     };
@@ -293,7 +299,19 @@ describe("the one line that says why no ring opened", () => {
     expect(whyLine()).toMatch(/isn't loaded/u);
   });
 
-  it("a ring that opens and is put away at once by a scroll-out says so, naming the scroll", async () => {
+  it("the why line is off until the reader turns it on: a ring-off view says nothing by default", async () => {
+    localStorage.removeItem(`aperture-t3:${WHY_ON}`);
+    const mount = mountApertureInT3({ threadKey: "t", send: undefined });
+    dispose = mount.dispose;
+    mount.setTurns([TURN]);
+    await advance(0);
+
+    await drag(sentence(), ...words("distributed Redis"));
+    await advance(1500);
+    expect(whyLine()).toBeNull();
+  });
+
+  it("an open ring stays open when the thread scrolls its selection out of the pane", async () => {
     localStorage.setItem(`aperture-t3:${APERTURE_RING_CONFIG_KEY}`, autoConfig);
     const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
     dispose = mount.dispose;
@@ -307,8 +325,13 @@ describe("the one line that says why no ring opened", () => {
     layout.selectionTop = -600;
     document.dispatchEvent(new Event("scroll"));
     await advance(1500);
-    expect(ringShown()).toBe(false);
-    expect(whyLine()).toMatch(/closed at once because the selection scrolled out of view/u);
+    expect(ringShown()).toBe(true);
+    expect(whyLine()).toBeNull();
+    // Scrolled back, the same ring is still there; Escape is what puts it away.
+    layout.selectionTop = 200;
+    document.dispatchEvent(new Event("scroll"));
+    await advance(100);
+    expect(ringShown()).toBe(true);
   });
 
   it("a ring drawn fully transparent says it could not be seen, from the real element's measure", async () => {
@@ -438,5 +461,68 @@ describe("the one line that says why no ring opened", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("the scope a selection lights before anything is asked", () => {
+  it("a bold lead on a list item lights the item with its sub-items, the topic core sends", async () => {
+    const markdown = "- **Caching**: put Redis in front.\n  - warm the hot keys\n- **Storage**: keep Postgres.";
+    document.body.innerHTML = `
+      <div style="overflow-y:auto"><div data-aperture-turn="a1"><div data-aperture-original="">
+        <ul><li><strong>Caching</strong>: put Redis in front.<ul><li>warm the hot keys</li></ul></li><li><strong>Storage</strong>: keep Postgres.</li></ul>
+      </div><div data-aperture-slot=""></div></div></div>`;
+    const painted = new Map<string, { ranges: Range[] }>();
+    vi.stubGlobal("Highlight", class { ranges: Range[]; constructor(...ranges: Range[]) { this.ranges = ranges; } });
+    vi.stubGlobal("CSS", { escape: CSS.escape, supports: CSS.supports, highlights: painted });
+    try {
+      const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
+      dispose = mount.dispose;
+      mount.setTurns([{ id: "a1", role: "assistant", text: markdown }]);
+      await advance(0);
+      await drag(document.querySelector("strong")!.firstChild!, 0, 7);
+      await advance(400);
+      const lit = painted.get("aperture-scope")?.ranges[0]?.toString() ?? "";
+      expect(lit).toContain("warm the hot keys");
+      expect(lit).not.toContain("Storage");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("a finished note is a passage of its own", () => {
+  const NOTE_PAGE = (attr: string) => `
+    <div style="overflow-y:auto"><div data-aperture-turn="a1"><div data-aperture-original="">
+      <p>${SENTENCE}</p>
+      <section data-aperture-note="" ${attr}><header data-aperture-chrome="">Zoom in</header><div><p>Redis keeps hot keys in memory.</p><svg><text>Reads go to the cache</text></svg></div></section>
+    </div></div></div>`;
+  const NOTE: ApertureTurn = { id: "note-r", role: "assistant", text: "Redis keeps hot keys in memory.\n\n```mermaid\nflowchart LR\n  Reads --> Cache\n```" };
+  const read = async (attr: string, pick: () => [Node, number, number]) => {
+    document.body.innerHTML = NOTE_PAGE(attr);
+    const adapter = createDomHostAdapter({ feed: { subscribe: (listener) => (listener([TURN, NOTE]), () => {}) }, send: () => {}, storage: memoryStorage() });
+    const seen: Array<ReturnType<typeof Object> | null> = [];
+    const stop = adapter.subscribeSelection((selection) => seen.push(selection));
+    await advance(0);
+    await drag(...pick());
+    await advance(50);
+    stop();
+    return seen.at(-1) as { targetId: string; text: string; outside?: boolean } | null;
+  };
+  const noteText = () => document.querySelector("section p")!.firstChild!;
+
+  it("a selection in a finished note targets the note's own reply, not the turn it is attached to", async () => {
+    const picked = await read('data-aperture-note-turn="note-r"', () => [noteText(), 12, 30]);
+    expect(picked).toMatchObject({ targetId: "note-r", text: "hot keys in memory" });
+    expect(picked?.outside).toBeUndefined();
+  });
+
+  it("a selection on a diagram's drawn labels edits the whole note, source and all", async () => {
+    const picked = await read('data-aperture-note-turn="note-r"', () => [document.querySelector("svg text")!.firstChild!, 0, 21]);
+    expect(picked).toMatchObject({ targetId: "note-r", text: NOTE.text });
+  });
+
+  it("a note still being written is named as such, not edited", async () => {
+    const picked = await read("", () => [noteText(), 12, 30]);
+    expect(picked?.outside).toBe(true);
   });
 });

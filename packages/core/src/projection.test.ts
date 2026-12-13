@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  encodeApertureBatchPrompt,
   encodeApertureInPlacePrompt,
   encodeApertureRevertNote,
   parseApertureMarker,
+  splitAperturePrompt,
   stripApertureRevertedHeader,
   withApertureRevertNote,
 } from "./codec.ts";
@@ -195,11 +197,20 @@ describe("aperture in-place codec", () => {
       instruction: "Condense it.",
     });
 
-    expect(encoded).toContain("Rewrite the heading and its body coherently in one pass");
+    // The agent is told to read the whole topic and carry the change through every coupled line.
+    expect(encoded).toContain("one whole topic");
+    expect(encoded).toContain("adjust any line in the topic that depends on what changed");
     expect(parseApertureMarker(encoded, extractCitationText)).toMatchObject({
       scope: "section",
       citedText: section,
     });
+    // A batch carrying a section edit says how to answer it too, and the instruction still reads back clean.
+    const batch = encodeApertureBatchPrompt([
+      { marker: { mode: "replace", op: "condense", scope: "section", target: "assistant-1", start: 4, end: 4 + section.length, label: "Condense" }, citation: "", citedText: section, instruction: "Condense it." },
+      { marker: { mode: "replace", op: "zoom", scope: "phrase", target: "assistant-1", start: 0, end: 5, label: "Zoom" }, citation: "> Intro\n\n", citedText: "Intro", instruction: "Expand it." },
+    ]);
+    expect(batch).toContain("A scope=section edit quotes one whole topic");
+    expect(splitAperturePrompt(encoded)?.[0]?.instruction).toBe("Condense it.");
   });
 });
 
@@ -713,6 +724,28 @@ describe("apertureVersionSnapshots", () => {
   });
 });
 
+describe("a note as a passage of its own", () => {
+  it("folds an edit on a finished note and shows the note's new version on the turn it is attached to", () => {
+    const note = "Redis keeps hot keys in memory.";
+    const turns: ApertureTurn[] = [
+      { id: "user-0", role: "user", text: "How does caching work?" },
+      { id: TARGET, role: "assistant", text: "The system deploys a distributed Redis cache." },
+      { id: "user-1", role: "user", text: prompt("zoomIn", "distributed Redis cache", "attach") },
+      { id: "note-r", role: "assistant", text: note },
+      { id: "user-2", role: "user", text: encode("condense", "Condense", { messageId: "note-r", text: "hot keys in memory", start: 12, end: 30 }) },
+      { id: "assistant-3", role: "assistant", text: "the hottest keys" },
+    ];
+    const projection = projectApertureTurns(turns, new Set(), extractCitationText);
+    const attached = projection.effectsByMessageId.get(TARGET)?.[0];
+    expect(attached?.replyText).toBe("Redis keeps the hottest keys.");
+    expect(projection.effectsByMessageId.get("note-r")?.[0]?.citedText).toBe("hot keys in memory");
+    expect([...projection.hiddenTurnIds]).toEqual(["user-1", "note-r", "user-2", "assistant-3"]);
+    // Undoing the note's edit brings the note back as it was written.
+    const undone = projectApertureTurns(turns, new Set(["user-2"]), extractCitationText);
+    expect(undone.effectsByMessageId.get(TARGET)?.[0]?.replyText).toBe(note);
+  });
+});
+
 describe("expandSelectionScope", () => {
   const MARKDOWN = [
     "Intro paragraph.",
@@ -770,6 +803,53 @@ describe("expandSelectionScope", () => {
     expect(
       expandSelectionScope(MARKDOWN, { text: "Redis first", start: 30, end: 41 }, "selection"),
     ).toEqual({ scope: "phrase", text: "Redis first", start: at, end: at + "Redis first".length });
+  });
+
+  it("takes the whole section when a selection starts on a heading and runs on into its body", () => {
+    const text = "Caching\n\nReads hit";
+    const scoped = expandSelectionScope(MARKDOWN, { text: "Caching\n\nReads hit", start: 0, end: text.length }, "selection");
+    expect(scoped).toMatchObject({ scope: "section", text: SECTION });
+  });
+
+  const TOPICS = [
+    "Plan:",
+    "",
+    "- **Caching**: put Redis in front.",
+    "  - warm the hot keys",
+    "  - evict with LRU",
+    "- **Storage**: keep Postgres.",
+    "",
+    "**Rollout**",
+    "",
+    "Ship to one region.",
+    "",
+    "- then the rest",
+    "",
+    "**Risks**",
+    "",
+    "Cold starts.",
+    "",
+    "**Why now.** Traffic doubled. The **cache** is cold.",
+  ].join("\n");
+  const scopeOf = (text: string) => {
+    const at = TOPICS.indexOf(text);
+    return expandSelectionScope(TOPICS, { text, start: at, end: at + text.length }, "selection");
+  };
+
+  it("takes a list item with its sub-items when the selection starts on the item's bold lead", () => {
+    expect(scopeOf("Caching")).toMatchObject({
+      scope: "section",
+      text: "- **Caching**: put Redis in front.\n  - warm the hot keys\n  - evict with LRU",
+    });
+  });
+
+  it("takes a bold line standing alone as a heading: it and what follows up to the next bold line like it", () => {
+    expect(scopeOf("Rollout")).toMatchObject({ scope: "section", text: "**Rollout**\n\nShip to one region.\n\n- then the rest" });
+  });
+
+  it("takes the paragraph a bold lead-in opens, and leaves bold text inside a sentence a phrase", () => {
+    expect(scopeOf("Why now.")).toMatchObject({ scope: "section", text: "**Why now.** Traffic doubled. The **cache** is cold." });
+    expect(scopeOf("cache")).toMatchObject({ scope: "phrase", text: "cache" });
   });
 
   it("uses the quoted context to pick the right repeat of a phrase", () => {

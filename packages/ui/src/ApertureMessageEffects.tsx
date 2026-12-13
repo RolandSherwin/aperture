@@ -335,6 +335,8 @@ export function ApertureAttachedCard({
   return (
     <section
       data-aperture-note=""
+      // A finished note is a passage of its own: a selection in it edits it in place.
+      {...(effect.replyId && !effect.streaming ? { "data-aperture-note-turn": effect.replyId } : {})}
       aria-label={effect.label}
       className="aperture-glass rounded-2xl border border-(--aperture-edge) bg-(--aperture-glass) text-foreground shadow-aperture-card"
     >

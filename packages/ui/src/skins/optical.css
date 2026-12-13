@@ -79,7 +79,7 @@
   --op-disc-0: light-dark(#ffffff, rgb(170 180 230 / 0.12));
   --op-disc-1: light-dark(#f3f4f7, rgb(120 130 190 / 0.06));
   --op-disc-2: light-dark(#eceef2, rgb(255 255 255 / 0.03));
-  --op-disc-tint: light-dark(rgb(255 255 255 / 0.55), rgb(14 15 22 / 0.55));
+  --op-disc-tint: light-dark(rgb(255 255 255 / 0.72), rgb(14 15 22 / 0.74));
   --op-hairline: light-dark(rgb(15 23 42 / 0.06), rgb(255 255 255 / 0.045));
   --op-tick: light-dark(rgb(15 23 42 / 0.28), rgb(255 255 255 / 0.26));
   --op-tick-fine: light-dark(rgb(15 23 42 / 0.1), rgb(255 255 255 / 0.08));
@@ -113,11 +113,18 @@
 [data-aperture-skin="frost"] .op-body {
   inset: 1.25%;
   background: radial-gradient(circle at 35% 22%, var(--op-disc-0), var(--op-disc-1) 58%, var(--op-disc-2)), var(--op-disc-tint);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
-  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
   box-shadow: inset 0 1px 0 light-dark(#fff, rgb(255 255 255 / 0.1)), 0 0 0 1px light-dark(rgb(15 23 42 / 0.07), rgb(255 255 255 / 0.04)), 0 16px 30px -14px light-dark(rgb(30 35 60 / 0.3), rgb(0 0 0 / 0.95)), 0 2px 8px light-dark(rgb(30 35 60 / 0.08), rgb(0 0 0 / 0.5));
 }
-[data-aperture-skin="liquid"] .op-body { display: none; }
+/* Liquid has no body, only a weightless veil: a soft blur and vignette behind the drops so bright
+   prose does not bleed between them, fading out before the dial's edge so the drops still float. */
+[data-aperture-skin="liquid"] .op-body {
+  inset: 6%;
+  background: radial-gradient(circle, light-dark(rgb(255 255 255 / 0.5), rgb(6 9 14 / 0.55)) 0 52%, light-dark(rgb(255 255 255 / 0.22), rgb(6 9 14 / 0.25)) 72%, transparent 100%);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  -webkit-mask: radial-gradient(circle, #000 62%, transparent 100%); mask: radial-gradient(circle, #000 62%, transparent 100%);
+}
 
 /* ── The keys: a resting well, a lit one; the mark turns to the lit key ── */
 [data-aperture-skin] .op-on { opacity: 0; transition: opacity 180ms var(--ease-aperture); }
@@ -156,6 +163,19 @@
   letter-spacing: 0.12em; text-transform: uppercase;
 }
 .op-label-key { opacity: 0.8; }
+/* The key's name rides on a curved pill of the skin's glass: smoked over a dark page, frosted over a
+   light one, with a hairline edge, so white prose behind the ring never merges into its letters. */
+.op-label-backing {
+  -webkit-backdrop-filter: blur(8px) saturate(140%); backdrop-filter: blur(8px) saturate(140%);
+}
+.op-label-backing-band { fill: var(--op-label-glass); stroke: var(--op-label-edge); stroke-width: 1; }
+[data-aperture-skin] {
+  --op-label-glass: light-dark(rgb(255 255 255 / 0.82), rgb(12 13 17 / 0.8));
+  --op-label-edge: light-dark(rgb(15 20 30 / 0.12), rgb(255 255 255 / 0.12));
+}
+[data-aperture-skin="lens"] { --op-label-glass: light-dark(color-mix(in srgb, var(--op-seg-from) 88%, transparent), color-mix(in srgb, var(--op-seg-to) 86%, transparent)); --op-label-edge: var(--op-seg-edge); }
+[data-aperture-skin="liquid"] { --op-label-glass: light-dark(rgb(255 255 255 / 0.8), rgb(16 22 32 / 0.8)); --op-label-edge: var(--op-seg-rim); }
+[data-aperture-skin="frost"] { --op-label-glass: var(--op-seg-fill); --op-label-edge: var(--op-seg-edge); }
 .op-seg-text {
   fill: currentColor; color: var(--op-seg-ink);
   font: 500 10px/1 "Geist Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;

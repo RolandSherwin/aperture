@@ -192,11 +192,64 @@ export function markdownBlockEnds(markdown: string): number[] {
 const headingLevel = (line: MarkdownLine) =>
   line.inFence ? 0 : (HEADING.exec(line.text)?.[1]?.length ?? 0);
 
-export function isHeadingSpan(markdown: string, span: Span): boolean {
-  const line = markdownLines(markdown).find(
-    (candidate) => candidate.start <= span.start && span.start <= candidate.end,
-  );
-  return line !== undefined && headingLevel(line) > 0 && span.end <= line.end;
+/** A line that opens with bold text: a list item's lead (`- **Caching**: …`) or a paragraph's (`**Caching.** …`). */
+const BOLD_LEAD = /^([ \t]*)((?:[-*+]|\d+[.)])[ \t]+)?(\*\*|__)(?=\S)(.+?)\3/u;
+/** What may follow a bold lead on its line for the bold to stand as a heading of its own. */
+const LEAD_ALONE = /^[ \t]*[:.]?[ \t]*$/u;
+const indentOf = (text: string) => /^[ \t]*/u.exec(text)![0].length;
+
+function boldLead(line: MarkdownLine) {
+  if (line.inFence) return null;
+  const match = BOLD_LEAD.exec(line.text);
+  if (!match) return null;
+  const leadStart = line.start + match[1]!.length + (match[2]?.length ?? 0);
+  return {
+    indent: match[1]!.length,
+    listItem: match[2] !== undefined,
+    alone: LEAD_ALONE.test(line.text.slice(match[0].length)),
+    start: leadStart,
+    end: line.start + match[0].length,
+  };
+}
+
+/** The last non-blank line from `from` up to (not including) `stop`. */
+const lastFilled = (lines: ReadonlyArray<MarkdownLine>, from: number, stop: number) => {
+  let last = from;
+  for (let index = from + 1; index < stop; index++) if (lines[index]!.text.trim()) last = index;
+  return last;
+};
+
+/**
+ * The whole topic a selection names when it starts on a topic's title, or null when it does not:
+ * a heading means its section (up to the next heading of its level or above); a list item's bold lead
+ * means the item with its sub-items; a bold line standing alone (a heading written in bold) means it
+ * and what follows up to the next heading or bold line like it; a paragraph's bold lead means the paragraph.
+ */
+export function topicSpan(markdown: string, span: Span): Span | null {
+  const lines = markdownLines(markdown);
+  const at = lines.findIndex((line) => line.start <= span.start && span.start <= line.end);
+  const line = lines[at];
+  if (!line) return null;
+  if (headingLevel(line) > 0) return sectionSpan(markdown, span);
+  const lead = boldLead(line);
+  if (!lead || span.start < lead.start || span.start >= lead.end) return null;
+  let stop = at + 1;
+  if (lead.listItem) {
+    // The item runs on while its lines are indented under it; blank lines between them belong to it.
+    for (; stop < lines.length; stop++) {
+      const next = lines[stop]!;
+      if (next.text.trim() && !next.inFence && indentOf(next.text) <= lead.indent) break;
+    }
+  } else if (lead.alone) {
+    for (; stop < lines.length; stop++) {
+      const next = lines[stop]!;
+      const nextLead = boldLead(next);
+      if (headingLevel(next) > 0 || (nextLead?.alone && !nextLead.listItem && nextLead.indent <= lead.indent)) break;
+    }
+  } else {
+    return blockSpan(markdown, span);
+  }
+  return { start: line.start, end: lines[lastFilled(lines, at, stop)]!.end };
 }
 
 export function sectionSpan(markdown: string, span: Span): Span | null {

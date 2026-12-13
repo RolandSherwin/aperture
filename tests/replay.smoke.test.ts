@@ -333,6 +333,20 @@ const labelsWholeNoOrphans = async (replay: Replay) => {
     });
     expect(fit.length, `"${fit.text}" fits its curve`).toBeGreaterThan(0);
     expect(fit.length, `"${fit.text}" is ${fit.length}px on a ${fit.room}px curve`).toBeLessThan(fit.room - 4);
+    // The name sits on its own glass pill, filled and covering every letter, so page text behind it never shows through.
+    const backed = await ring.locator("[data-aperture-ring-label]").evaluate((text) => {
+      const backing = text.closest(".op-arc")!.querySelector<HTMLElement>("[data-aperture-ring-label-backing]");
+      if (!backing) return null;
+      const band = backing.querySelector<SVGPathElement>(".op-label-backing-band")!;
+      const pill = band.getBoundingClientRect();
+      const letters = text.getBoundingClientRect();
+      const inside = letters.left >= pill.left - 1 && letters.right <= pill.right + 1 && letters.top >= pill.top - 1 && letters.bottom <= pill.bottom + 1;
+      return { inside, fill: getComputedStyle(band).fill, blur: getComputedStyle(backing).backdropFilter };
+    });
+    expect(backed, `${id}: the name has a backing pill`).not.toBeNull();
+    expect(backed!.inside, `${id}: the pill covers the name`).toBe(true);
+    expect(backed!.fill, `${id}: the pill is filled`).not.toMatch(/^(none|rgba\(0, 0, 0, 0\))$/u);
+    expect(backed!.blur, `${id}: the pill blurs what is behind it`).toMatch(/blur/u);
     const fanned = await ring.locator('[role="group"]').count();
     if (fanned === 0) {
       expect(await ring.locator("[data-aperture-glide]").count(), `${id} has no options, so no glide mark`).toBe(0);

@@ -38,8 +38,11 @@ const readSafely = (storage: ApertureStorage, key: string) => {
   }
 };
 
+/** The why line is a diagnostic: off until the reader turns it on in Settings. */
+const whyLineOn = (storage: ApertureStorage) => readSafely(storage, APERTURE_WHY_LINE_KEY) === "on";
+
 export function useApertureWhyLineSetting(storage: ApertureStorage) {
-  const on = useSyncExternalStore(storage.subscribe, () => readSafely(storage, APERTURE_WHY_LINE_KEY) !== "off");
+  const on = useSyncExternalStore(storage.subscribe, () => whyLineOn(storage));
   return { on, set: (next: boolean) => storage.set(APERTURE_WHY_LINE_KEY, next ? "on" : "off") };
 }
 
@@ -90,7 +93,7 @@ export const copyApertureTrail = (build: string, storage: ApertureStorage) =>
       {
         build,
         ...settingsOf(storage),
-        whyLine: readSafely(storage, APERTURE_WHY_LINE_KEY) !== "off",
+        whyLine: whyLineOn(storage),
       },
       Date.now(),
     ),
@@ -117,7 +120,6 @@ function useWhyText() {
       case "closedSoon":
         return {
           blur: gt`The ring opened but closed at once because the window lost focus.`,
-          scrollOut: gt`The ring opened but closed at once because the selection scrolled out of view.`,
           clickAway: gt`The ring opened but closed at once on a click elsewhere.`,
           escape: gt`The ring opened and was put away.`,
           gone: gt`The ring opened but closed at once: the page lost the selection when it read it again.`,
@@ -131,7 +133,6 @@ function useWhyText() {
       case "closed":
         return {
           blur: gt`The ring closed because the window lost focus.`,
-          scrollOut: gt`The ring closed because the selection scrolled out of view.`,
           clickAway: gt`The ring closed on a click elsewhere.`,
           escape: gt`The ring was put away.`,
           gone: gt`The selection was lost before the ring could open.`,

@@ -30,6 +30,8 @@ const GLIDE_IN = ARC_INNER + 2.5;
 const GLIDE_OUT = ARC_OUTER - 1;
 /** The key's name is tracked wider than the options (optical.css, .op-label). */
 const LABEL_TRACKING = 0.12;
+/** Degrees of backing past each end of the key's name. */
+const LABEL_BACKING_PAD = 3;
 /** Half the curve the key's name is laid on, at the least: the text is centred on it, so a long
     curve never clips, and SVG drops any glyph that falls off a short one. */
 const LABEL_PATH_HALF = 28;
@@ -141,9 +143,26 @@ export function OpticalArc({
   const labelLower = lowerHalf((layout.label.from + layout.label.to) / 2);
   const shown = fanned && options.length > 0;
   const glide = shown ? layout.segments[lit] : undefined;
+  // The key's name sits on its own curved pill of the skin's glass, so dense page text behind the
+  // ring never runs into its letters.
+  const backFrom = layout.label.from - LABEL_BACKING_PAD;
+  const backTo = layout.label.to + LABEL_BACKING_PAD;
+  const backBox = bandBounds(ARC_INNER, ARC_OUTER, backFrom, backTo, R);
+  const backAt = { center: R, origin: { x: backBox.left, y: backBox.top } };
 
   return (
     <div className="op-arc pointer-events-none absolute inset-0 z-30">
+      <div
+        key={`${petal.id}-backing`}
+        aria-hidden="true"
+        data-aperture-ring-label-backing=""
+        className="op-label-backing absolute animate-aperture-fade motion-reduce:animate-none"
+        style={{ ...backBox, clipPath: `path("${bandPath(ARC_INNER - 0.5, ARC_OUTER + 0.5, backFrom - 0.2, backTo + 0.2, backAt)}")` }}
+      >
+        <svg className="absolute inset-0 size-full overflow-visible">
+          <path className="op-label-backing-band" d={bandPath(ARC_INNER, ARC_OUTER, backFrom, backTo, backAt)} />
+        </svg>
+      </div>
       <svg aria-hidden="true" className="absolute inset-0 size-full overflow-visible">
         <path id={`${prefix}-label`} data-aperture-ring-label-path="" d={arcPath(ARC_MID, layout.labelPath.from, layout.labelPath.to, { center: R, reverse: labelLower })} fill="none" />
         <text key={petal.id} data-aperture-ring-label="" className="op-label animate-aperture-fade motion-reduce:animate-none" dominantBaseline="central">

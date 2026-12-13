@@ -7,7 +7,7 @@
 export type ApertureTrailKind = "boot" | "host" | "selection" | "trigger" | "timer" | "ring" | "crash" | "line";
 export const APERTURE_TRAIL_KINDS: ReadonlyArray<ApertureTrailKind> = ["boot", "host", "selection", "trigger", "timer", "ring", "crash", "line"];
 
-export type ApertureRingCloseCause = "blur" | "scrollOut" | "clickAway" | "escape" | "gone";
+export type ApertureRingCloseCause = "blur" | "clickAway" | "escape" | "gone";
 
 /** Why a finished selection got no ring, or got one nobody could use. */
 export type ApertureNoRingWhy =
