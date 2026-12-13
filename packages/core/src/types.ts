@@ -139,7 +139,10 @@ export interface RedirectPredictor {
   readonly predict: (span: RedirectSpan) => Promise<ReadonlyArray<RedirectSuggestion>>;
 }
 
-export const APERTURE_SKIN_IDS = ["default", "halo", "lens", "orbit", "micro"] as const;
+export const APERTURE_SKIN_IDS = [
+  "default", "halo", "lens", "orbit", "micro",
+  "frost", "liquid", "capsule", "bloom",
+] as const;
 export type ApertureSkinId = (typeof APERTURE_SKIN_IDS)[number];
 export const APERTURE_DEFAULT_SKIN_ID: ApertureSkinId = "default";
 

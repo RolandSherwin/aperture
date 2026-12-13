@@ -1,6 +1,6 @@
 import { ApertureIcon } from "lucide-react";
 import { createPortal } from "react-dom";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { APERTURE_PROMPT_MAX_LENGTH, type ApertureSelection, type ApertureTurnOverlay, matchesShortcut } from "@aperture/core";
 
 import { ApertureActionRing } from "./ApertureActionRing";
@@ -14,7 +14,7 @@ import { pageCover } from "./pageCover";
 import { placeRing, ringFit } from "./ringPlacement";
 import { TurnEffects } from "./TurnEffects";
 import { type ApertureDomAdapter, type UseApertureOptions, useAperture } from "./useAperture";
-import { useApertureShortcuts } from "./useApertureStorage";
+import { useApertureShortcuts, useApertureSkinId } from "./useApertureStorage";
 import { useApertureTimelineShortcuts } from "./useApertureTimelineShortcuts";
 
 const RING_MARGIN = 12;
@@ -242,6 +242,7 @@ function RingAtSelection({
 
 function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeof useAperture>; adapter: ApertureDomAdapter }) {
   const shortcuts = useApertureShortcuts();
+  const skinId = useApertureSkinId();
   const { selection } = controller;
   // A dismissed passage stays dismissed while it is still selected, however the page moves under it.
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -268,7 +269,7 @@ function ApertureSurface({ controller, adapter }: { controller: ReturnType<typeo
         if (!container || !turn) return [];
         return [
           createPortal(
-            <div className="aperture-root">
+            <div className="aperture-root" data-aperture-look={skinId}>
               <TurnEffects
                 turnId={targetId}
                 originalText={turn.text}
@@ -316,9 +317,17 @@ export function ApertureRoot({ adapter, options }: { adapter: ApertureDomAdapter
   const controller = useAperture(adapter, options);
   return (
     <ApertureHostProvider host={controller.host}>
-      <div className="aperture-root">
+      <SkinnedRoot>
         <ApertureSurface controller={controller} adapter={adapter} />
-      </div>
+      </SkinnedRoot>
     </ApertureHostProvider>
+  );
+}
+
+function SkinnedRoot({ children }: { children: ReactNode }) {
+  return (
+    <div className="aperture-root" data-aperture-look={useApertureSkinId()}>
+      {children}
+    </div>
   );
 }

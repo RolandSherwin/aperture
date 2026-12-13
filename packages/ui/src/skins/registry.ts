@@ -2,6 +2,12 @@ import { msg } from "../i18n";
 import { createElement } from "react";
 
 import { DefaultSkin } from "./DefaultSkin";
+import {
+  BloomSkin,
+  CapsuleSkin,
+  FrostSkin,
+  LiquidSkin,
+} from "./LookSkins";
 import { HaloSkin } from "./HaloSkin";
 import { LensSkin } from "./LensSkin";
 import { MicroSkin } from "./MicroSkin";
@@ -39,6 +45,34 @@ const SKINS: Readonly<Record<ApertureSkinId, ApertureRingSkin>> = {
     name: msg({ context: "ring skin name, the smallest look" })`Micro`,
     summary: msg`A compact icon-only dial that names the hovered action beside it.`,
     render: (props) => createElement(MicroSkin, props),
+  },
+  frost: {
+    id: "frost",
+    name: msg({ context: "ring skin name" })`Frost`,
+    summary: msg`One frosted disc with a hairline edge.`,
+    box: { width: 132, height: 132 },
+    render: (props) => createElement(FrostSkin, props),
+  },
+  liquid: {
+    id: "liquid",
+    name: msg({ context: "ring skin name" })`Liquid`,
+    summary: msg`Clear glass beads with a bright rim.`,
+    box: { width: 148, height: 148 },
+    render: (props) => createElement(LiquidSkin, props),
+  },
+  capsule: {
+    id: "capsule",
+    name: msg({ context: "ring skin name" })`Capsule`,
+    summary: msg`A horizontal frosted pill of keys.`,
+    box: { width: 240, height: 44 },
+    render: (props) => createElement(CapsuleSkin, props),
+  },
+  bloom: {
+    id: "bloom",
+    name: msg({ context: "ring skin name" })`Bloom`,
+    summary: msg`A dot cluster that blooms under the pointer.`,
+    box: { width: 76, height: 76 },
+    render: (props) => createElement(BloomSkin, props),
   },
 };
 

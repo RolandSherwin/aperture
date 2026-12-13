@@ -7,7 +7,7 @@ Aperture is a standalone toolkit, not a fork of any chat app. Select text in an 
 ## See it in 10 seconds
 
 1. Run `npm install && npm run demo`. It plays a recorded conversation, so no backend or API key is needed.
-2. Open the printed URL. Add `?trace=rewrite|batch|diagram` to pick a conversation, `?skin=default|halo|lens|orbit|micro` to pick a ring, or `?play=scripted` to watch it run by itself.
+2. Open the printed URL. Add `?trace=rewrite|batch|diagram` to pick a conversation, `?skin=default|halo|lens|orbit|micro|frost|liquid|capsule|bloom` to pick a ring, or `?play=scripted` to watch it run by itself.
 3. Select text in the answer, click the handle at the end of the selection, then pick an action on the ring.
 
 ## Use it in T3 Code
@@ -27,7 +27,7 @@ No T3 Code source is kept in this repository. Details are in [the adapter README
 | Path | What it is |
 | --- | --- |
 | `packages/core` | `@aperture/core`: pure TypeScript codec, projection, queue, ring storage and the typed eight-member `ApertureHostAdapter` contract. No React, DOM, host or storage imports. |
-| `packages/ui` | `@aperture/ui`: React components, five ring skins, a Shadow DOM mount, bundled CSS and `useAperture(adapter)`. |
+| `packages/ui` | `@aperture/ui`: React components, nine ring skins, a Shadow DOM mount, bundled CSS and `useAperture(adapter)`. |
 | `adapters/t3-custom-frontend` | The T3 Code adapter: Aperture as one bundle, a small patch for T3 Code's web app, and a check that runs it in T3 Code. |
 | `adapters/replay` | The real Aperture UI over a recorded conversation (`adapters/replay/traces/*.json`); `npm run demo` serves it. |
 

@@ -85,6 +85,11 @@ export function useApertureRingConfig() {
   };
 }
 
+/** The chosen skin id, so the handle and edited turns can wear the same look as the ring. */
+export function useApertureSkinId() {
+  return useStoredRingConfig().skin;
+}
+
 export function useApertureShortcuts() {
   return useStoredRingConfig().shortcuts;
 }
