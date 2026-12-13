@@ -42,7 +42,7 @@ function parseArgs(argv) {
       options.hook = true;
     } else if (arg === "--skin" || arg === "--scheme" || arg === "--out" || arg === "--view" || arg === "--density") {
       const value = argv[++i];
-      const example = { "--skin": "halo", "--scheme": "dark", "--out": "build/clip.mp4", "--view": "1440", "--density": "2" }[arg];
+      const example = { "--skin": "liquid", "--scheme": "dark", "--out": "build/clip.mp4", "--view": "1440", "--density": "2" }[arg];
       if (!value || value.startsWith("--")) usage(`${arg} needs a value, e.g. ${arg} ${example}`);
       if (arg === "--scheme" && !SCHEMES.includes(value)) usage(`--scheme is light or dark, not "${value}"`);
       options[arg.slice(2)] = arg === "--view" || arg === "--density" ? Number(value) : value;

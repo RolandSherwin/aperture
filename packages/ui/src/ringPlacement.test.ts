@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { RING_SIZE } from "@aperture/core";
-import { RING_COMPACT_SIZE, dialAt, dialCoversSelection, placeRing, ringFit } from "./ringPlacement";
+import { dialAt, dialCoversSelection, placeRing } from "./ringPlacement";
+import { DIAL_PX } from "./skins/optical";
 
 const viewport = { width: 1440, height: 900 };
 const column = { left: 384, top: 150, width: 732, height: 220 };
-const dial = { width: RING_COMPACT_SIZE, height: RING_COMPACT_SIZE + 50 };
+const dial = { width: DIAL_PX, height: DIAL_PX + 50 };
 const ring = { width: dial.width + 12 + 288, height: dial.height };
 const line = 17;
 const selection = (top: number, left = 500, width = 300) => ({
@@ -24,19 +24,6 @@ const replyText = (box: { left: number; top: number; width: number; height: numb
   const to = Math.min(box.top + box.height, column.top + column.height);
   return columnText(box) * (Math.max(0, to - from) / box.height);
 };
-
-describe("ring size", () => {
-  it("draws the labelled dial at a fifth of a wide column", () => {
-    expect(ringFit({ width: 1100, height: 1200 })).toEqual({ compact: false, scale: (0.2 * 1100) / RING_SIZE });
-    expect(ringFit({ width: 4000, height: 3000 })).toEqual({ compact: false, scale: 1 });
-  });
-
-  it("draws the compact dial where a fifth would shrink the labels past reading", () => {
-    expect(ringFit({ width: 736, height: 900 }).compact).toBe(true);
-    expect(ringFit({ width: 1600, height: 700 }).compact).toBe(true);
-    expect(RING_COMPACT_SIZE).toBeLessThanOrEqual(0.2 * 736);
-  });
-});
 
 describe("ring placement", () => {
   it("goes after the reply's end when that is empty and near", () => {

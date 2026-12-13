@@ -1,0 +1,147 @@
+import { PencilIcon } from "lucide-react";
+import { useId, useState } from "react";
+
+import { useGT } from "../i18n";
+import type { ApertureRingController } from "../useApertureRingController";
+import { DIAL_PX, DIAL_UNITS, PETAL_RADIUS, arcPath, bandBounds, bandPath, keyGlyph, lowerHalf, polar, textDegrees } from "./optical";
+
+/* Everything that hangs outside the dial, drawn in page pixels: the active key's name on a curve,
+   the curved arc of its options, and the edit pencil. Shared by every optical skin; optical.css
+   gives each skin its segments. */
+
+const R = DIAL_PX / 2;
+const ARC_INNER = R + 9;
+const ARC_OUTER = ARC_INNER + 22;
+const ARC_MID = (ARC_INNER + ARC_OUTER) / 2;
+/** Where the hover bridge starts: just past the petal keys, so it never covers a neighbour. */
+const BRIDGE_INNER = (PETAL_RADIUS * DIAL_PX) / DIAL_UNITS + 14;
+const SEGMENT_PADDING = 22;
+const SEGMENT_GAP = 1.4;
+const SPACING = 4;
+const PENCIL_SIZE = 20;
+const CAP = (ARC_OUTER - ARC_INNER) / 2 / ARC_MID * (180 / Math.PI);
+/** Degrees either side of six o'clock kept clear, where the ring's footer sits under the dial. */
+const FLOOR = 30;
+
+type Petal = ApertureRingController["primaryPetals"][number];
+
+// Laid out round the key's own angle, then turned toward the top until it clears the footer.
+function floorShift(angle: number, from: number, to: number) {
+  const low = 180 - FLOOR;
+  const high = 180 + FLOOR;
+  if (to <= low || from >= high) return 0;
+  return angle < 180 ? low - to : high - from;
+}
+
+export function opticalArcLayout(angle: number, label: string, options: ReadonlyArray<string>) {
+  const widths = options.map((option) => textDegrees(option, ARC_MID, SEGMENT_PADDING));
+  const total = widths.reduce((sum, width) => sum + width, 0) + SEGMENT_GAP * Math.max(0, options.length - 1);
+  const labelSpan = textDegrees(label, ARC_MID);
+  const pencilSpan = (PENCIL_SIZE / ARC_MID) * (180 / Math.PI);
+  const reach = options.length > 0 ? total / 2 + SPACING + Math.max(labelSpan, pencilSpan) : labelSpan / 2 + SPACING + pencilSpan;
+  const centre = angle + floorShift(angle, angle - reach, angle + reach);
+  const start = centre - total / 2;
+  let cursor = start;
+  const segments = widths.map((width) => {
+    const segment = { from: cursor, to: cursor + width };
+    cursor += width + SEGMENT_GAP;
+    return segment;
+  });
+  const labelAt = options.length > 0 ? start - SPACING - labelSpan / 2 : centre - pencilSpan / 2 - SPACING / 2;
+  const pencilAt = options.length > 0 ? start + total + SPACING + pencilSpan / 2 : labelAt + labelSpan / 2 + SPACING + pencilSpan / 2;
+  return { segments, label: { from: labelAt - labelSpan / 2, to: labelAt + labelSpan / 2 }, pencil: polar(ARC_MID, pencilAt, R), span: { from: start, to: start + total } };
+}
+
+export function OpticalArc({ ring, petal, angle }: { ring: ApertureRingController; petal: Petal; angle: number }) {
+  const gt = useGT();
+  const prefix = useId().replaceAll(":", "");
+  const fanned = ring.fanPetal?.id === petal.id;
+  const options = fanned ? ring.fanItems : ring.activeFanItems;
+  const key = petal.shortcut ? keyGlyph(petal.shortcut) : undefined;
+  const label = key ? `${petal.label} · ${key}` : petal.label;
+  const layout = opticalArcLayout(angle, label, options);
+  const [lit, setLit] = useState(0);
+  const labelLower = lowerHalf((layout.label.from + layout.label.to) / 2);
+  const bridge = {
+    from: Math.min(layout.span.from, angle - 12),
+    to: Math.max(layout.span.to, angle + 12),
+  };
+  const bridgeBox = bandBounds(BRIDGE_INNER, ARC_INNER + 2, bridge.from, bridge.to, R);
+
+  return (
+    <div className="op-arc pointer-events-none absolute inset-0 z-30">
+      <svg aria-hidden="true" className="absolute inset-0 size-full overflow-visible">
+        <path id={`${prefix}-label`} d={arcPath(ARC_MID, layout.label.from, layout.label.to, { center: R, reverse: labelLower })} fill="none" />
+        <text data-aperture-ring-label="" className="op-label animate-aperture-fade motion-reduce:animate-none" dominantBaseline="central">
+          <textPath href={`#${prefix}-label`} startOffset="50%" textAnchor="middle">
+            <tspan>{petal.label}</tspan>
+            {key ? <tspan className="op-label-key">{` · ${key}`}</tspan> : null}
+          </textPath>
+        </text>
+      </svg>
+      {fanned && options.length > 0 ? (
+        <div role="group" aria-label={gt`${{ action: petal.label }} options`} className="absolute inset-0">
+          <div
+            aria-hidden="true"
+            className="pointer-events-auto absolute"
+            style={{ ...bridgeBox, clipPath: `path("${bandPath(BRIDGE_INNER, ARC_INNER + 2, bridge.from, bridge.to, { center: R, origin: { x: bridgeBox.left, y: bridgeBox.top } })}")` }}
+            onPointerEnter={ring.holdFan}
+            onPointerLeave={ring.releaseFanSoon}
+          />
+          {layout.segments.map(({ from, to }, index) => {
+            const option = options[index]!;
+            const box = bandBounds(ARC_INNER, ARC_OUTER, from, to, R);
+            const origin = { x: box.left, y: box.top };
+            const at = { center: R, origin };
+            const textId = `${prefix}-option-${index}`;
+            return (
+              <button
+                key={option}
+                type="button"
+                aria-label={option}
+                data-on={lit === index ? "" : undefined}
+                className="op-seg pointer-events-auto absolute animate-aperture-chip outline-none motion-reduce:animate-none"
+                style={{ ...box, clipPath: `path("${bandPath(ARC_INNER - 1, ARC_OUTER + 1, from - 0.3, to + 0.3, at)}")`, animationDelay: `${index * 25}ms` }}
+                onPointerEnter={() => {
+                  setLit(index);
+                  ring.holdFan();
+                }}
+                onPointerLeave={ring.releaseFanSoon}
+                onFocus={() => {
+                  setLit(index);
+                  ring.holdFan();
+                }}
+                onBlur={ring.releaseFanSoon}
+                onClick={() => ring.pickFan(index)}
+              >
+                <svg aria-hidden="true" className="absolute inset-0 size-full overflow-visible">
+                  <path className="op-seg-band" d={bandPath(ARC_INNER, ARC_OUTER, from, to, at)} />
+                  <path className="op-seg-capsule-rim" d={arcPath(ARC_MID, from + CAP, to - CAP, at)} />
+                  <path className="op-seg-capsule" d={arcPath(ARC_MID, from + CAP, to - CAP, at)} />
+                  <path className="op-seg-mark-in" d={arcPath(ARC_INNER + 2.5, from + 2, to - 2, at)} />
+                  <path className="op-seg-mark-out" d={arcPath(ARC_OUTER - 1, from + 1.5, to - 1.5, at)} />
+                  <path id={textId} d={arcPath(ARC_MID, from, to, { ...at, reverse: lowerHalf((from + to) / 2) })} fill="none" />
+                  <text className="op-seg-text" dominantBaseline="central">
+                    <textPath href={`#${textId}`} startOffset="50%" textAnchor="middle">
+                      {option}
+                    </textPath>
+                  </text>
+                </svg>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      <button
+        type="button"
+        aria-label={gt`Edit ${{ petal: petal.label }} action`}
+        className="op-pencil pointer-events-auto absolute z-10 grid -translate-1/2 place-items-center rounded-full outline-none before:absolute before:-inset-1.5 before:rounded-full"
+        style={{ left: layout.pencil.x, top: layout.pencil.y, width: PENCIL_SIZE, height: PENCIL_SIZE }}
+        onPointerEnter={() => ring.enterPetal(petal)}
+        onClick={() => ring.openEditor(petal)}
+      >
+        <PencilIcon aria-hidden="true" className="size-2.5" strokeWidth={2} />
+      </button>
+    </div>
+  );
+}

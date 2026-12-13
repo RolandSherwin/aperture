@@ -91,7 +91,7 @@ export function ApertureActionManager({
       <div className="flex flex-col gap-1 text-xs">
         <span className="text-(--aperture-ink-muted)">{gt`Skin`}</span>
         {/* However many skins there are, they sit in even columns inside the panel. */}
-        <div role="radiogroup" aria-label={gt`Ring skin`} className="grid grid-cols-4 gap-0.5">
+        <div role="radiogroup" aria-label={gt`Ring skin`} className="grid grid-cols-3 gap-0.5">
         {APERTURE_SKINS.map((skin) => (
           <Button
             key={skin.id}

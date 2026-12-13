@@ -152,9 +152,7 @@ function measurePage({ quote, control, turnId }) {
   if (control) {
     try {
       const found = replay.findControl(control);
-      // a default-skin petal is ring-sized and clipped to its wedge, so its box centres on the hub: point at its label
-      const label = found.matches("[data-aperture-petal]") ? found.querySelector(":scope > span") : null;
-      controlBox = box((label ?? found).getBoundingClientRect());
+      controlBox = box(found.getBoundingClientRect());
     } catch {
       controlBox = null; // the control is not showing yet: a normal state between frames
     }

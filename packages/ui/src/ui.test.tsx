@@ -56,9 +56,9 @@ function renderRing(skin: string) {
 }
 
 describe("skins", () => {
-  it("ships nine skins and each one renders the default petals without card chrome or level labels", () => {
+  it("ships the three optical skins and each one renders the default petals without card chrome or level labels", () => {
     expect(APERTURE_SKINS.map((skin) => skin.id)).toEqual([...APERTURE_SKIN_IDS]);
-    expect(APERTURE_SKINS).toHaveLength(9);
+    expect(APERTURE_SKINS).toHaveLength(3);
     for (const skin of APERTURE_SKINS) {
       const html = renderRing(skin.id);
       expect(html, skin.id).toContain(`data-aperture-skin="${skin.id}"`);
@@ -67,8 +67,9 @@ describe("skins", () => {
     }
   });
 
-  it("falls back to the default skin for an id this build does not know", () => {
-    expect(renderRing("retired-skin")).toContain('data-aperture-skin="default"');
+  it("draws a retired or unknown skin as Lens", () => {
+    expect(renderRing("halo")).toContain('data-aperture-skin="lens"');
+    expect(renderRing("retired-skin")).toContain('data-aperture-skin="lens"');
   });
 });
 

@@ -18,6 +18,7 @@ import {
   rebindApertureShortcut,
   resolveAperturePetals,
 } from "./ringStorage.ts";
+import { toApertureSkinId } from "./types.ts";
 
 const translate = (text: unknown) => String(text);
 const ids = (config: ApertureRingConfig) =>
@@ -121,18 +122,25 @@ describe("ring skin in the saved config", () => {
   it("reads a v2 config saved before skins existed as the default skin, keeping its edits", () => {
     const config = decode(savedBeforeSkins);
 
-    expect(config.skin).toBe("default");
+    expect(config.skin).toBe("lens");
     expect(config.actions).toEqual([{ kind: "builtIn", id: "condense", label: "Shrink" }]);
-    expect(DEFAULT_APERTURE_RING_CONFIG.skin).toBe("default");
-    expect(migrateApertureRingConfigV1({ petals: {} }).skin).toBe("default");
+    expect(DEFAULT_APERTURE_RING_CONFIG.skin).toBe("lens");
+    expect(migrateApertureRingConfigV1({ petals: {} }).skin).toBe("lens");
   });
 
   it("keeps a config whose skin this build does not know instead of discarding the actions", () => {
-    const config = decode({ ...savedBeforeSkins, skin: "lens" });
+    const config = decode({ ...savedBeforeSkins, skin: "halo" });
 
-    expect(config.skin).toBe("lens");
+    expect(config.skin).toBe("halo");
     expect(ids(config)).toContain("condense");
     expect(decode({ ...savedBeforeSkins, skin: "orbit" }).skin).toBe("orbit");
+  });
+
+  it("draws every retired skin a saved config may name as Lens, and keeps the three it ships", () => {
+    for (const retired of ["default", "halo", "orbit", "micro", "capsule", "bloom", "from-a-newer-build"]) {
+      expect(toApertureSkinId(retired), retired).toBe("lens");
+    }
+    for (const kept of ["lens", "liquid", "frost"]) expect(toApertureSkinId(kept)).toBe(kept);
   });
 });
 

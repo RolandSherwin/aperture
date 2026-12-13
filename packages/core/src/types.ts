@@ -149,14 +149,14 @@ export interface RedirectPredictor {
   readonly predict: (span: RedirectSpan) => Promise<ReadonlyArray<RedirectSuggestion>>;
 }
 
-export const APERTURE_SKIN_IDS = [
-  "default", "halo", "lens", "orbit", "micro",
-  "frost", "liquid", "capsule", "bloom",
-] as const;
+export const APERTURE_SKIN_IDS = ["lens", "liquid", "frost"] as const;
 export type ApertureSkinId = (typeof APERTURE_SKIN_IDS)[number];
-export const APERTURE_DEFAULT_SKIN_ID: ApertureSkinId = "default";
+export const APERTURE_DEFAULT_SKIN_ID: ApertureSkinId = "lens";
 
-/** A saved id from a newer build, or a removed skin, falls back to the default look. */
+/**
+ * A saved id from a newer build, or a retired skin (default, halo, orbit, micro, capsule, bloom),
+ * falls back to the default look, so a saved config keeps working.
+ */
 export const toApertureSkinId = (id: string): ApertureSkinId =>
   (APERTURE_SKIN_IDS as ReadonlyArray<string>).includes(id)
     ? (id as ApertureSkinId)

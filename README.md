@@ -7,7 +7,7 @@ Aperture is a standalone toolkit, not a fork of any chat app. Select text in an 
 ## See it in 10 seconds
 
 1. Run `npm install && npm run demo`. It plays a recorded conversation, so no backend or API key is needed.
-2. Open the printed URL. Add `?trace=rewrite|batch|diagram` to pick a conversation, `?skin=default|halo|lens|orbit|micro|frost|liquid|capsule|bloom` to pick a ring, or `?play=scripted` to watch it run by itself.
+2. Open the printed URL. Add `?trace=rewrite|batch|diagram` to pick a conversation, `?skin=lens|liquid|frost` to pick a ring, or `?play=scripted` to watch it run by itself.
 3. Select text in the answer, click the handle at the end of the selection, then pick an action on the ring.
 
 ## Use it in T3 Code

@@ -1,4 +1,3 @@
-import { ApertureIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
@@ -20,15 +19,23 @@ import { shadowMountPoint } from "./shadow";
 import { MermaidContext } from "./mermaidBlock";
 import { useGT } from "./i18n";
 import { pageCover } from "./pageCover";
-import { placeRing, ringFit } from "./ringPlacement";
+import { placeRing } from "./ringPlacement";
+import { keyGlyph } from "./skins/optical";
 import { TurnEffects } from "./TurnEffects";
 import { type ApertureDomAdapter, type UseApertureOptions, useAperture } from "./useAperture";
 import { useApertureShortcuts, useApertureSkinId } from "./useApertureStorage";
 import { useApertureTimelineShortcuts } from "./useApertureTimelineShortcuts";
 
 const RING_MARGIN = 12;
-/** The handle is a pill one line of the selected text tall; this is how much wider than tall it is. */
-const RING_HANDLE_ASPECT = 1.35;
+/** The handle is a pill one line of the selected text tall, holding the iris, the skin's dot and the ring's key; this is how much wider than tall it is. */
+const RING_HANDLE_ASPECT = 2.9;
+/** The iris on the handle: six blade lines inside a ring. */
+const HANDLE_BLADES = Array.from({ length: 6 }, (_, index) => {
+  const at = (radius: number, degrees: number) => [12 + radius * Math.sin((degrees * Math.PI) / 180), 12 - radius * Math.cos((degrees * Math.PI) / 180)];
+  const [x1, y1] = at(4, index * 60 + 90);
+  const [x2, y2] = at(10, index * 60 + 141.5);
+  return { x1, y1, x2, y2 };
+});
 /** The gap between the end of the selection and the handle. */
 const RING_HANDLE_GAP = 4;
 /** With the `auto` trigger, how long a finished selection stands before the ring opens on it. */
@@ -214,20 +221,26 @@ function RingAtSelection({
         type="button"
         aria-label={label}
         title={`${label} (${keyLabel(openRing)})`}
-        className="aperture-glass pointer-events-auto fixed z-50 grid animate-aperture-bloom cursor-pointer place-items-center rounded-full border border-(--aperture-edge) bg-(--aperture-surface) p-0 text-(--aperture-accent) shadow-aperture-chip transition-[scale,background-color] duration-150 ease-(--ease-aperture) hover:scale-110 hover:bg-(--aperture-active) focus-visible:scale-110 motion-reduce:animate-none"
-        style={{ left: handle.left, top: handle.top, ...handleSize }}
+        className="pointer-events-auto fixed z-50 flex animate-aperture-bloom cursor-pointer items-center justify-center gap-[0.32em] rounded-full border border-(--aperture-edge) bg-(--aperture-surface) p-0 text-(--aperture-ink) shadow-aperture-chip transition-[scale] duration-150 ease-(--ease-aperture) hover:scale-105 focus-visible:scale-105 motion-reduce:animate-none"
+        style={{ left: handle.left, top: handle.top, ...handleSize, fontSize: focus.height * 0.46 }}
         data-aperture-handle=""
         // A press on the handle must not take the selection it stands for.
         onPointerDown={(event) => event.preventDefault()}
         onClick={() => setOpened({ fromHandle: true })}
       >
-        <ApertureIcon aria-hidden="true" strokeWidth={1.75} style={{ width: focus.height * 0.68, height: focus.height * 0.68 }} />
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[1.4em] shrink-0 fill-none stroke-current" strokeWidth={1.6}>
+          <circle cx={12} cy={12} r={10} className="opacity-75" />
+          {HANDLE_BLADES.map((blade) => (
+            <line key={blade.x1} {...blade} strokeWidth={1.3} className="opacity-60" />
+          ))}
+        </svg>
+        <span data-aperture-handle-dot="" className="size-[0.42em] shrink-0 rounded-full bg-(--aperture-signal)" />
+        <span className="font-mono text-[0.92em] leading-none opacity-70">{keyGlyph(openRing)}</span>
       </button>
     );
   }
 
   const viewport = { width: window.innerWidth, height: window.innerHeight };
-  const fit = ringFit({ width: anchor.column?.width ?? viewport.width, height: viewport.height });
   const sizes = size ?? { dial: { width: 0, height: 0 }, ring: { width: 0, height: 0 } };
   const at = placeRing({
     anchor,
@@ -256,8 +269,6 @@ function RingAtSelection({
         adapter={ringAdapter}
         selection={selection}
         disabled={selection.text.length > APERTURE_PROMPT_MAX_LENGTH}
-        scale={fit.scale}
-        compact={fit.compact}
         panelBefore={at.panel === "before"}
         panelLift={Math.max(0, Math.min(at.top - RING_MARGIN, at.top + sizes.ring.height - (viewport.height - RING_MARGIN)))}
         growFrom={growFrom}
