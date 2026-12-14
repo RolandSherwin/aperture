@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { opticalArcLayout } from "./OpticalArc";
-import { DIAL_R, aimsAtArc, ringZone } from "./OpticalRing";
+import { opticalArcLayout, pickSegment } from "./OpticalArc";
+import { CORRIDOR_R, DIAL_R, FAN_OUTER_R, aimsAtArc, ringZone } from "./OpticalRing";
 import { DIAL_PX } from "./optical";
 
 const R = DIAL_PX / 2;
@@ -54,5 +54,57 @@ describe("the optical ring's pointer zones", () => {
     // Straight out at five o'clock, in the gap the arc leaves (it runs from about 190 degrees round past twelve).
     expect(layout.span.from).toBeGreaterThan(170);
     expect(aimsAtArc(at(30, 150), at(40, 150), layout)).toBe(false);
+  });
+
+  // Every point on a straight line, with the zone it reads as and whether the step into it aims.
+  const walk = (from: { dx: number; dy: number }, to: { dx: number; dy: number }, aims: (prev: typeof from, point: typeof from) => boolean) => {
+    const steps: { zone: string; index?: number; aims: boolean }[] = [];
+    let prev = from;
+    for (let t = 0.02; t <= 1; t += 0.02) {
+      const point = { dx: from.dx + (to.dx - from.dx) * t, dy: from.dy + (to.dy - from.dy) * t };
+      const { zone } = ringZone(point.dx, point.dy, 6);
+      steps.push({ zone: zone.kind, ...(zone.kind === "key" ? { index: zone.index } : {}), aims: aims(prev, point) });
+      prev = point;
+    }
+    return steps;
+  };
+  // The footer under the dial, 32px below its rim, as the ring lays it out.
+  const footer = { left: -120, top: DIAL_R + 32, right: 120, bottom: DIAL_R + 56 };
+
+  it("keeps a fanned key's arc past the corridor, so an overshoot still lights the option it is aligned with", () => {
+    const table = optionAngle(2);
+    const over = at(CORRIDOR_R + 30, table);
+    expect(ringZone(over.dx, over.dy, 6).zone.kind).toBe("out");
+    expect(ringZone(over.dx, over.dy, 6, { fan: layout }).zone.kind).toBe("arc");
+    expect(pickSegment(layout.segments, ringZone(over.dx, over.dy, 6, { fan: layout }).theta)).toBe(2);
+    // The band ends, and it covers only the way the arc runs: not the gap at five o'clock.
+    const beyond = at(FAN_OUTER_R + 4, table);
+    expect(ringZone(beyond.dx, beyond.dy, 6, { fan: layout }).zone.kind).toBe("out");
+    const gap = at(CORRIDOR_R + 10, 150);
+    expect(ringZone(gap.dx, gap.dy, 6, { fan: layout }).zone.kind).toBe("out");
+  });
+
+  it("reads the footer as its own zone, wherever it reaches past the corridor", () => {
+    expect(ringZone(0, DIAL_R + 40, 6, { footer }).zone.kind).toBe("footer");
+    expect(ringZone(110, DIAL_R + 50, 6, { footer }).zone.kind).toBe("footer");
+    expect(ringZone(110, DIAL_R + 50, 6).zone.kind).toBe("out");
+  });
+
+  it("holds the fanned key on a straight line from its well down to the footer", () => {
+    const steps = walk(at(45, 240), { dx: 40, dy: DIAL_R + 42 }, (prev, point) => aimsAtArc(prev, point, layout, { footer }));
+    const crossed = steps.filter((step) => step.zone === "key" && step.index !== 4);
+    expect(crossed.length).toBeGreaterThan(3);
+    expect(crossed.every((step) => step.aims)).toBe(true);
+  });
+
+  it("holds the fanned key on a straight line from the footer back up across the dial to an option", () => {
+    const from = { dx: 0, dy: DIAL_R + 42 };
+    const to = at(90, optionAngle(2));
+    const returning = walk(from, to, (prev, point) => aimsAtArc(prev, point, layout, { inward: true })).filter((step) => step.zone === "key" && step.index !== 4);
+    expect(returning.length).toBeGreaterThan(5);
+    expect(returning.every((step) => step.aims)).toBe(true);
+    // Without knowing it came from the footer, the first keys it crosses heading inward would take over.
+    const plain = walk(from, to, (prev, point) => aimsAtArc(prev, point, layout)).filter((step) => step.zone === "key" && step.index !== 4);
+    expect(plain.some((step) => !step.aims)).toBe(true);
   });
 });

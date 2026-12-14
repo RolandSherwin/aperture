@@ -251,6 +251,11 @@ const polarSweep = async (replay: Replay) => {
 /** The open ring's dial centre, and a mover in polar terms round it (degrees clockwise from twelve). */
 async function dialPolar(replay: Replay) {
   await playUntil(replay.page, ringIsOpen);
+  return dialOpen(replay);
+}
+
+/** As dialPolar, for a Ring that is already open. */
+async function dialOpen(replay: Replay) {
   await settled(replay);
   const { page } = replay;
   const ring = page.locator("[data-aperture-ring-anchor]");
@@ -499,6 +504,109 @@ it.each(["lens", "liquid", "frost"])("lights the Queue toggle while it is on, ke
 
   it.each(["lens", "liquid", "frost"])("shows a legible Ring label in the %s skin", async (skin) => {
     await played("diagram", scheme, async () => {}, { skin, midway: ringLabelLegible(scheme) });
+  }, 90_000);
+});
+
+/**
+ * Opens the variants trace's Ring by hand on the passage its Exchange was recorded against (no
+ * script plays), lights Diagram, whose fan offers Table, and hands over to a check that drives the
+ * real pointer and keyboard.
+ */
+async function diagramFanned(skin: string, check: (fan: Awaited<ReturnType<typeof dialOpen>> & { replay: Replay; group: Locator; table: { x: number; y: number }; tableAngle: number }) => Promise<void>) {
+  const replay: Replay = await launchReplay({ trace: "variants", skin, play: "manual", viewport: { width: 1280, height: 800 }, colorScheme: "light" });
+  try {
+    const { page } = replay;
+    const passage = page.locator(`${turn} [data-aperture-original] p`).filter({ hasText: "If the job throws" });
+    await passage.waitFor({ state: "visible", timeout: 5_000 });
+    await passage.evaluate((p) => document.getSelection()!.selectAllChildren(p));
+    const handle = page.locator("[data-aperture-handle]");
+    for (let waited = 0; waited < 2_000 && (await handle.count()) === 0; waited += 50) await page.clock.runFor(50);
+    await handle.click();
+    for (let waited = 0; waited < 2_000 && !(await page.evaluate(ringIsOpen)); waited += 50) await page.clock.runFor(50);
+    const polar = await dialOpen(replay);
+    await polar.hover("diagram");
+    const group = polar.ring.getByRole("group", { name: /^Diagram options/u });
+    await group.waitFor({ timeout: 2_000 });
+    await settled(replay);
+    const table = await group.locator('.op-seg[aria-label="Table"] textPath').evaluate((path) => {
+      const box = path.closest("text")!.getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    });
+    const tableAngle = (Math.atan2(table.x - polar.centre.x, -(table.y - polar.centre.y)) * 180) / Math.PI;
+    await check({ ...polar, replay, group, table, tableAngle });
+    expect(await replay.page.evaluate(() => document.documentElement.dataset["replayGap"])).toBeUndefined();
+    expect(replay.failures).toEqual([]);
+  } finally {
+    await replay.close();
+  }
+}
+
+/** The edits waiting in the Queue tray. */
+const queuedCount = (replay: Replay) => replay.page.getByRole("region", { name: "Queued edits" }).locator("li").count();
+const tableSent = (replay: Replay) => replay.page.locator(`${overlay} table`).count();
+
+describe("aiming into a fanned key's options (run `npm run build:replay` first)", () => {
+  it.each(["lens", "liquid", "frost"])("keeps the fan through a fast overshoot past the corridor, and a flick released there picks the aligned option, in the %s skin", async (skin) => {
+    await diagramFanned(skin, async ({ page, ring, point, angleOf, group, tableAngle, replay }) => {
+      // A fast move from Diagram's well, past the arc and well past its corridor, on Table's angle.
+      const over = point(150, tableAngle);
+      await page.mouse.move(over.x, over.y, { steps: 3 });
+      await page.clock.runFor(400);
+      expect(await group.count(), "the fan dropped on the overshoot").toBe(1);
+      expect(await ring.locator("[data-aperture-petal][data-active]").getAttribute("data-aperture-petal")).toBe("diagram");
+      expect(await group.locator(".op-seg[data-on]").getAttribute("aria-label")).toBe("Table");
+
+      // A flick: pressed on Diagram's key, flung past the arc on Table's angle and let go out there.
+      const well = point(45, angleOf("diagram"));
+      await page.mouse.move(well.x, well.y);
+      await page.mouse.down();
+      await page.mouse.move(over.x, over.y, { steps: 3 });
+      await page.mouse.up();
+      for (let waited = 0; waited < 6_000 && (await tableSent(replay)) === 0; waited += 100) await page.clock.runFor(100);
+      expect(await tableSent(replay), "the flick sent Table's edit, and its recorded reply came back as a table").toBe(1);
+    });
+  }, 90_000);
+
+  it("keeps the fan open while the pointer goes down to the footer and turns Queue on, then queues the option clicked next", async () => {
+    await diagramFanned("lens", async ({ page, group, table, replay }) => {
+      await page.mouse.move(table.x, table.y, { steps: 4 });
+      const toggle = queueToggle(replay);
+      const box = (await toggle.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
+      await page.clock.runFor(400);
+      expect(await group.count(), "the fan dropped on the way to the footer").toBe(1);
+      await page.mouse.down();
+      await page.mouse.up();
+      await page.clock.runFor(400);
+      expect(await toggle.getAttribute("aria-pressed")).toBe("true");
+      expect(await group.count(), "the fan dropped when Queue was turned on").toBe(1);
+      expect(await group.getAttribute("aria-label"), "the options say a click queues").toMatch(/a click queues/u);
+
+      // Straight back up across the dial to Table: the fan holds and Table lights, then a click queues it.
+      await page.mouse.move(table.x, table.y, { steps: 14 });
+      expect(await group.locator(".op-seg[data-on]").getAttribute("aria-label")).toBe("Table");
+      await page.mouse.down();
+      await page.mouse.up();
+      await page.clock.runFor(1_000);
+      expect(await queuedCount(replay)).toBe(1);
+      expect(await tableSent(replay), "a queued option is not sent").toBe(0);
+    });
+  }, 90_000);
+
+  it("queues a fanned option on Shift+click, with the arc saying so while Shift is held, and sends nothing", async () => {
+    await diagramFanned("lens", async ({ page, group, table, replay }) => {
+      await page.mouse.move(table.x, table.y, { steps: 4 });
+      expect(await group.getAttribute("aria-label")).toBe("Diagram options");
+      await page.keyboard.down("Shift");
+      expect(await group.getAttribute("aria-label"), "Shift held: the options say a click queues").toMatch(/a click queues/u);
+      expect(await group.locator(".op-seg-queue").count()).toBe(4);
+      await page.mouse.down();
+      await page.mouse.up();
+      await page.keyboard.up("Shift");
+      await page.clock.runFor(1_000);
+      expect(await queuedCount(replay)).toBe(1);
+      expect(await tableSent(replay), "a Shift+clicked option is not sent").toBe(0);
+    });
   }, 90_000);
 });
 
