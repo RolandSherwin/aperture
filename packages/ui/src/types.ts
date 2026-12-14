@@ -59,6 +59,9 @@ export interface ApertureRingAdapter<Selection extends ApertureSelection = Apert
   readonly storage: ApertureStorage;
   readonly queueEdit?: ((edit: ApertureQueuedEditInput) => void) | undefined;
   readonly queuedCount?: number | undefined;
+  /** Whether edits queue instead of sending, held for the whole conversation, not one Ring. */
+  readonly queueing?: boolean | undefined;
+  readonly toggleQueueing?: (() => void) | undefined;
   readonly openSideChat?: ((prompt: string) => void) | undefined;
   readonly citeSelection?: ((selection: Selection) => void) | undefined;
   readonly readAloud?: ((selection: Selection) => void) | undefined;

@@ -526,3 +526,141 @@ describe("a finished note is a passage of its own", () => {
     expect(picked?.outside).toBe(true);
   });
 });
+
+describe("Queue mode holds for the conversation, not one Ring", () => {
+  const TURN_2: ApertureTurn = { id: "a2", role: "assistant", text: "A reply this overlay has not been given yet." };
+  const handle = () => overlay().querySelector<HTMLElement>("[data-aperture-handle]");
+  const queueButton = () =>
+    [...overlay().querySelectorAll<HTMLButtonElement>("[data-aperture-ring-anchor] button")].find((button) => /Queue/u.test(button.textContent ?? "")) ?? null;
+  async function openRingOn(node: Node, from: number, to: number) {
+    await drag(node, from, to);
+    await advance(50);
+    handle()!.click();
+    await advance(50);
+    expect(ringShown()).toBe(true);
+  }
+  async function closeRing() {
+    press(document.querySelector("aside")!);
+    document.getSelection()?.removeAllRanges();
+    await advance(50);
+    expect(ringShown()).toBe(false);
+  }
+
+  it("stays on across a closed Ring, a new selection and another turn, keeps queueing at full strength, and goes off once sent", async () => {
+    const sent: string[] = [];
+    const mount = mountApertureInT3({ threadKey: "t", send: (prompt) => sent.push(prompt) });
+    dispose = mount.dispose;
+    mount.setTurns([TURN, TURN_2]);
+    await advance(0);
+
+    await openRingOn(sentence(), ...words("distributed Redis"));
+    expect(queueButton()!.getAttribute("aria-pressed")).toBe("false");
+    queueButton()!.click();
+    await advance(0);
+    expect(queueButton()!.getAttribute("aria-pressed")).toBe("true");
+
+    await closeRing();
+    await openRingOn(sentence(), ...words("database"));
+    expect(queueButton()!.getAttribute("aria-pressed"), "after the Ring closed and a new selection").toBe("true");
+
+    await closeRing();
+    const other = textOf('[data-aperture-turn="a2"]');
+    await openRingOn(other, 2, 14);
+    expect(queueButton()!.getAttribute("aria-pressed"), "on another turn").toBe("true");
+
+    overlay().querySelector<HTMLElement>('[data-aperture-petal="condense"]')!.click();
+    await advance(50);
+    expect(sent).toEqual([]);
+
+    await openRingOn(sentence(), ...words("distributed Redis"));
+    const locked = queueButton()!;
+    expect(locked.disabled, "one edit waits: the toggle is not disabled").toBe(false);
+    expect(locked.getAttribute("aria-pressed")).toBe("true");
+    expect(locked.querySelector("[data-aperture-queue-count]")?.textContent).toBe("1");
+    expect(locked.getAttribute("aria-label")).toMatch(/keep queueing until you send or clear/u);
+    locked.click();
+    await advance(0);
+    expect(queueButton()!.getAttribute("aria-pressed"), "it cannot be turned off while edits wait").toBe("true");
+
+    await closeRing();
+    [...overlay().querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Send all"))!.click();
+    await advance(50);
+    expect(sent).toHaveLength(1);
+
+    await openRingOn(sentence(), ...words("distributed Redis"));
+    expect(queueButton()!.getAttribute("aria-pressed"), "sent: the queue starts off again").toBe("false");
+  });
+
+  it("goes off when the queue is cleared", async () => {
+    const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
+    dispose = mount.dispose;
+    mount.setTurns([TURN]);
+    await advance(0);
+
+    await openRingOn(sentence(), ...words("distributed Redis"));
+    queueButton()!.click();
+    await advance(0);
+    overlay().querySelector<HTMLElement>('[data-aperture-petal="condense"]')!.click();
+    await advance(50);
+    await closeRing();
+    [...overlay().querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Clear")!.click();
+    await advance(50);
+
+    await openRingOn(sentence(), ...words("database"));
+    expect(queueButton()!.getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+describe("how soon a finished selection shows its Handle", () => {
+  const handleShown = () => overlay().querySelector("[data-aperture-handle]") !== null;
+  const select = (from: number, to: number) => {
+    const range = document.createRange();
+    range.setStart(sentence(), from);
+    range.setEnd(sentence(), to);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  };
+  async function mounted(config?: string) {
+    if (config) localStorage.setItem(`aperture-t3:${APERTURE_RING_CONFIG_KEY}`, config);
+    const mount = mountApertureInT3({ threadKey: "t", send: () => {} });
+    dispose = mount.dispose;
+    mount.setTurns([TURN]);
+    await advance(0);
+  }
+
+  it("shows nothing while the pointer drags, then the Handle at once on release, even when the drag's last selectionchange lands after it", async () => {
+    await mounted();
+    const target = sentence().parentElement!;
+    target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
+    await advance(0);
+    for (const end of [12, 24, 40]) {
+      select(4, end);
+      await advance(400);
+      expect(handleShown(), `dragging to ${end}`).toBe(false);
+      expect(ringShown(), `dragging to ${end}`).toBe(false);
+    }
+    target.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, composed: true }));
+    document.dispatchEvent(new Event("selectionchange"));
+    await advance(20);
+    expect(handleShown()).toBe(true);
+  });
+
+  it("a keyboard selection still waits for the selection to stand still, then shows its Handle within a moment", async () => {
+    await mounted();
+    select(...words("distributed"));
+    await advance(40);
+    select(...words("distributed Redis"));
+    await advance(60);
+    expect(handleShown(), "the selection is still moving").toBe(false);
+    await advance(100);
+    expect(handleShown()).toBe(true);
+  });
+
+  it("under the auto trigger, the Ring opens within a short pause of a finished drag", async () => {
+    await mounted(autoConfig);
+    await drag(sentence(), ...words("distributed Redis"));
+    await advance(160);
+    expect(ringShown()).toBe(true);
+  });
+});

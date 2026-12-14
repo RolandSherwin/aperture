@@ -16,6 +16,11 @@ const BUTTON_SIZE = {
   "icon-xs-pill": "size-6 rounded-full",
 } as const;
 
+// A toggle that is on reads as on at rest, not only under the pointer: the active fill and ink, and
+// an inner rim of the accent glow that hover never draws.
+const BUTTON_PRESSED =
+  "aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-pressed:inset-ring aria-pressed:inset-ring-(--aperture-glow)";
+
 const BUTTON_VARIANT = {
   default: "bg-primary text-primary-foreground hover:opacity-90",
   ghost: "hover:bg-accent hover:text-accent-foreground",
@@ -33,7 +38,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`inline-flex shrink-0 items-center justify-center font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 ${BUTTON_SIZE[size]} ${BUTTON_VARIANT[variant]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 ${BUTTON_PRESSED} ${BUTTON_SIZE[size]} ${BUTTON_VARIANT[variant]} ${className}`}
       {...props}
     />
   );

@@ -86,7 +86,7 @@ One user turn that carries several In-place edits, each with its own item marker
 _Avoid_: bulk edit
 
 **Queue**:
-The edits staged for one conversation and not yet sent. Sending it produces a single In-place edit or one Batch. `packages/core/src/queue.ts:13`
+The edits staged for one conversation and not yet sent. Sending it produces a single In-place edit or one Batch. Queue mode (edits queue instead of sending) belongs to the conversation too: it holds across Rings, selections and turns, stays on while edits wait, and goes off when the Queue is sent or cleared or the conversation changes (`packages/ui/src/useApertureQueue.ts`). `packages/core/src/queue.ts:13`
 _Avoid_: cart, pending list
 
 **Citation**:

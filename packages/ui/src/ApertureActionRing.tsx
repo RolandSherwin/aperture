@@ -111,7 +111,7 @@ export function ApertureActionRing<Selection extends ApertureSelection>(props: {
             onAskInSideChat={ring.askInSideChat}
             queue={
               ring.showActions && ring.toggleQueue
-                ? { on: ring.queueing, locked: ring.queueLocked, onToggle: ring.toggleQueue }
+                ? { on: ring.queueing, count: ring.queuedCount, onToggle: ring.toggleQueue }
                 : undefined
             }
             onReadFromHere={ring.readFromHere}

@@ -169,6 +169,8 @@ export function useAperture<Selection extends ApertureSelection>(
     storage: adapter.storage,
     queueEdit: (edit: ApertureQueuedEditInput) => queue.queue(edit),
     queuedCount: queue.edits.length,
+    queueing: queue.queueing,
+    toggleQueueing: queue.toggleQueueing,
     predictRedirects: options.predictRedirects,
   };
   const host: ApertureHostContextValue = {

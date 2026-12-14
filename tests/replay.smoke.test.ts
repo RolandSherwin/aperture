@@ -357,6 +357,51 @@ const labelsWholeNoOrphans = async (replay: Replay) => {
   await page.mouse.move(5, 5);
 };
 
+const queueToggle = (replay: Replay) => replay.page.locator("[data-aperture-ring-anchor]").getByRole("button", { name: /Queue/u });
+const fillOf = (target: Locator) => target.evaluate((el) => getComputedStyle(el).backgroundColor);
+
+/**
+ * Stops the batch script at its first Ring, turns Queue on with the real pointer and checks it reads
+ * as on at rest, legibly; then, at the next Ring with one edit already queued, that the toggle is
+ * still on, enabled and at full strength, with the count.
+ */
+const queueStaysLit = (scheme: Scheme) => async (replay: Replay) => {
+  const { page } = replay;
+  await playUntil(page, ringIsOpen);
+  await settled(replay);
+  const toggle = queueToggle(replay);
+  expect(await toggle.getAttribute("aria-pressed")).toBe("false");
+  const atRest = await fillOf(toggle);
+  await toggle.click();
+  await page.mouse.move(5, 5);
+  await settled(replay);
+  expect(await toggle.getAttribute("aria-pressed")).toBe("true");
+  expect(await fillOf(toggle), "on reads differently from off, with no pointer over it").not.toBe(atRest);
+  await expectLegible(scheme, "Queue toggle turned on", toggle);
+
+  await playUntil(page, () =>
+    [...document.querySelectorAll("[data-aperture-host]")].some((host) => host.shadowRoot?.querySelector("[data-aperture-queue-count]")),
+  );
+  await settled(replay);
+  expect(await toggle.isDisabled(), "an edit is queued: the toggle stays enabled").toBe(false);
+  expect(await toggle.getAttribute("aria-pressed")).toBe("true");
+  expect(await toggle.evaluate((el) => getComputedStyle(el).opacity), "an edit is queued: the toggle is not faded").toBe("1");
+  expect(await toggle.locator("[data-aperture-queue-count]").textContent()).toBe("1");
+  await expectLegible(scheme, "Queue toggle with an edit queued", toggle);
+};
+
+/** After the batch is sent, a new selection's Ring shows Queue off again. */
+async function queueOffAfterSend(replay: Replay) {
+  const { page } = replay;
+  await page.evaluate(() => {
+    const range = window.__apertureReplay!.quoteRange("turn-2", "Write the rollback down before you start");
+    document.getSelection()!.setBaseAndExtent(range.startContainer, range.startOffset, range.endContainer, range.endOffset);
+  });
+  for (let waited = 0; waited < 1_000 && !(await page.evaluate(ringIsOpen)); waited += 50) await page.clock.runFor(50);
+  expect(await page.evaluate(ringIsOpen), "a new selection after the send opens its Ring").toBe(true);
+  expect(await queueToggle(replay).getAttribute("aria-pressed")).toBe("false");
+}
+
 const overlay = '[data-aperture-turn="turn-2"] [data-aperture-slot]';
 const turn = '[data-aperture-turn="turn-2"]';
 const diagramSvg = `${overlay} [data-aperture-mermaid="rendered"] svg`;
@@ -436,6 +481,10 @@ describe.each<Scheme>(["light", "dark"])("replay page in the %s scheme (run `npm
     });
   }, 90_000);
 
+it.each(["lens", "liquid", "frost"])("lights the Queue toggle while it is on, keeps it lit and unfaded with an edit queued, and turns it off once sent, in the %s skin", async (skin) => {
+    await played("batch", scheme, queueOffAfterSend, { skin, midway: queueStaysLit(scheme) });
+  }, 90_000);
+
   it.each(["lens", "liquid", "frost"])("tracks the pointer round the %s ring and along its option arc", async (skin) => {
     await played("diagram", scheme, async () => {}, { skin, midway: polarSweep });
   }, 90_000);
@@ -451,4 +500,38 @@ describe.each<Scheme>(["light", "dark"])("replay page in the %s scheme (run `npm
   it.each(["lens", "liquid", "frost"])("shows a legible Ring label in the %s skin", async (skin) => {
     await played("diagram", scheme, async () => {}, { skin, midway: ringLabelLegible(scheme) });
   }, 90_000);
+});
+
+describe("a pointer drag on the replay page (run `npm run build:replay` first)", () => {
+  it("shows no Handle or Ring while the pointer drags, and the Handle on release with no pause, even with a late selectionchange", async () => {
+    const replay: Replay = await launchReplay({ trace: "rewrite", play: "manual", viewport: { width: 1280, height: 800 }, colorScheme: "light" });
+    try {
+      const { page } = replay;
+      const shown = () =>
+        page.evaluate(() => {
+          const root = document.querySelector("[data-aperture-host]")?.shadowRoot;
+          return { handle: root?.querySelector("[data-aperture-handle]") != null, ring: root?.querySelector("[data-aperture-ring-anchor]") != null };
+        });
+      const passage = page.locator('[data-aperture-turn="turn-2"] [data-aperture-original] p').first();
+      await passage.waitFor({ state: "visible", timeout: 5_000 });
+      const box = (await passage.boundingBox())!;
+      const line = box.y + 10;
+      await page.mouse.move(box.x + 2, line);
+      await page.mouse.down();
+      for (const share of [0.2, 0.4, 0.6, 0.8]) {
+        await page.mouse.move(box.x + box.width * share, line, { steps: 4 });
+        await page.clock.runFor(400);
+        expect(await shown(), `dragging, ${share * 100}% across`).toEqual({ handle: false, ring: false });
+      }
+      await page.mouse.up();
+      // The drag's last selectionchange can reach the page after pointerup; it must not hold the Handle back.
+      await page.evaluate(() => document.dispatchEvent(new Event("selectionchange")));
+      expect(await page.evaluate(() => document.getSelection()!.toString().length)).toBeGreaterThan(20);
+      await page.clock.runFor(16);
+      await page.waitForFunction(() => document.querySelector("[data-aperture-host]")?.shadowRoot?.querySelector("[data-aperture-handle]") != null, undefined, { timeout: 2_000 });
+      expect(replay.failures).toEqual([]);
+    } finally {
+      await replay.close();
+    }
+  }, 60_000);
 });

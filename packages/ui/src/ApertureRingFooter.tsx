@@ -22,7 +22,8 @@ export function ApertureRingFooter({
   tooLong: boolean;
   onCite?: (() => void) | undefined;
   onAskInSideChat?: (() => void) | undefined;
-  queue?: { on: boolean; locked: boolean; onToggle: () => void } | undefined;
+  /** `count` edits already wait to be sent; while any do, the queue stays on. */
+  queue?: { on: boolean; count: number; onToggle: () => void } | undefined;
   onReadFromHere?: (() => void) | undefined;
   onMore?: (() => void) | undefined;
   onCustomize?: (() => void) | undefined;
@@ -59,11 +60,14 @@ export function ApertureRingFooter({
         <Button
           size="xs-pill"
           variant="ghost-muted"
-          disabled={tooLong || queue.locked}
+          disabled={tooLong}
           aria-pressed={queue.on}
           data-pressed={queue.on ? "" : undefined}
+          {...(queue.count > 0
+            ? { "aria-label": gt`Queue on, ${{ count: queue.count }} queued: edits keep queueing until you send or clear them` }
+            : {})}
           title={
-            queue.locked
+            queue.count > 0
               ? gt`Edits keep queueing until you send or clear them`
               : gt`Queue edits to send together (or Shift+click an action). How the ring opens and its look live behind the settings button.`
           }
@@ -71,6 +75,11 @@ export function ApertureRingFooter({
         >
           <ListPlusIcon aria-hidden="true" />
           {gt({ context: "toggle, collects edits to send together in one turn" })`Queue`}
+          {queue.count > 0 ? (
+            <span data-aperture-queue-count="" className="tabular-nums">
+              {queue.count}
+            </span>
+          ) : null}
         </Button>
       ) : null}
       {onReadFromHere ? (
