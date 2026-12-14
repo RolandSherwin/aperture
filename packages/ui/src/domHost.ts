@@ -122,6 +122,24 @@ function matchHostText(slot: HTMLElement, original: HTMLElement) {
   }
 }
 
+const unspaced = (text: string) => text.replace(/\s+/gu, "");
+
+/**
+ * The host's own rendering of a code block whose text is `text`, in the hidden original copy of the
+ * turn that `from` is drawn in. An edited turn shows it in place of a plain block, so an edit never
+ * strips the host's syntax colours. Null when the turn has no such block (code an edit wrote).
+ */
+export function hostCodeBlock(from: Node, text: string): HTMLPreElement | null {
+  const root = from.getRootNode();
+  const slot = root instanceof ShadowRoot ? root.host : from.parentElement;
+  const original = slot?.closest(`[${APERTURE_TURN_ATTR}]`)?.querySelector(`[${APERTURE_ORIGINAL_ATTR}]`);
+  const want = unspaced(text);
+  for (const pre of original?.querySelectorAll("pre") ?? []) {
+    if (unspaced(pre.textContent ?? "") === want && pre.querySelector("[style]")) return pre;
+  }
+  return null;
+}
+
 function overlaySlot(turnId: string, root: ParentNode): ApertureTurnOverlay<HTMLElement> | null {
   const turn = root.querySelector<HTMLElement>(`[${APERTURE_TURN_ATTR}="${CSS.escape(turnId)}"]`);
   const slot = turn?.querySelector<HTMLElement>(`[${APERTURE_SLOT_ATTR}]`);
