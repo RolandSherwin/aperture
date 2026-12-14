@@ -58,11 +58,11 @@ One of three optical instruments for the Ring: `lens` (Machined Lens, the defaul
 _Avoid_: theme
 
 **Polar tracking**:
-The Ring reads the pointer as a radius and an angle clockwise from twelve, measured from the dial's centre: the hub, a key (the angle picks it), the arc corridor outside the dial, or out. `packages/ui/src/skins/OpticalRing.tsx:81`
+The Ring reads the pointer as a radius and an angle clockwise from twelve, measured from the dial's centre: the hub, a key (the angle picks it), the arc corridor outside the dial, the footer under it, or out. While a key is fanned, the band past the corridor holds its arc wherever the arc runs, so an overshoot or a flick let go out there still lights and picks the option on its angle, and the footer holds the fan, so Queue can be turned on between picks. `packages/ui/src/skins/OpticalRing.tsx` (`ringZone`)
 _Avoid_: hit test, hover zones
 
 **Menu aim**:
-A pointer heading outward toward the lit key's arc, within 15 degrees of it, keeps that key lit while it crosses other keys, for up to 220 ms. `packages/ui/src/skins/OpticalRing.tsx:57`
+A pointer heading outward toward the lit key's arc, within 28 degrees of it, or on a straight line to the footer from anywhere on its arc (even one that heads inward or only grazes the dial), keeps that key lit while it crosses other keys, for up to 280 ms; so does one coming back up from the footer across the dial to the arc. `packages/ui/src/skins/OpticalRing.tsx` (`aimsAtArc`)
 _Avoid_: hover delay, debounce
 
 **Glide mark**:

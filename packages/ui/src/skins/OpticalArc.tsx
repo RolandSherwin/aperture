@@ -126,6 +126,7 @@ export function OpticalArc({
   options,
   layout,
   lit,
+  queues,
   onLight,
 }: {
   ring: ApertureRingController;
@@ -135,6 +136,8 @@ export function OpticalArc({
   layout: OpticalArcLayout;
   angle: number;
   lit: number;
+  /** A click on an option queues it (Queue is on, or Shift is held) instead of sending it now. */
+  queues: boolean;
   onLight: (index: number) => void;
 }) {
   const gt = useGT();
@@ -173,7 +176,13 @@ export function OpticalArc({
         </text>
       </svg>
       {shown ? (
-        <div key={petal.id} role="group" aria-label={gt`${{ action: petal.label }} options`} className="absolute inset-0">
+        <div
+          key={petal.id}
+          role="group"
+          aria-label={queues ? gt`${{ action: petal.label }} options, a click queues` : gt`${{ action: petal.label }} options`}
+          data-queues={queues ? "" : undefined}
+          className="absolute inset-0"
+        >
           {layout.segments.map(({ from, to }, index) => {
             const option = options[index]!;
             const box = bandBounds(ARC_INNER, ARC_OUTER, from, to, R);
@@ -204,6 +213,7 @@ export function OpticalArc({
                   <path id={textId} d={arcPath(ARC_MID, from, to, { ...at, reverse: lowerHalf((from + to) / 2) })} fill="none" />
                   <text className="op-seg-text" dominantBaseline="central">
                     <textPath href={`#${textId}`} startOffset="50%" textAnchor="middle">
+                      {queues ? <tspan className="op-seg-queue">+ </tspan> : null}
                       {option}
                     </textPath>
                   </text>

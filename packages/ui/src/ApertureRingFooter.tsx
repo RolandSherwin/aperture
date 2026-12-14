@@ -34,6 +34,7 @@ export function ApertureRingFooter({
     <div
       role="group"
       aria-label={gt`Selection actions`}
+      data-aperture-ring-footer=""
       className="aperture-glass pointer-events-auto flex items-center gap-0.5 rounded-full border border-(--aperture-edge) bg-(--aperture-glass) p-0.5 shadow-aperture-rim"
     >
       {onCite ? (
