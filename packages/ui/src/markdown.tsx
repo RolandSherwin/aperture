@@ -1,5 +1,6 @@
-import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 
+import { hostCodeBlock } from "./domHost";
 import { MermaidBlock } from "./mermaidBlock";
 import type { ApertureMarkdownProps } from "./types";
 
@@ -168,6 +169,60 @@ function useBlockHeightEase(container: RefObject<HTMLElement | null>) {
   );
 }
 
+interface HostCode {
+  readonly html: string;
+  readonly look: { color: string; background: string; fontFamily: string; fontSize: string };
+  /** The host draws each line as its own element with no newline between them. */
+  readonly blockLines: boolean;
+}
+
+/** The first painted background from `element` up to `stop`: the host's code surface. */
+function surfaceOf(element: Element, stop: Element | null) {
+  for (let at: Element | null = element; at; at = at === stop ? null : at.parentElement) {
+    const background = getComputedStyle(at).backgroundColor;
+    if (background && background !== "transparent" && !/rgba\(.*,\s*0\)$/u.test(background)) return background;
+  }
+  return undefined;
+}
+
+const CODE_SURFACE = "color-mix(in srgb, var(--aperture-ink) 6%, transparent)";
+
+/**
+ * A fenced code block. When the host already drew this exact code in its copy of the turn, its
+ * highlighted rendering is shown, so an edit keeps the host's syntax colours; new code is plain on a
+ * quiet surface.
+ */
+function CodeBlock({ text }: { text: string }) {
+  const pre = useRef<HTMLPreElement>(null);
+  const [host, setHost] = useState<HostCode | null>(null);
+  useLayoutEffect(() => {
+    const found = pre.current && hostCodeBlock(pre.current, text);
+    if (!found) return setHost(null);
+    const code = found.querySelector("code") ?? found;
+    const look = getComputedStyle(found);
+    setHost({
+      html: code.innerHTML,
+      look: {
+        color: look.color,
+        background: surfaceOf(found, found.closest("[data-aperture-original]")) ?? CODE_SURFACE,
+        fontFamily: look.fontFamily,
+        fontSize: look.fontSize,
+      },
+      blockLines: !(code.textContent ?? "").includes("\n") && code.querySelector(".line") !== null,
+    });
+  }, [text]);
+  return (
+    <pre
+      ref={pre}
+      className={`overflow-x-auto rounded-lg p-2.5 text-xs ${host?.blockLines ? "[&_.line]:block" : ""}`}
+      style={host?.look ?? { background: CODE_SURFACE }}
+      data-aperture-code={host ? "host" : ""}
+    >
+      {host ? <code dangerouslySetInnerHTML={{ __html: host.html }} /> : <code>{text}</code>}
+    </pre>
+  );
+}
+
 // A DOM host sets these on the turn's slot from its own text (`matchHostText`); elsewhere the defaults hold.
 const HOST_TEXT = {
   gap: "var(--aperture-host-block-gap, 0.5rem)",
@@ -245,9 +300,7 @@ export function ApertureMarkdown({ text, streaming }: ApertureMarkdownProps) {
             return block.lang === "mermaid" ? (
               <MermaidBlock key={index} source={block.text} streaming={streaming && index === blocks.length - 1} />
             ) : (
-              <pre key={index} className="overflow-x-auto rounded-lg bg-accent p-2.5 text-xs">
-                <code>{block.text}</code>
-              </pre>
+              <CodeBlock key={index} text={block.text} />
             );
         }
       })}

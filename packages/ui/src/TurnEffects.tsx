@@ -18,7 +18,58 @@ import {
   ApertureWordDiff,
 } from "./ApertureMessageEffects";
 import { ApertureQueuedBadge } from "./ApertureQueuedBadge";
-import { easeBlockGrowth } from "./markdown";
+import { easeBlockGrowth, parseMarkdownBlocks } from "./markdown";
+
+/**
+ * The blocks of `after` an edit changed from `before`: everything between the blocks the two share at the
+ * start and at the end. An edit to one passage marks that passage only, never the whole reply.
+ */
+export function changedBlockRange(before: string, after: string): { from: number; to: number } | null {
+  const [a, b] = [parseMarkdownBlocks(before), parseMarkdownBlocks(after)].map((blocks) => blocks.map((block) => JSON.stringify(block)));
+  let from = 0;
+  while (from < a!.length && from < b!.length && a![from] === b![from]) from++;
+  let tail = 0;
+  while (tail < a!.length - from && tail < b!.length - from && a![a!.length - 1 - tail] === b![b!.length - 1 - tail]) tail++;
+  const to = b!.length - tail;
+  return to > from ? { from, to } : null;
+}
+
+const SETTLE: Keyframe[] = [
+  { boxShadow: "0 0 0 2px var(--aperture-glow)", backgroundColor: "color-mix(in srgb, var(--aperture-glow) 35%, transparent)" },
+  { boxShadow: "0 0 0 2px transparent", backgroundColor: "transparent" },
+];
+const MORPH: Keyframe[] = [{ opacity: 0.35 }, { opacity: 1 }];
+const EASE_APERTURE = "cubic-bezier(0.23, 1, 0.32, 1)";
+
+/**
+ * Marks what an edit changed: as a new version shows, its changed blocks come up from faint (the morph),
+ * and the instant an edit lands they glow once and settle. When the blocks cannot be told apart (notes
+ * attached, a word diff, a host's own Markdown), the whole version is marked instead.
+ */
+function useChangedMarks(
+  version: RefObject<HTMLElement | null>,
+  before: string | undefined,
+  after: string,
+  key: number,
+  landed: string | null,
+) {
+  const mark = (keyframes: Keyframe[], duration: number) => {
+    const root = version.current;
+    if (!root || before === undefined || reducedMotion(root)) return;
+    const range = changedBlockRange(before, after);
+    if (!range) return;
+    const markdown = root.querySelectorAll(":scope > [data-aperture-markdown]");
+    const blocks = markdown.length === 1 ? [...markdown[0]!.children] : [];
+    const targets = blocks.length === parseMarkdownBlocks(after).length ? blocks.slice(range.from, range.to) : [root];
+    const animations = targets.map((target) => target.animate(keyframes, { duration, easing: EASE_APERTURE }));
+    return () => animations.forEach((animation) => animation.cancel());
+  };
+  // Each marks once: a new version, a landing. A re-render alone never replays either.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => mark(MORPH, 360), [key]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => (landed ? mark(SETTLE, 450) : undefined), [landed]);
+}
 
 const noteIdBefore = (segments: ReadonlyArray<ApertureMarkdownSegment>, index: number) => {
   const previous = segments[index - 1];
@@ -144,6 +195,8 @@ export function TurnEffects({
   const version = Math.min(viewedVersion ?? latestVersion, latestVersion);
   const text = snapshots[version]!;
   const diffBase = diffing && version > 0 ? snapshots[version - 1] : undefined;
+  const versionFrame = useRef<HTMLDivElement>(null);
+  useChangedMarks(versionFrame, version > 0 ? snapshots[version - 1] : undefined, text, version, landed);
   const attached = effects.filter(
     (effect) =>
       effect.mode === "attach" && !effect.undone && (effect.streaming || effect.replyText.trim()),
@@ -159,7 +212,7 @@ export function TurnEffects({
   return (
     <div
       ref={frame}
-      className={`relative -mx-1 -my-0.5 min-w-0 rounded-xl px-1 py-0.5 text-foreground ${landed ? "animate-aperture-settle motion-reduce:animate-none" : ""}`}
+      className="relative -mx-1 -my-0.5 min-w-0 rounded-xl px-1 py-0.5 text-foreground"
       data-aperture-message={turnId}
       data-aperture-landed={landed ?? undefined}
       data-aperture-morphing={shimmering ? "true" : undefined}
@@ -169,10 +222,7 @@ export function TurnEffects({
           <ApertureQueuedBadge count={queuedCount} />
         </div>
       ) : null}
-      <div
-        key={version}
-        className={replacements.length > 0 ? "animate-aperture-morph motion-reduce:animate-none" : undefined}
-      >
+      <div key={version} ref={versionFrame}>
         {diffBase !== undefined ? (
           <ApertureWordDiff before={diffBase} after={text} />
         ) : attached.length === 0 ? (
