@@ -541,6 +541,19 @@ async function diagramFanned(skin: string, check: (fan: Awaited<ReturnType<typeo
   }
 }
 
+/**
+ * A hand's straight move: eased in and out over `frames` pointer moves, with a frame of the page's
+ * clock (16 ms) passing between them, so timers the ring starts on the way run as they would.
+ */
+async function glide(page: Replay["page"], from: { x: number; y: number }, to: { x: number; y: number }, frames: number) {
+  for (let frame = 1; frame <= frames; frame += 1) {
+    const t = frame / frames;
+    const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+    await page.mouse.move(from.x + (to.x - from.x) * eased, from.y + (to.y - from.y) * eased);
+    await page.clock.runFor(16);
+  }
+}
+
 /** The edits waiting in the Queue tray. */
 const queuedCount = (replay: Replay) => replay.page.getByRole("region", { name: "Queued edits" }).locator("li").count();
 const tableSent = (replay: Replay) => replay.page.locator(`${overlay} table`).count();
@@ -567,14 +580,27 @@ describe("aiming into a fanned key's options (run `npm run build:replay` first)"
     });
   }, 90_000);
 
-  it("keeps the fan open while the pointer goes down to the footer and turns Queue on, then queues the option clicked next", async () => {
-    await diagramFanned("lens", async ({ page, group, table, replay }) => {
-      await page.mouse.move(table.x, table.y, { steps: 4 });
+  it("keeps the fan open on a straight trip from each option down to the footer's Queue, turns Queue on, then queues the option clicked next", async () => {
+    await diagramFanned("lens", async ({ page, ring, group, replay, hover }) => {
       const toggle = queueToggle(replay);
       const box = (await toggle.boundingBox())!;
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
-      await page.clock.runFor(400);
-      expect(await group.count(), "the fan dropped on the way to the footer").toBe(1);
+      const queue = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      const optionAt = (name: string) =>
+        group.locator(`.op-seg[aria-label="${name}"] textPath`).evaluate((path) => {
+          const text = path.closest("text")!.getBoundingClientRect();
+          return { x: text.left + text.width / 2, y: text.top + text.height / 2 };
+        });
+      // Table last: from it Queue is turned on and the trip goes back up.
+      for (const name of ["Flow", "Sequence", "Mind map", "Table"]) {
+        await hover("diagram");
+        await group.waitFor({ timeout: 2_000 });
+        const from = await optionAt(name);
+        await glide(page, from, from, 1);
+        await glide(page, from, queue, 40);
+        await page.clock.runFor(400);
+        expect(await group.count(), `${name} -> Queue: the fan dropped on the way to the footer`).toBe(1);
+        expect(await ring.locator("[data-aperture-petal][data-active]").getAttribute("data-aperture-petal"), `${name} -> Queue: the key switched`).toBe("diagram");
+      }
       await page.mouse.down();
       await page.mouse.up();
       await page.clock.runFor(400);
@@ -583,7 +609,7 @@ describe("aiming into a fanned key's options (run `npm run build:replay` first)"
       expect(await group.getAttribute("aria-label"), "the options say a click queues").toMatch(/a click queues/u);
 
       // Straight back up across the dial to Table: the fan holds and Table lights, then a click queues it.
-      await page.mouse.move(table.x, table.y, { steps: 14 });
+      await glide(page, queue, await optionAt("Table"), 40);
       expect(await group.locator(".op-seg[data-on]").getAttribute("aria-label")).toBe("Table");
       await page.mouse.down();
       await page.mouse.up();

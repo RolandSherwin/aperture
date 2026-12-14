@@ -62,7 +62,7 @@ The Ring reads the pointer as a radius and an angle clockwise from twelve, measu
 _Avoid_: hit test, hover zones
 
 **Menu aim**:
-A pointer heading outward toward the lit key's arc, within 28 degrees of it, or toward the footer, keeps that key lit while it crosses other keys, for up to 280 ms; so does one coming back up from the footer across the dial to the arc. `packages/ui/src/skins/OpticalRing.tsx` (`aimsAtArc`)
+A pointer heading outward toward the lit key's arc, within 28 degrees of it, or on a straight line to the footer from anywhere on its arc (even one that heads inward or only grazes the dial), keeps that key lit while it crosses other keys, for up to 280 ms; so does one coming back up from the footer across the dial to the arc. `packages/ui/src/skins/OpticalRing.tsx` (`aimsAtArc`)
 _Avoid_: hover delay, debounce
 
 **Glide mark**:

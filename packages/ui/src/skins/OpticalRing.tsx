@@ -38,6 +38,8 @@ const AIM_CONE = 28;
 const AIM_GRACE_MS = 280;
 /** Over another key's well the grace is shorter and never renews: enough to pass through, barely felt when stopping there. */
 const AIM_WELL_MS = 140;
+/** How closely a move must keep to the line it entered the dial on (cosine) for that line to aim it. */
+const AIM_AGREE = 0.7;
 /** The share of a move that must point away from the centre for it to count as heading out. */
 const AIM_OUTWARD = 0.25;
 /** Inside this radius the dial is the path out to the arc; its outer band is for sweeping from key to key, in pixels. */
@@ -78,17 +80,21 @@ function onArc(layout: OpticalArcLayout, margin: number, theta: number) {
 /**
  * Menu aim: true when the move from `prev` to `at` (both from the dial's centre) heads outward or
  * is still in the dial's inner part, and its straight line meets the corridor within the lit key's
- * arc, its name and pencil, give or take AIM_CONE degrees, or meets the footer. A key crossed on the
- * way there must not take over the fan. Every straight line from a key's well to its arc crosses
- * other keys that way; a sweep round the dial's outer band does not, so it switches keys at once.
- * A pointer coming back up from the footer (`inward`) crosses the dial toward the arc, so for it
- * heading inward still aims.
+ * arc, its name and pencil, give or take AIM_CONE degrees. A key crossed on the way there must not
+ * take over the fan. Every straight line from a key's well to its arc crosses other keys that way;
+ * a sweep round the dial's outer band does not, so it switches keys at once.
+ * The footer under the dial is a target from anywhere, so a move across the dial (inward or
+ * outward, not a sweep) whose line meets it aims too: from an option above the dial the way down
+ * to Queue heads inward. A pointer coming back up from the footer (`inward`) crosses the dial
+ * toward the arc, so for it heading inward still aims at the arc. A straight line that only grazes
+ * the dial's outer band looks like a sweep at that moment, so the line from where the pointer
+ * `entered` the dial also aims at the footer while the move keeps to it.
  */
 export function aimsAtArc(
   prev: { dx: number; dy: number },
   at: { dx: number; dy: number },
   layout: OpticalArcLayout,
-  { footer, inward = false }: { footer?: DialBox | undefined; inward?: boolean } = {},
+  { footer, inward = false, entered }: { footer?: DialBox | undefined; inward?: boolean; entered?: { dx: number; dy: number } | undefined } = {},
 ): boolean {
   const vx = at.dx - prev.dx;
   const vy = at.dy - prev.dy;
@@ -96,19 +102,34 @@ export function aimsAtArc(
   const r = Math.hypot(at.dx, at.dy);
   if (speed < 0.5 || r === 0) return false;
   const radial = (vx * at.dx + vy * at.dy) / r;
-  const heading = inward ? Math.abs(radial) : radial;
-  if (heading < AIM_OUTWARD * speed && r >= AIM_INNER_R) return false;
-  for (let step = 6; step <= CORRIDOR_R * 2; step += 6) {
-    const x = at.dx + (vx / speed) * step;
-    const y = at.dy + (vy / speed) * step;
-    const reach = Math.hypot(x, y);
-    if (reach <= DIAL_R) continue;
-    if (!inward && footer && inBox(footer, x, y)) return true;
-    if (reach > CORRIDOR_R) return false;
-    const theta = (((Math.atan2(x, -y) * 180) / Math.PI) + 360) % 360;
-    if (onArc(layout, AIM_CONE, theta)) return true;
-  }
-  return false;
+  const inner = r < AIM_INNER_R;
+  const across = inner || Math.abs(radial) >= AIM_OUTWARD * speed;
+  const toArc = inward ? across : inner || radial >= AIM_OUTWARD * speed;
+  const toFooter = !inward && footer !== undefined && across;
+  // Walks the line from `at` along (ux, uy) past the dial: true once it meets a target it may aim at.
+  const meets = (ux: number, uy: number, arc: boolean, box: DialBox | undefined) => {
+    for (let step = 6; step <= CORRIDOR_R * 2; step += 6) {
+      const x = at.dx + ux * step;
+      const y = at.dy + uy * step;
+      const reach = Math.hypot(x, y);
+      if (reach <= DIAL_R) continue;
+      if (box && inBox(box, x, y)) return true;
+      if (reach > CORRIDOR_R) {
+        if (box) continue;
+        return false;
+      }
+      const theta = (((Math.atan2(x, -y) * 180) / Math.PI) + 360) % 360;
+      if (arc && onArc(layout, AIM_CONE, theta)) return true;
+    }
+    return false;
+  };
+  if ((toArc || toFooter) && meets(vx / speed, vy / speed, toArc, toFooter ? footer : undefined)) return true;
+  if (inward || !footer || !entered) return false;
+  const sx = at.dx - entered.dx;
+  const sy = at.dy - entered.dy;
+  const stroke = Math.hypot(sx, sy);
+  if (stroke < 0.5 || (vx * sx + vy * sy) / (speed * stroke) < AIM_AGREE) return false;
+  return meets(sx / stroke, sy / stroke, false, footer);
 }
 
 /**
@@ -174,6 +195,8 @@ export function OpticalRing({ ring, look }: { ring: ApertureRingController; look
     let aim: { key: string; index: number; timer: number; well: boolean } | null = null;
     // The pointer came up from the footer and has reached neither an option nor a key of its own.
     let returning = false;
+    // Where the pointer last was outside the dial: the start of the line it is crossing the dial on.
+    let entered: { dx: number; dy: number } | undefined;
     const dropAim = () => {
       if (aim) view.clearTimeout(aim.timer);
       aim = null;
@@ -206,6 +229,7 @@ export function OpticalRing({ ring, look }: { ring: ApertureRingController; look
       const { zone, theta } = at;
       const prev = last;
       last = { dx: at.dx, dy: at.dy };
+      if (Math.hypot(at.dx, at.dy) > DIAL_R) entered = last;
       setHubNear(zone.kind === "hub");
       const nextKey = zone.kind === "key" ? `key:${zone.index}` : zone.kind;
       if (zone.kind === "key") {
@@ -216,7 +240,7 @@ export function OpticalRing({ ring, look }: { ring: ApertureRingController; look
           const stop = now.stops[zone.index]!;
           const other = stop.petal.id !== now.named?.petal.id;
           const onWell = Math.hypot(at.dx - (stop.at.x - DIAL_CENTER) * PX, at.dy - (stop.at.y - DIAL_CENTER) * PX) <= (KEY_UNITS * PX) / 2;
-          if (other && prev && now.fanned && now.layout && aimsAtArc(prev, at, now.layout, { footer: at.footer, inward: returning })) {
+          if (other && prev && now.fanned && now.layout && aimsAtArc(prev, at, now.layout, { footer: at.footer, inward: returning, entered })) {
             if (aim?.key === nextKey && aim.well && onWell) return;
             if (aim) view.clearTimeout(aim.timer);
             const index = zone.index;
@@ -287,6 +311,7 @@ export function OpticalRing({ ring, look }: { ring: ApertureRingController; look
       dropAim();
       last = null;
       returning = false;
+      entered = undefined;
       if (zoneKey !== "" && zoneKey !== "out") latest.current.ring.releaseFanSoon();
       zoneKey = "";
       setHubNear(false);

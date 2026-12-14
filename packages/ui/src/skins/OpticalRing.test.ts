@@ -68,8 +68,8 @@ describe("the optical ring's pointer zones", () => {
     }
     return steps;
   };
-  // The footer under the dial, 32px below its rim, as the ring lays it out.
-  const footer = { left: -120, top: DIAL_R + 32, right: 120, bottom: DIAL_R + 56 };
+  // The footer under the dial, 32px below its rim, as the replay page lays it out (Queue and the settings button).
+  const footer = { left: -52, top: DIAL_R + 32, right: 52, bottom: DIAL_R + 62 };
 
   it("keeps a fanned key's arc past the corridor, so an overshoot still lights the option it is aligned with", () => {
     const table = optionAngle(2);
@@ -86,8 +86,8 @@ describe("the optical ring's pointer zones", () => {
 
   it("reads the footer as its own zone, wherever it reaches past the corridor", () => {
     expect(ringZone(0, DIAL_R + 40, 6, { footer }).zone.kind).toBe("footer");
-    expect(ringZone(110, DIAL_R + 50, 6, { footer }).zone.kind).toBe("footer");
-    expect(ringZone(110, DIAL_R + 50, 6).zone.kind).toBe("out");
+    expect(ringZone(50, DIAL_R + 55, 6, { footer }).zone.kind).toBe("footer");
+    expect(ringZone(50, DIAL_R + 55, 6).zone.kind).toBe("out");
   });
 
   it("holds the fanned key on a straight line from its well down to the footer", () => {
@@ -95,6 +95,32 @@ describe("the optical ring's pointer zones", () => {
     const crossed = steps.filter((step) => step.zone === "key" && step.index !== 4);
     expect(crossed.length).toBeGreaterThan(3);
     expect(crossed.every((step) => step.aims)).toBe(true);
+  });
+
+  it("holds the fanned key on a straight line from any of its options, above the dial or beside it, down across the dial to the footer", () => {
+    let crossings = 0;
+    const fans = [
+      { key: 4, layout },
+      { key: 2, layout: opticalArcLayout(120, "Redirect · E", ["Fewer moving parts", "Riskiest step first", "Smallest shippable slice"]) },
+    ];
+    for (const fan of fans) {
+      for (const { from: a, to: b } of fan.layout.segments) {
+        for (const x of [-48, -24, 0, 24, 48]) {
+          const from = at(90, (a + b) / 2);
+          const steps = walk(from, { dx: x, dy: DIAL_R + 44 }, (prev, point) => aimsAtArc(prev, point, fan.layout, { footer, entered: from }));
+          const crossed = steps.filter((step) => step.zone === "key" && step.index !== fan.key);
+          crossings += crossed.length;
+          expect(crossed.every((step) => step.aims), `key ${fan.key}, option at ${((a + b) / 2).toFixed(0)} -> footer at x=${x}`).toBe(true);
+        }
+      }
+    }
+    expect(crossings).toBeGreaterThan(20);
+    // A sweep round the dial's outer band near the bottom keys still switches keys, though its line runs on into the footer.
+    expect(aimsAtArc(at(62, 150), at(62, 160), layout, { footer })).toBe(false);
+    expect(aimsAtArc(at(62, 210), at(62, 200), layout, { footer })).toBe(false);
+    // Nor once it turns along the band after coming in off the arc: the line it entered on no longer leads it.
+    expect(aimsAtArc(at(62, 150), at(62, 160), layout, { footer, entered: at(80, 120) })).toBe(false);
+    expect(aimsAtArc(at(62, 210), at(62, 200), layout, { footer, entered: at(80, 240) })).toBe(false);
   });
 
   it("holds the fanned key on a straight line from the footer back up across the dial to an option", () => {
