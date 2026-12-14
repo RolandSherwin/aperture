@@ -27,9 +27,9 @@
   /* Each keyframe set ends on the element's own style, so nothing fills forwards: an animation
      held in effect after it ends keeps its element a backdrop root, and glass inside it would blur
      an empty layer instead of the page. */
-  --animate-aperture-bloom: aperture-bloom 220ms var(--ease-aperture) backwards;
-  --animate-aperture-grow: aperture-grow 260ms var(--ease-aperture) backwards;
-  --animate-aperture-chip: aperture-chip 200ms var(--ease-aperture) backwards;
+  --animate-aperture-bloom: aperture-bloom 110ms var(--ease-aperture) backwards;
+  --animate-aperture-grow: aperture-grow 140ms var(--ease-aperture) backwards;
+  --animate-aperture-chip: aperture-chip 110ms var(--ease-aperture) backwards;
   --animate-aperture-reveal: aperture-reveal 1.2s var(--ease-aperture) backwards;
   --animate-aperture-fade: aperture-fade 300ms var(--ease-aperture) backwards;
   --animate-aperture-breathe: aperture-breathe 1.8s ease-in-out infinite;

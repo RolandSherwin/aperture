@@ -42,7 +42,7 @@ const HANDLE_BLADES = Array.from({ length: 6 }, (_, index) => {
 /** The gap between the end of the selection and the handle. */
 const RING_HANDLE_GAP = 4;
 /** With the `auto` trigger, how long a finished selection stands before the ring opens on it. */
-const RING_AUTO_PAUSE_MS = 320;
+const RING_AUTO_PAUSE_MS = 140;
 
 interface Size {
   readonly width: number;
@@ -113,7 +113,7 @@ function useTurnOverlays(adapter: ApertureDomAdapter, turnIds: ReadonlyArray<str
   return overlays;
 }
 
-/** How long after the ring is placed it is measured: past its 220 ms opening, so it should be fully drawn. */
+/** How long after the ring is placed it is measured: well past its opening animation, so it should be fully drawn. */
 const RING_MEASURE_MS = 400;
 
 /**

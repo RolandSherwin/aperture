@@ -289,7 +289,7 @@ function showScope(doc: Document, range: Range | null) {
 }
 
 const MIN_SELECTION_LENGTH = 3;
-const SELECTION_PAUSE_MS = 220;
+const SELECTION_PAUSE_MS = 110;
 
 /** A DOM chat page host: eight members, nothing else, and no host-specific import. */
 export function createDomHostAdapter(options: {
@@ -455,16 +455,30 @@ export function createDomHostAdapter(options: {
       const inAperture = (target: EventTarget | null) => target instanceof Element && target.closest(`[${APERTURE_HOST_ATTR}]`) !== null;
       let dragging = false;
       let settling: ReturnType<typeof setTimeout> | undefined;
+      const extentOf = (selection: Selection | null) =>
+        selection && !selection.isCollapsed
+          ? [selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset]
+          : null;
+      // The selection a pointer finished, as it stood at pointerup. The browser can deliver the drag's
+      // last selectionchange after pointerup; that one names this same selection and must not send it
+      // back to wait out the keyboard pause.
+      let finished: ReturnType<typeof extentOf> = null;
+      const sameAsFinished = (selection: Selection | null) => {
+        const extent = extentOf(selection);
+        return extent !== null && finished !== null && extent.every((part, index) => part === finished?.[index]);
+      };
       const settle = (after: number) => {
         clearTimeout(settling);
         settling = setTimeout(() => read(true), after);
       };
       const onPointerDown = (event: Event) => {
         if (!inAperture(event.target)) dragging = true;
+        finished = null;
       };
       const onPointerUp = () => {
         if (!dragging) return;
         dragging = false;
+        finished = extentOf(doc.getSelection());
         settle(0);
       };
       const onSelectionChange = () => {
@@ -473,7 +487,10 @@ export function createDomHostAdapter(options: {
           if (!inAperture(doc.activeElement)) listener(null);
           return;
         }
-        if (doc.getSelection()?.isCollapsed === false) return settle(SELECTION_PAUSE_MS);
+        const selection = doc.getSelection();
+        if (sameAsFinished(selection)) return;
+        finished = null;
+        if (selection?.isCollapsed === false) return settle(SELECTION_PAUSE_MS);
         clearTimeout(settling);
         read(false);
       };

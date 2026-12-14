@@ -27,7 +27,7 @@ export const useApertureBuild = () => use(ApertureBuildContext);
 
 /** "on" turns on the line that says why no ring opened; absent or anything else is off. */
 export const APERTURE_WHY_LINE_KEY = "aperture:why-line:v1";
-/** How long after a finished selection the ring is expected; the auto trigger waits 320 ms of it. */
+/** How long after a finished selection the ring is expected; the auto trigger's pause is part of it. */
 export const APERTURE_WHY_WINDOW_MS = 900;
 
 const readSafely = (storage: ApertureStorage, key: string) => {

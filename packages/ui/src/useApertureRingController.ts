@@ -51,13 +51,12 @@ export function useApertureRingController<Selection extends ApertureSelection>({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [fanId, setFanId] = useState<string | null>(null);
   const [panel, setPanel] = useState<ApertureRingPanel>(CLOSED);
-  const [queueMode, setQueueMode] = useState(false);
   const shiftClick = useRef(false);
   const [predicted, setPredicted] = useState<ReadonlyArray<RedirectSuggestion> | null>(null);
   const fanTimer = useRef<number | undefined>(undefined);
   const predictor = adapter.predictRedirects;
-  const queueLocked = (adapter.queuedCount ?? 0) > 0;
-  const queueing = queueMode || queueLocked;
+  const queuedCount = adapter.queuedCount ?? 0;
+  const queueing = adapter.queueing ?? false;
   // Shift is read from the click that starts a run, then spent so the next run sends normally.
   const takeStaged = () => {
     const staged = queueing || shiftClick.current;
@@ -234,8 +233,8 @@ export function useApertureRingController<Selection extends ApertureSelection>({
         );
     },
     queueing,
-    queueLocked,
-    toggleQueue: adapter.queueEdit ? () => setQueueMode((current) => !current) : undefined,
+    queuedCount,
+    toggleQueue: adapter.queueEdit ? adapter.toggleQueueing : undefined,
     noteClick: (shiftKey: boolean) => {
       shiftClick.current = shiftKey;
     },
