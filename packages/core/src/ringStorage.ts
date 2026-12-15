@@ -3,13 +3,20 @@ import { isSingleKeyShortcut, normalizeShortcut } from "./shortcuts.ts";
 import {
   APERTURE_DEFAULT_SKIN_ID,
   APERTURE_RING_TRIGGERS,
+  APERTURE_DEFAULT_ROUTE,
   APERTURE_ICON_IDS,
+  APERTURE_MODE_ROUTES,
+  APERTURE_OUTPUTS,
   APERTURE_PETAL_MODES,
   APERTURE_PETAL_SCOPES,
+  APERTURE_RUNNERS,
+  apertureModeOf,
   type ApertureIconId,
+  type ApertureOutput,
   type AperturePetal,
-  type AperturePetalMode,
   type AperturePetalScope,
+  type ApertureRoute,
+  type ApertureRunner,
   type AperturePetalText,
   type ApertureShortcuts,
 } from "./types.ts";
@@ -37,7 +44,8 @@ export interface ApertureCustomAction {
   readonly label: string;
   readonly icon: ApertureIconId;
   readonly shortcut?: string | undefined;
-  readonly mode: AperturePetalMode;
+  readonly runner: ApertureRunner;
+  readonly output: ApertureOutput;
   readonly scope: AperturePetalScope;
   readonly prompt: string;
 }
@@ -63,16 +71,32 @@ export interface ApertureRingConfigV1 {
 
 const isOptionalString = (value: unknown) => value === undefined || typeof value === "string";
 
+/**
+ * Reads where an action runs and lands. `runner` and `output` win field by field, a legacy `mode`
+ * fills what they leave, and a value only a newer build knows falls back to that field's default
+ * instead of discarding the whole config. A `mode` outside the legacy three is refused: that list is closed.
+ */
+function asRoute(value: Obj): ApertureRoute | null {
+  const { mode, runner, output } = value;
+  if (mode !== undefined && !oneOf(APERTURE_PETAL_MODES, mode)) return null;
+  const base = mode === undefined ? APERTURE_DEFAULT_ROUTE : APERTURE_MODE_ROUTES[mode];
+  return {
+    runner: oneOf(APERTURE_RUNNERS, runner) ? runner : base.runner,
+    output: oneOf(APERTURE_OUTPUTS, output) ? output : base.output,
+  };
+}
+
 function asCustomAction(value: unknown): ApertureCustomAction | null {
   if (!isObj(value) || value["kind"] !== "custom") return null;
-  const { id, label, icon, shortcut, mode, scope, prompt } = value;
+  const { id, label, icon, shortcut, scope, prompt } = value;
   if (typeof id !== "string" || !ACTION_ID_PATTERN.test(id)) return null;
   if (!lengthIn(label, LABEL_MAX_LENGTH) || !lengthIn(prompt, APERTURE_PROMPT_MAX_LENGTH)) {
     return null;
   }
-  if (!oneOf(APERTURE_ICON_IDS, icon) || !oneOf(APERTURE_PETAL_MODES, mode)) return null;
+  const route = asRoute(value);
+  if (!oneOf(APERTURE_ICON_IDS, icon) || !route) return null;
   if (!oneOf(APERTURE_PETAL_SCOPES, scope) || !isOptionalString(shortcut)) return null;
-  return { kind: "custom", id, label, icon, mode, scope, prompt, ...(shortcut ? { shortcut } : {}) };
+  return { kind: "custom", id, label, icon, ...route, scope, prompt, ...(shortcut ? { shortcut } : {}) };
 }
 
 function asBuiltInAction(value: unknown): ApertureBuiltInAction | null {
@@ -196,7 +220,8 @@ export function resolveAperturePetals(
         label: action.label ?? translate(fallback.label),
         icon: fallback.icon,
         shortcut: fallback.shortcut,
-        mode: fallback.mode,
+        runner: fallback.runner,
+        output: fallback.output,
         scope: fallback.scope,
         prompt: action.prompt ?? fallback.prompt,
         ...(fallback.presets
@@ -347,7 +372,11 @@ export function exportApertureActionPack(
 ): string {
   const actions = resolveAperturePetals(config, translate)
     .filter((petal) => !petal.builtIn || petal.customized)
-    .map(({ id, label, icon, mode, scope, prompt }) => ({ id, label, icon, mode, scope, prompt }));
+    .map(({ id, label, icon, runner, output, scope, prompt }) => {
+      // `mode` too, where the route has one, so a build that reads only `mode` can still import the pack.
+      const mode = apertureModeOf({ runner, output });
+      return { id, label, icon, ...(mode ? { mode } : {}), runner, output, scope, prompt };
+    });
   return JSON.stringify({ format: APERTURE_ACTION_PACK_FORMAT, actions }, null, 2);
 }
 
@@ -394,7 +423,8 @@ export function parseApertureActionPack(
       id,
       label: action.label,
       icon: action.icon,
-      mode: action.mode,
+      runner: action.runner,
+      output: action.output,
       scope: action.scope,
       prompt: action.prompt,
     };

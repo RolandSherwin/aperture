@@ -2,7 +2,7 @@ import { useGT } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 
 import { renderAperturePrompt } from "@aperture/core";
-import { dispatchApertureRun } from "@aperture/core";
+import { dispatchApertureRun, negotiateApertureCapabilities } from "@aperture/core";
 import { mergeRedirectSuggestions, predictRedirectSuggestions } from "@aperture/core";
 import { RING_MAX_PETALS } from "@aperture/core";
 import { matchesShortcut } from "@aperture/core";
@@ -114,7 +114,7 @@ export function useApertureRingController<Selection extends ApertureSelection>({
     if (hasFan(petal)) releaseFanSoon();
   };
   const run = (
-    petal: Pick<AperturePetal, "id" | "label" | "mode" | "scope" | "prompt">,
+    petal: Pick<AperturePetal, "id" | "label" | "runner" | "output" | "scope" | "prompt">,
     direction?: string,
   ) =>
     dispatchApertureRun(
@@ -123,7 +123,8 @@ export function useApertureRingController<Selection extends ApertureSelection>({
       {
         op: petal.id,
         label: petal.label,
-        mode: petal.mode,
+        runner: petal.runner,
+        output: petal.output,
         scope: petal.scope,
         direction,
         instruction: renderAperturePrompt(petal.prompt, {
@@ -228,7 +229,7 @@ export function useApertureRingController<Selection extends ApertureSelection>({
         dispatchApertureRun(
           adapter,
           selection,
-          { op: "custom", label: gt`Ask`, mode: "replace", scope: "selection", instruction: text },
+          { op: "custom", label: gt`Ask`, scope: "selection", instruction: text },
           takeStaged(),
         );
     },
@@ -240,7 +241,7 @@ export function useApertureRingController<Selection extends ApertureSelection>({
     },
     setSkinId: (skin: ApertureSkinId) => ring.update((current) => ({ ...current, skin })),
     cite: adapter.citeSelection ? () => adapter.citeSelection?.(selection) : undefined,
-    askInSideChat: adapter.openSideChat
+    askInSideChat: negotiateApertureCapabilities(adapter).sideChat
       ? () => adapter.openSideChat?.(adapter.formatCitation(selection))
       : undefined,
     readFromHere: adapter.readAloud ? () => adapter.readAloud?.(selection) : undefined,

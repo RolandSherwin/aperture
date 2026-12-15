@@ -18,6 +18,7 @@ describe("@aperture/core stays pure", () => {
       expect.arrayContaining([
         "codec.ts", "projection.ts", "wordDiff.ts", "markdownSpans.ts", "queue.ts", "dispatch.ts",
         "redirectPredictor.ts", "ringGeometry.ts", "shortcuts.ts", "defaultPetals.ts", "ringStorage.ts",
+        "capabilities.ts", "editJob.ts", "selectionKind.ts", "sanitizeSelection.ts",
       ]),
     );
   });

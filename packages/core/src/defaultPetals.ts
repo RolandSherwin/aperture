@@ -1,6 +1,7 @@
 import type {
   ApertureIconId,
-  AperturePetalMode,
+  ApertureOutput,
+  ApertureRunner,
   AperturePetalScope,
   ApertureShortcuts,
 } from "./types.ts";
@@ -13,7 +14,8 @@ export interface AperturePetalDefault {
   readonly label: string;
   readonly icon: ApertureIconId;
   readonly shortcut: string;
-  readonly mode: AperturePetalMode;
+  readonly runner: ApertureRunner;
+  readonly output: ApertureOutput;
   readonly scope: AperturePetalScope;
   readonly prompt: string;
   readonly presets?: ReadonlyArray<{
@@ -32,7 +34,8 @@ export const DEFAULT_APERTURE_PETALS: ReadonlyArray<AperturePetalDefault> = [
     label: "Zoom in",
     icon: "search",
     shortcut: "q",
-    mode: "replace",
+    runner: "inline",
+    output: "replace",
     scope: "selection",
     prompt:
       "Zoom in on the cited passage. Rewrite it with more depth (the mechanism behind it, the assumption it rests on, and one concrete example) as natural prose that reads in place of the original.",
@@ -42,7 +45,8 @@ export const DEFAULT_APERTURE_PETALS: ReadonlyArray<AperturePetalDefault> = [
     label: "Condense",
     icon: "minimize",
     shortcut: "w",
-    mode: "replace",
+    runner: "inline",
+    output: "replace",
     scope: "selection",
     prompt:
       "Condense the cited passage to its essentials as tight, natural prose shorter than the original. Keep every decision, number and constraint; drop everything else.",
@@ -52,7 +56,8 @@ export const DEFAULT_APERTURE_PETALS: ReadonlyArray<AperturePetalDefault> = [
     label: "Redirect",
     icon: "redirect",
     shortcut: "e",
-    mode: "replace",
+    runner: "inline",
+    output: "replace",
     scope: "selection",
     prompt: `Take the cited passage in a different direction: ${APERTURE_DIRECTION_TOKEN}. Rewrite it around that change, about the same length and in the same voice, naming what it gains and what it costs.`,
   },
@@ -61,7 +66,8 @@ export const DEFAULT_APERTURE_PETALS: ReadonlyArray<AperturePetalDefault> = [
     label: "Research",
     icon: "research",
     shortcut: "a",
-    mode: "attach",
+    runner: "inline",
+    output: "attach",
     scope: "selection",
     prompt:
       "Research the cited passage. Check it against current documentation and primary sources, flag anything outdated or wrong, and cite what you find, as a short note.",
@@ -71,7 +77,8 @@ export const DEFAULT_APERTURE_PETALS: ReadonlyArray<AperturePetalDefault> = [
     label: "Diagram",
     icon: "diagram",
     shortcut: "s",
-    mode: "attach",
+    runner: "inline",
+    output: "attach",
     scope: "selection",
     prompt: DIAGRAM_PROMPT(
       "flowchart of the components and how data or control flows between them",
@@ -105,7 +112,8 @@ export const DEFAULT_APERTURE_PETALS: ReadonlyArray<AperturePetalDefault> = [
     label: "Prove",
     icon: "prove",
     shortcut: "d",
-    mode: "attach",
+    runner: "inline",
+    output: "attach",
     scope: "selection",
     prompt:
       "Prove or disprove the cited passage. Show the evidence or a test that would confirm it, and name the conditions under which it fails.",

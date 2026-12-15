@@ -32,20 +32,40 @@ Aperture is a direct-manipulation instrument for LLM surfaces: point at any pass
 ### The answer and the edit
 
 **Turn**:
-One message in a host's conversation, with role `user`, `assistant` or `activity`. `packages/core/src/types.ts:118`
+One message in a host's conversation, with role `user`, `assistant` or `activity`. `packages/core/src/types.ts:158`
 _Avoid_: message, entry
 
 **Selection**:
-Text the user has selected inside one assistant turn: the text, its offsets, the surrounding context and an optional viewport anchor. `packages/core/src/types.ts:94`
+Text the user has selected inside one assistant turn: the text, its offsets, the surrounding context and an optional viewport anchor. `packages/core/src/types.ts:129`
 _Avoid_: highlight, range
 
 **Petal**:
-One action on the Ring: a label, an icon, a prompt, a `runner` (`inline`, `blind` or `fork`), an `output` (`replace`, `attach` or `drawer`) and a scope (`selection` or `section`), decoded forward-compatibly from legacy `mode` (`replace | attach | sideChat`). `packages/core/src/types.ts:32`
+One action on the Ring: a label, an icon, a prompt, a `runner` (`inline`, `blind` or `fork`), an `output` (`replace`, `attach` or `drawer`) and a scope (`selection` or `section`), decoded forward-compatibly from legacy `mode` (`replace | attach | sideChat`). `packages/core/src/types.ts:63`
 _Avoid_: button, command
 
 **Action**:
-How a Petal is stored in the Ring config: a built-in petal with optional overrides, or a custom one. `packages/core/src/ringStorage.ts:34`
+How a Petal is stored in the Ring config: a built-in petal with optional overrides, or a custom one. `packages/core/src/ringStorage.ts:41`
 _Avoid_: custom petal, preset
+
+**Runner**:
+Where a Petal's job runs: `inline` in the host's own thread, `blind` as a separate task that never sees the thread, or `fork` in a fork of it. Unset runs `inline`. `packages/core/src/types.ts:21`
+_Avoid_: mode, engine
+
+**Output**:
+Where a job's result lands: `replace` in place of the passage, `attach` as a card under it, or `drawer` in a side drawer. Unset lands as `replace`. A legacy `mode` reads as a Runner and an Output through one table (`replace` → inline, replace; `attach` → inline, attach; `sideChat` → fork, drawer); a Runner or Output only a newer build knows reads as that field's default, and the rest of the Ring config is kept (`packages/core/src/ringStorage.ts:79`). The action form offers the three legacy presets; any pair comes in through a pack. `packages/core/src/types.ts:42`
+_Avoid_: mode, target
+
+**EditJob**:
+One job a Petal started on a Selection, with its Runner and Output and one phase: `queued`, `running`, `streaming`, `settled`, `failed` or `undone` (which redoes back to where it was). An event its phase does not take leaves it as it is. `packages/core/src/editJob.ts:29`
+_Avoid_: task, request
+
+**Selection kind**:
+What a Selection is: `code`, a checkable `claim`, a non-text `element`, or `prose`, read deterministically from a bounded prefix of its text and what the host found it inside. `packages/core/src/selectionKind.ts:58`
+_Avoid_: type, category
+
+**Sanitized text**:
+Selected text with what the reader could not see taken out: segments the host found hidden, invisible and smuggling characters, and HTML comments (so a page cannot forge a Marker), with counts of each for the Trail. `packages/core/src/sanitizeSelection.ts:28`
+_Avoid_: cleaned text, escaped text
 
 **Ring**:
 The radial menu of Petals that opens beside a Selection. `packages/ui/src/ApertureActionRing.tsx:17`
@@ -56,11 +76,11 @@ The small pill with the aperture glyph, one line of text tall, just past the end
 _Avoid_: tooltip, button, bubble
 
 **Trigger**:
-What opens the Ring on a finished Selection: `handle` (the default), `auto` (by itself after a pause) or `key` (nothing shows until the ring's key). It is kept in the Ring config. `packages/core/src/types.ts:64`
+What opens the Ring on a finished Selection: `handle` (the default), `auto` (by itself after a pause) or `key` (nothing shows until the ring's key). It is kept in the Ring config. `packages/core/src/types.ts:96`
 _Avoid_: mode, hover trigger
 
 **Ring config**:
-The stored list of Actions, plus shortcuts, the Trigger and the chosen Skin. `packages/core/src/ringStorage.ts:52`
+The stored list of Actions, plus shortcuts, the Trigger and the chosen Skin. `packages/core/src/ringStorage.ts:60`
 _Avoid_: settings
 
 **Skin**:
@@ -114,11 +134,15 @@ _Avoid_: change, diff
 ### The host seam
 
 **Host adapter**:
-The core surface contract (`subscribeTurns`, `subscribeSelection`, `send`, `mountTurnOverlay`, `subscribeKeys`, `storage`, `formatCitation`, `extractCitationText`) plus optional declared capabilities (`capabilities()`, `runBlind`, `openSideChat`, `openDrawer`, `readContext`). Core and UI reach a host only through this seam. `packages/core/src/adapter.ts:36`
+The core surface contract (`subscribeTurns`, `subscribeSelection`, `send`, `mountTurnOverlay`, `subscribeKeys`, `storage`, `formatCitation`, `extractCitationText`) plus optional declared capabilities (`capabilities()`, `runBlind`, `openSideChat`, `openDrawer`, `readContext`). Core and UI reach a host only through this seam. `packages/core/src/adapter.ts:38`
 _Avoid_: integration, plugin, bridge
 
+**Capabilities**:
+What a host can do beyond the core seam (`inlineEdit`, `blindVerify`, `sideChat`, `drawer`, `contextRead`), negotiated from what it declares in `capabilities()` and the members it really has: a member-backed capability holds only when the member is there and not declared off, and `inlineEdit` holds unless declared off. Dispatch routes by them: `runBlind ?? send`, `openSideChat ?? send`, and `openDrawer ?? openSideChat ?? send`. `packages/core/src/capabilities.ts:48`
+_Avoid_: features, flags
+
 **Turn overlay**:
-A host-owned slot beside one turn, where Aperture renders the edited turn and can hide the host's own copy. `packages/core/src/adapter.ts:25`
+A host-owned slot beside one turn, where Aperture renders the edited turn and can hide the host's own copy. `packages/core/src/adapter.ts:26`
 _Avoid_: portal
 
 **Turn feed**:
@@ -168,7 +192,7 @@ _Avoid_: miss, unrecorded error
 ## Relationships
 
 - A Host adapter supplies the Turns, and `useAperture` projects them together with the undone ids from host storage (`packages/ui/src/useAperture.ts:44`, `:52`).
-- Running a Petal on a Selection either stages the edit in the Queue or sends it as an In-place edit (`packages/core/src/dispatch.ts:42`, `:43`).
+- Running a Petal on a Selection picks its prompt by Output (an In-place edit for `replace` and `attach`, the citation and instruction alone for `drawer`) and its transport by Runner and the host's Capabilities: an `inline` edit is staged in the Queue or sent, `blind` and `fork` go to the host's own routes or fall back to `send` (`packages/core/src/dispatch.ts:63`, `:67`). The UI hands the host's optional routes to dispatch unchanged (`packages/ui/src/useAperture.ts:171`).
 - The Queue sends one In-place edit when it holds one edit and no note, and a Batch otherwise (`packages/core/src/queue.ts:51`).
 - The Projection reads each user turn for a Marker or a Batch and folds it, with its reply, into the target turn as Effects (`packages/core/src/projection.ts:112`). `ApertureThread` leaves the folded turns out of the thread (`packages/ui/src/ApertureThread.tsx:10`).
 - Applied `replace` Effects are spliced into the original Markdown of their turn (`packages/core/src/projection.ts:211`). A passage stays editable after any number of edits, attached notes and diagrams included: the next Selection is placed in what the reader sees now and cites that (`packages/ui/src/useAperture.ts:77`).
@@ -176,7 +200,7 @@ _Avoid_: miss, unrecorded error
 - `ApertureRoot` asks the Host adapter for a Turn overlay for each edited turn and hides the host's copy of it, and asks again when a host's virtualized list rebuilds or reuses that turn's elements (`packages/ui/src/ApertureRoot.tsx:55`). Nothing shows while a selection is being dragged. Once it is finished a Handle stands where it ends, and the Ring grows out of the Handle on a click or on the ring's key (`packages/ui/src/ApertureRoot.tsx:121`). The Ring's dial is drawn at its Skin's true desktop size whatever the column, and names an action on the curve outside the dial on hover or focus. The dial goes where it covers the least of the page and stays near the Selection's end: the margin beside the column, the space after the reply, or below or above the Selection, never on the Selection or the lines around it, and never outside the host's pane (`packages/ui/src/ringPlacement.ts:40`; what counts as covered: `packages/ui/src/pageCover.ts:18`). `TurnEffects` renders the edited turn there (`packages/ui/src/TurnEffects.tsx:29`).
 - `mountAperture` puts the Ring, the Queue tray and the edit controls in one Shadow DOM host above the page, inside an error boundary that records a crash on the Trail and starts the overlay again on the next press (three crashes in a row and it stops), beside the Why line (`packages/ui/src/mount.tsx:31`). A view that cannot send still reads Selections, paints nothing, and says the Ring is off there (`canSend`).
 - Aperture takes its Host colours from the page: `.aperture-root` reads them, or the page's `CanvasText` and `Canvas` when unset, and mixes every other colour from them (`packages/ui/src/styles.css:114`). A Mermaid card reads them resolved at a probe and re-renders when the scheme flips or the page re-themes `<html>` or `<body>` (`packages/ui/src/mermaidBlock.tsx:73`); `mermaidThemeVariables` turns them into Mermaid's theme (`packages/ui/src/mermaidRenderer.ts:36`).
-- The Ring config holds the Skin id (`packages/core/src/ringStorage.ts:56`), and `resolveApertureSkin` maps it to a Skin (`packages/ui/src/skins/registry.ts:38`).
+- The Ring config holds the Skin id (`packages/core/src/ringStorage.ts:64`), and `resolveApertureSkin` maps it to a Skin (`packages/ui/src/skins/registry.ts:38`).
 - The T3 host is T3 Code's own web app with a small patch: T3 marks each assistant message as a turn with an overlay slot (`adapters/t3-custom-frontend/t3/t3code-v0.1.16.patch`), and a glue file feeds T3's timeline to Aperture (`adapters/t3-custom-frontend/t3/ApertureTimeline.tsx:174`). The glue splits what Aperture sends into its edits (`packages/core/src/codec.ts:279`) and runs each in a T3 side chat of its own: a fork of the thread that asks before acting, sent a plain request with T3's own quote link, with Aperture's request in a context record nobody reads. It folds each side chat's last reply back into the passage it edits (`adapters/t3-custom-frontend/t3/ApertureTimeline.tsx:102`), and hands each settled edit to the main chat's next turn through T3's merge-back, one at a time (`adapters/t3-custom-frontend/t3/ApertureTimeline.tsx:280`). Aperture reaches T3 as one prebuilt bundle (`adapters/t3-custom-frontend/src/entry.ts:19`); `scripts/build-t3.mjs` fetches T3 Code at the pinned tag, applies the patch and runs T3's build.
 - The replay page builds the DOM host over a replay feed (`adapters/replay/src/main.tsx:31`). That feed answers each `send` from the trace's Exchanges and raises a Replay gap when none matches (`adapters/replay/src/replayFeed.ts:41`, `:64`).
 - `scripts/replayBrowser.mjs` serves the built replay page on loopback and opens it on a controlled clock (`scripts/replayBrowser.mjs:40`). The replay smoke test drives it (`tests/replay.smoke.test.ts:4`).

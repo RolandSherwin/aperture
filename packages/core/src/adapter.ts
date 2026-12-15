@@ -1,3 +1,4 @@
+import { APERTURE_CAPABILITY_MEMBERS, type ApertureCapabilityHost } from "./capabilities.ts";
 import type { ShortcutEventLike } from "./shortcuts.ts";
 import type { ApertureSelection, ApertureTurn } from "./types.ts";
 
@@ -30,13 +31,14 @@ export interface ApertureTurnOverlay<Container = unknown> {
 }
 
 /**
- * The single seam between Aperture and any host chat product. Exactly eight members; a host
- * implements this and nothing else, and Aperture never imports from the host.
+ * The single seam between Aperture and any host chat product: eight core members every host
+ * implements, plus the optional capability members of {@link ApertureCapabilityHost} (`capabilities`,
+ * `runBlind`, `openSideChat`, `openDrawer`, `readContext`). Aperture never imports from the host.
  */
 export interface ApertureHostAdapter<
   Selection extends ApertureSelection = ApertureSelection,
   Container = unknown,
-> {
+> extends ApertureCapabilityHost {
   /** The host's turns, replayed on subscribe and again on every change (streaming included). */
   subscribeTurns(listener: (turns: ReadonlyArray<ApertureTurn>) => void): ApertureUnsubscribe;
   /** The current text selection inside an assistant turn, or null when it clears. */
@@ -54,7 +56,7 @@ export interface ApertureHostAdapter<
   extractCitationText(userText: string, targetId: string): string | null;
 }
 
-/** The members a host implements, by name; the boundary test and adapters check against this. */
+/** The core members every host implements, by name; the boundary test and adapters check against this. */
 export const APERTURE_HOST_ADAPTER_MEMBERS = [
   "subscribeTurns",
   "subscribeSelection",
@@ -64,6 +66,12 @@ export const APERTURE_HOST_ADAPTER_MEMBERS = [
   "storage",
   "formatCitation",
   "extractCitationText",
+] as const satisfies ReadonlyArray<keyof ApertureHostAdapter>;
+
+/** The members a host may add to declare what more it can do. */
+export const APERTURE_HOST_ADAPTER_OPTIONAL_MEMBERS = [
+  "capabilities",
+  ...(Object.keys(APERTURE_CAPABILITY_MEMBERS) as Array<keyof typeof APERTURE_CAPABILITY_MEMBERS>),
 ] as const satisfies ReadonlyArray<keyof ApertureHostAdapter>;
 
 /** Lists what an object is missing to be an {@link ApertureHostAdapter}; empty means it conforms. */
@@ -81,8 +89,13 @@ export function checkApertureHostAdapter(candidate: unknown): string[] {
       problems.push(`${member} is missing`);
     }
   }
-  const extra = Object.keys(record).filter(
-    (key) => !(APERTURE_HOST_ADAPTER_MEMBERS as ReadonlyArray<string>).includes(key),
-  );
+  const optional = APERTURE_HOST_ADAPTER_OPTIONAL_MEMBERS as ReadonlyArray<string>;
+  for (const member of optional) {
+    if (record[member] !== undefined && typeof record[member] !== "function") {
+      problems.push(`${member} is not a function`);
+    }
+  }
+  const known = [...APERTURE_HOST_ADAPTER_MEMBERS, ...optional] as ReadonlyArray<string>;
+  const extra = Object.keys(record).filter((key) => !known.includes(key));
   return [...problems, ...extra.map((key) => `${key} is not part of the contract`)];
 }

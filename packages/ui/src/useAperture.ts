@@ -167,6 +167,11 @@ export function useAperture<Selection extends ApertureSelection>(
     formatCitation: adapter.formatCitation,
     subscribeKeys: (handler) => adapter.subscribeKeys(handler),
     storage: adapter.storage,
+    // The host's optional routes, called on the host so a class-based adapter keeps its `this`.
+    capabilities: adapter.capabilities && (() => adapter.capabilities?.() ?? {}),
+    runBlind: adapter.runBlind && ((prompt) => adapter.runBlind?.(prompt)),
+    openSideChat: adapter.openSideChat && ((prompt) => adapter.openSideChat?.(prompt)),
+    openDrawer: adapter.openDrawer && ((prompt) => adapter.openDrawer?.(prompt)),
     queueEdit: (edit: ApertureQueuedEditInput) => queue.queue(edit),
     queuedCount: queue.edits.length,
     queueing: queue.queueing,

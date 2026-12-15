@@ -6,6 +6,7 @@ import { APERTURE_ICONS } from "./apertureIcons";
 import type { ApertureActionDraft } from "@aperture/core";
 import {
   APERTURE_ICON_IDS,
+  APERTURE_MODE_ROUTES,
   type ApertureIconId,
   type AperturePetalMode,
   type AperturePetalScope,
@@ -50,7 +51,8 @@ export function ApertureActionForm({
           label: label.trim(),
           icon,
           ...(key ? { shortcut: key } : {}),
-          mode,
+          // The form offers the three plain presets; other runner and output pairs come in through packs.
+          ...APERTURE_MODE_ROUTES[mode],
           scope,
           prompt: prompt.trim(),
         });

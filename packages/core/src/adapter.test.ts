@@ -76,7 +76,7 @@ describe("ApertureHostAdapter contract", () => {
     dispatchApertureRun(
       host,
       selection,
-      { op: "condense", label: "Condense", mode: "replace", scope: "selection", instruction: "Shorter." },
+      { op: "condense", label: "Condense", runner: "inline", output: "replace", scope: "selection", instruction: "Shorter." },
       false,
     );
     const prompt = host.sent[0]!;

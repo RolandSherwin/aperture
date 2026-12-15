@@ -1,4 +1,5 @@
 import type {
+  ApertureHostAdapter,
   ApertureKeyEvent,
   ApertureQueuedEditInput,
   ApertureSelection,
@@ -62,7 +63,10 @@ export interface ApertureRingAdapter<Selection extends ApertureSelection = Apert
   /** Whether edits queue instead of sending, held for the whole conversation, not one Ring. */
   readonly queueing?: boolean | undefined;
   readonly toggleQueueing?: (() => void) | undefined;
-  readonly openSideChat?: ((prompt: string) => void) | undefined;
+  readonly capabilities?: ApertureHostAdapter["capabilities"];
+  readonly runBlind?: ApertureHostAdapter["runBlind"];
+  readonly openSideChat?: ApertureHostAdapter["openSideChat"];
+  readonly openDrawer?: ApertureHostAdapter["openDrawer"];
   readonly citeSelection?: ((selection: Selection) => void) | undefined;
   readonly readAloud?: ((selection: Selection) => void) | undefined;
   readonly predictRedirects?: RedirectPredictor | undefined;

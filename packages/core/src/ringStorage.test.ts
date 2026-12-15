@@ -12,6 +12,7 @@ import {
   deleteApertureAction,
   exportApertureActionPack,
   importApertureActions,
+  loadApertureRingConfig,
   migrateApertureRingConfigV1,
   moveApertureAction,
   parseApertureActionPack,
@@ -27,7 +28,8 @@ const ELI5: ApertureActionDraft = {
   label: "ELI5",
   icon: "lightbulb",
   shortcut: "r",
-  mode: "replace",
+  runner: "inline",
+  output: "replace",
   scope: "selection",
   prompt: "Explain {{selection}} like I'm five.",
 };
@@ -212,6 +214,8 @@ describe("action pack export and import", () => {
           label: "ELI5",
           icon: "lightbulb",
           mode: "replace",
+          runner: "inline",
+          output: "replace",
           scope: "selection",
           prompt: "Explain {{selection}} like I'm five.",
         },
@@ -235,7 +239,8 @@ describe("action pack export and import", () => {
           id: "zoomIn-2",
           label: "Tighten",
           icon: "zap",
-          mode: "replace",
+          runner: "inline",
+          output: "replace",
           scope: "selection",
           prompt: "Tighten {{selection}}.",
         },
@@ -282,6 +287,73 @@ describe("action pack export and import", () => {
       "tighten",
       "tighten-2",
       "tighten-3",
+    ]);
+  });
+});
+
+describe("runner and output in saved configs and packs", () => {
+  const custom = (fields: object) => ({
+    kind: "custom",
+    id: "mine",
+    label: "Mine",
+    icon: "zap",
+    scope: "selection",
+    prompt: "Do {{selection}}.",
+    ...fields,
+  });
+  const saved = (...actions: ReadonlyArray<object>) =>
+    JSON.stringify({ version: 2, actions, shortcuts: DEFAULT_APERTURE_RING_CONFIG.shortcuts, skin: "lens" });
+  const routeOf = (raw: string) => {
+    const { config, source } = loadApertureRingConfig(raw, null);
+    const petal = resolveAperturePetals(config, translate).find((entry) => entry.id === "mine");
+    return { source, route: petal && [petal.runner, petal.output] };
+  };
+
+  it("reads each legacy mode as its runner and output", () => {
+    expect(routeOf(saved(custom({ mode: "replace" })))).toEqual({ source: "saved", route: ["inline", "replace"] });
+    expect(routeOf(saved(custom({ mode: "attach" })))).toEqual({ source: "saved", route: ["inline", "attach"] });
+    expect(routeOf(saved(custom({ mode: "sideChat" })))).toEqual({ source: "saved", route: ["fork", "drawer"] });
+  });
+
+  it("keeps a saved runner and output over a legacy mode, field by field", () => {
+    expect(routeOf(saved(custom({ mode: "replace", runner: "blind", output: "attach" }))).route).toEqual(["blind", "attach"]);
+    expect(routeOf(saved(custom({ mode: "sideChat", output: "replace" }))).route).toEqual(["fork", "replace"]);
+  });
+
+  it("takes the default for a runner or output only a newer build knows, and keeps the rest of the config", () => {
+    const raw = saved(
+      { kind: "builtIn", id: "condense", label: "Shrink" },
+      custom({ runner: "swarm", output: "attach" }),
+    );
+    const { config, source } = loadApertureRingConfig(raw, null);
+
+    expect(source).toBe("saved");
+    expect(routeOf(raw).route).toEqual(["inline", "attach"]);
+    expect(config.actions[0]).toEqual({ kind: "builtIn", id: "condense", label: "Shrink" });
+    expect(routeOf(saved(custom({ runner: "fork", output: "hologram" }))).route).toEqual(["fork", "replace"]);
+    expect(routeOf(saved(custom({ mode: "sideChat", runner: "swarm", output: "hologram" }))).route).toEqual(["fork", "drawer"]);
+    expect(routeOf(saved(custom({}))).route).toEqual(["inline", "replace"]);
+  });
+
+  it("refuses a mode outside the legacy three", () => {
+    expect(loadApertureRingConfig(saved(custom({ mode: "exec" })), null).source).toBe("rejected");
+  });
+
+  it("imports any runner and output pair from a pack, and exports mode only where a legacy mode says the same", () => {
+    const parsed = parseApertureActionPack(
+      pack([
+        packAction({ id: "verify", mode: undefined, runner: "blind", output: "attach" }),
+        packAction({ id: "branch", mode: undefined, runner: "fork", output: "drawer" }),
+      ]),
+      DEFAULT_APERTURE_RING_CONFIG,
+    );
+    if (!parsed.ok) throw new Error(parsed.reason);
+    const config = importApertureActions(DEFAULT_APERTURE_RING_CONFIG, parsed.actions);
+    const exported = JSON.parse(exportApertureActionPack(config, translate)).actions;
+
+    expect(exported.map(({ id, mode, runner, output }: Record<string, string>) => ({ id, mode, runner, output }))).toEqual([
+      { id: "verify", mode: undefined, runner: "blind", output: "attach" },
+      { id: "branch", mode: "sideChat", runner: "fork", output: "drawer" },
     ]);
   });
 });

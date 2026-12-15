@@ -17,8 +17,39 @@ export const APERTURE_ICON_IDS = [
 
 export type ApertureIconId = (typeof APERTURE_ICON_IDS)[number];
 
+/** Where a job runs: in the host's own thread, as a separate task blind to the thread, or in a fork of it. */
+export const APERTURE_RUNNERS = ["inline", "blind", "fork"] as const;
+export type ApertureRunner = (typeof APERTURE_RUNNERS)[number];
+
+/** Where a job's result lands: in place of the passage, as a card under it, or in a side drawer. */
+export const APERTURE_OUTPUTS = ["replace", "attach", "drawer"] as const;
+export type ApertureOutput = (typeof APERTURE_OUTPUTS)[number];
+
+export interface ApertureRoute {
+  readonly runner: ApertureRunner;
+  readonly output: ApertureOutput;
+}
+
+export const APERTURE_DEFAULT_ROUTE: ApertureRoute = { runner: "inline", output: "replace" };
+
+/**
+ * The single `mode` a Petal had before `runner` and `output`. Still read from saved configs and packs,
+ * and still the three plain presets the action form offers.
+ */
 export const APERTURE_PETAL_MODES = ["replace", "attach", "sideChat"] as const;
 export type AperturePetalMode = (typeof APERTURE_PETAL_MODES)[number];
+
+export const APERTURE_MODE_ROUTES: Readonly<Record<AperturePetalMode, ApertureRoute>> = {
+  replace: { runner: "inline", output: "replace" },
+  attach: { runner: "inline", output: "attach" },
+  sideChat: { runner: "fork", output: "drawer" },
+};
+
+/** The legacy mode a route still has, so a pack read by an older build keeps working; null when none. */
+export const apertureModeOf = (route: ApertureRoute): AperturePetalMode | null =>
+  APERTURE_PETAL_MODES.find(
+    (mode) => APERTURE_MODE_ROUTES[mode].runner === route.runner && APERTURE_MODE_ROUTES[mode].output === route.output,
+  ) ?? null;
 
 export const APERTURE_PETAL_SCOPES = ["selection", "section"] as const;
 export type AperturePetalScope = (typeof APERTURE_PETAL_SCOPES)[number];
@@ -34,7 +65,8 @@ export interface AperturePetal {
   readonly label: string;
   readonly icon: ApertureIconId;
   readonly shortcut?: string | undefined;
-  readonly mode: AperturePetalMode;
+  readonly runner: ApertureRunner;
+  readonly output: ApertureOutput;
   readonly scope: AperturePetalScope;
   readonly prompt: string;
   readonly presets?: ReadonlyArray<AperturePreset> | undefined;
@@ -67,7 +99,10 @@ export type ApertureRingTrigger = (typeof APERTURE_RING_TRIGGERS)[number];
 export interface ApertureRun {
   readonly op: string;
   readonly label: string;
-  readonly mode: AperturePetalMode;
+  /** Unset runs `inline`. */
+  readonly runner?: ApertureRunner | undefined;
+  /** Unset lands as `replace`. */
+  readonly output?: ApertureOutput | undefined;
   readonly scope: AperturePetalScope;
   readonly direction?: string | undefined;
   readonly instruction: string;
