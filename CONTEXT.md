@@ -1,21 +1,31 @@
 # Aperture
 
-Aperture is a toolkit for editing an AI answer in place: you select a passage, pick an action, and only that passage is rewritten. It ships as two packages that any chat host can mount through one adapter, plus two hosts: T3 Code and a recorded replay.
+Aperture is a direct-manipulation instrument for LLM surfaces: point at any passage or element, pick an action on the Ring, and run a typed job (`inline`, `blind`, or `fork`) with results landing cleanly in place, as an attached card, or in a side drawer. It ships as pure TypeScript core and UI packages plus host adapters (T3 Code, Hermes, browser extension, and recorded replay).
 
 ## Vision & Non-Negotiables
 
-- **What it IS:** A standalone toolkit that edits one passage of an AI answer in place and leaves the rest of the answer as it was.
-- **Who it's for:** People reading AI answers in a chat product who want to change one part without regenerating the whole reply. T3 Code is the first host.
-- **North Star:** Select a passage, pick an action, and only that passage changes.
-- **Feel:** The Ring is a small optical instrument, not a menu: three Skins on one dial, a pointer read in polar terms, a highlight that glides, and a passage that stays editable after every edit.
-- **Non-Negotiables (NEVER):** A fork of a chat app (it is a standalone product; a host adapter may carry a small patch that a script applies to the host's own source at build time, and no host source is committed here). Card soup, dashboard chrome, exposed level buttons or a mockup feel. Rewriting history: turns are append-only, and an edit is a new prompt and reply that fold into the turn they edit. An import from a host: a host implements the eight-member Host adapter and nothing else. Anything private in the repo.
+- **What it IS:** An extensible, host-agnostic direct-manipulation overlay that turns any AI viewport into a live canvas: select prose, code, claims, or UI elements, invoke the right tool or diagram, and keep dependent surrounding text coherent when a premise changes (Coherent Ripple) while keeping main threads unpolluted.
+- **Who it's for:** People working inside LLM chats, coding agents, and web docs who want to research, verify, branch, visualize, or reshape ideas directly in context without flattening everything into a bottom chat box.
+- **North Star:** Point anywhere in the viewport, run the right job in the right context (separate blind task for verification, fork for branching, inline for edits), and get a clean, undoable result in place.
+- **Feel:** The Ring is a small optical instrument, not a cluttered cockpit: three Skins on one dial, a pointer read in polar terms, a highlight that glides, 3 to 4 plain presets in the primary UI (with full `runner` + `output` extensibility via pack JSON), and passages that stay editable after every edit.
+- **Non-Negotiables (NEVER):** A fork of a chat app (standalone packages; host adapters use plugin APIs or minimal build-time patches, never committed host source). Card soup, dashboard chrome, exposed plumbing dropdowns in the Ring UI, or a mockup feel. Rewriting history silently (turns remain append-only; Coherent Ripple stays bounded and cleanly undoable). An import from a host inside Core or UI. Untrusted web selections triggering privileged local shell/file tools. Anything private in the repo.
 
 ## Layers
 
-- **Core** (`packages/core/`, `@aperture/core`): the turn model, codec, projection, queue and ring config as pure TypeScript. It imports only its own files and uses no DOM, React, host or storage global (`packages/core/src/boundary.test.ts`).
-- **UI** (`packages/ui/`, `@aperture/ui`): React components, ring skins, the Shadow DOM mount and the shared DOM host. It calls Core, React and lucide, and nothing else (`tests/boundary.test.ts`).
-- **Adapters** (`adapters/`): one host each. They call Core and UI only through the package entry points, never a file inside a package (`tests/boundary.test.ts`).
-- **Tooling** (`scripts/`, `tests/`): builds, browser driving, video gates and the cross-layer tests. Tooling can call any layer, and no layer calls it.
+- **Core** (`packages/core/`, `@aperture/core`): the `EditJob` lifecycle, host `capabilities()`, `runner`/`output` ring config, codec, projection, queue, and deterministic selection classifier as pure TypeScript. Imports only its own files and uses no DOM, React, host, or storage global (`packages/core/src/boundary.test.ts`).
+- **UI** (`packages/ui/`, `@aperture/ui`): React components, ring skins, Shadow DOM mount (`adoptedStyleSheets`), zero-mutation `CSS.highlights` anchoring, and floating cards/drawers. Calls Core, React, and lucide, and nothing else (`tests/boundary.test.ts`).
+- **Adapters & Sidecar** (`adapters/`, `packages/sidecar/`): one host adapter per surface (T3 Code, Hermes, MV3 browser extension, replay) plus an optional local read-only blind sidecar. Adapters call Core and UI only through package entry points (`tests/boundary.test.ts`).
+- **Tooling** (`scripts/`, `tests/`): builds, browser driving, video gates and cross-layer tests. Tooling can call any layer, and no layer calls it.
+
+## Subsystems
+
+| Subsystem | Owns | Boundary & `<5s` Verification |
+|---|---|---|
+| **Selection & Anchor** | `<2ms` selection classifier (`code \| claim \| element \| prose`), hidden-DOM sanitizer, `TextQuoteSelector` + `CSS.highlights` | Unit tests on classification, injection stripping, and fuzzy re-anchoring; headless test with zero React reconciliation errors |
+| **Ring & Projection** | Adaptive petals, `runner` (`inline \| blind \| fork`) + `output` (`replace \| attach \| drawer`) config, Coherent Ripple, 3 Skins | Unit + replay tests proving forward-safe `ringStorage` migration, cards/drawers, and undoable ripples |
+| **Capability Contract** | Typed `EditJob` lifecycle and host `capabilities()` negotiation (`inlineEdit`, `blindVerify`, `sideChat`, `contextRead`) | Contract tests proving overlay-only pages and full chat hosts both satisfy Core cleanly |
+| **Host Adapters** | Thin host transports (`t3-custom-frontend`, Hermes Desktop/Webapp plugin, MV3 `web-extension`, `replay`) | Host-specific boundary/smoke checks (`check:t3`, Hermes mount check, strict-CSP Chromium fixture) |
+| **Blind Sidecar** | Cache-safe request packer, blind adversarial `Verify` framing, read-only search/fetch isolation | Mock-LLM + adversarial prompt-injection tests verifying stripped framing and tool isolation |
 
 ## Language
 
@@ -30,7 +40,7 @@ Text the user has selected inside one assistant turn: the text, its offsets, the
 _Avoid_: highlight, range
 
 **Petal**:
-One action on the Ring: a label, an icon, a prompt, a mode (`replace`, `attach` or `sideChat`) and a scope (`selection` or `section`). `packages/core/src/types.ts:32`
+One action on the Ring: a label, an icon, a prompt, a `runner` (`inline`, `blind` or `fork`), an `output` (`replace`, `attach` or `drawer`) and a scope (`selection` or `section`), decoded forward-compatibly from legacy `mode` (`replace | attach | sideChat`). `packages/core/src/types.ts:32`
 _Avoid_: button, command
 
 **Action**:
@@ -104,7 +114,7 @@ _Avoid_: change, diff
 ### The host seam
 
 **Host adapter**:
-The eight members a host implements (`subscribeTurns`, `subscribeSelection`, `send`, `mountTurnOverlay`, `subscribeKeys`, `storage`, `formatCitation`, `extractCitationText`). It is the only way Aperture reaches a host. `packages/core/src/adapter.ts:36`
+The core surface contract (`subscribeTurns`, `subscribeSelection`, `send`, `mountTurnOverlay`, `subscribeKeys`, `storage`, `formatCitation`, `extractCitationText`) plus optional declared capabilities (`capabilities()`, `runBlind`, `openSideChat`, `openDrawer`, `readContext`). Core and UI reach a host only through this seam. `packages/core/src/adapter.ts:36`
 _Avoid_: integration, plugin, bridge
 
 **Turn overlay**:
