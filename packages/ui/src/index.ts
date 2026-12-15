@@ -10,6 +10,7 @@ export {
   type ApertureTurnFeed,
   createDomHostAdapter,
   createDomStorage,
+  matchHostText,
   selectionFromQuote,
 } from "./domHost";
 export { ApertureMarkdown, parseMarkdownBlocks } from "./markdown";

@@ -1,6 +1,6 @@
 ---
 name: verify-aperture
-description: Use when an Aperture UI change must be proven live; it drives the built replay page in headless Chromium with real mouse selection, Ring and polar flick input, and writes screenshot and contact-sheet evidence to a temp dir.
+description: Use when an Aperture UI change must be proven live; it drives the built replay page in headless Chromium with real mouse selection, Ring, polar flick and reselect-after-edit input, and writes screenshot and contact-sheet evidence to a temp dir.
 entry: node .agents/skills/verify-aperture/bin/verify-aperture.mjs
 ---
 
@@ -34,10 +34,14 @@ Each step is real pointer input on a fresh page that has a paused clock:
 2. **ring open**: press and release on the Handle's centre opens the Ring. Saves `02-ring.png`.
 3. **polar flick** (`variants` trace): drag-select the "If the job throws" paragraph and open the Ring. Moving into the Diagram key's well (radius 45) fans its options. Then press on Diagram's well, fling past the arc to radius 150 on Table's angle, and release. The recorded reply must render a `table`. Saves `03-flick.png`.
 4. **output card** (`note` trace): the petal and passage come from the trace's script, which uses the first petal click with an `attach` exchange. Drag-select that passage, open the Ring, then press and release on the petal. Its reply must show as a finished output card (`[data-aperture-note]`) with a drawn diagram. Saves `04-card.png`.
+5. **reselect after edit** (`reselect` trace): the page is given host tokens (`--aperture-host-ink`, `-ink-muted`, `-edge`, `-accent`, `-font`, `-mono` on `<html>`). Drag-select the "Start with a read-through cache" paragraph, open the Ring and press Condense; the recorded reply must land in the turn's overlay. Then drag-select the "Invalidate on writes" paragraph inside that overlay's shadow root: the Handle must appear (saves `05-reselect.png`), and Condense there must land the second reply with the first still in place (saves `06-second-edit.png`). Each token must then be what the Ring's shadow root computes, and the edited turn's text must be in the host's ink.
+6. **reselect after edit, shadow root's own selection**: step 5 again on a fresh page with `Selection.prototype.getComposedRanges` removed first, as in a Chromium (an older Electron) without it, so the shadow root's own `getSelection()` must carry the reselection. No screenshots.
+
+Steps 5 and 6 set the tokens and remove `getComposedRanges` with `page.evaluate`, which prepares the page; every selection and press is still the real pointer.
 
 After each page, the step checks that `failures` is empty (no page errors, no console errors, no requests off loopback) and that `data-replay-gap` is unset. If a step can't be done with the real pointer, it fails and names the reason. It never falls back to a shortcut.
 
-The step screenshots are then tiled 2×2 with captions into `contact-sheet.png`. This happens in the same Chromium, with no extra dependency.
+The step screenshots are then tiled two to a row with captions into `contact-sheet.png`. This happens in the same Chromium, with no extra dependency.
 
 ## Evidence
 
@@ -51,7 +55,7 @@ By default the evidence lands in a fresh `verify-aperture-XXXXXX` dir under the 
 {"v":1,"kind":"live","ok":true,"evidence":"<dir>","screenshots":["<dir>/01-selection.png","..."],"contactSheet":"<dir>/contact-sheet.png","steps":[{"name":"selection","ok":true,"detail":"..."}]}
 ```
 
-`kind` is always `live`, because a real browser drove the built page. `ok` is true only when every step passed and all four screenshots were written.
+`kind` is always `live`, because a real browser drove the built page. `ok` is true only when every step passed and all six screenshots were written.
 
 ## Environment
 

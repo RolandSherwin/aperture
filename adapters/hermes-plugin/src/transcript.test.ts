@@ -64,9 +64,8 @@ describe("the Hermes transcript as Aperture's Turn feed", () => {
     transcript.dispose();
   });
 
-  it("hides an In-place edit and its reply, folded into the turn they edit", () => {
-    hermesTranscriptFixture(document);
-    const prompt = formatApertureBatchPrompt([
+  const editPrompt = () =>
+    formatApertureBatchPrompt([
       {
         targetId: "m-asst-1",
         op: "rewrite",
@@ -80,19 +79,32 @@ describe("the Hermes transcript as Aperture's Turn feed", () => {
         formattedCitation: formatBlockquoteCitation("five times"),
       },
     ]);
-    // Hermes shows a user's message as typed, line breaks and all.
+  const escape = (line: string) => line.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
+  /** The ways a host can draw a multi-line user message: each must read back with its lines. */
+  const RENDERINGS: ReadonlyArray<readonly [string, (prompt: string) => string]> = [
+    ["one text node with its line breaks", (prompt) => escape(prompt)],
+    ["a <br> per line break", (prompt) => prompt.split("\n").map(escape).join("<br>")],
+    ["a <div> per line", (prompt) => prompt.split("\n").map((line) => `<div>${escape(line) || "<br>"}</div>`).join("\n  ")],
+    ["a <p> per paragraph, its lines split by <br>", (prompt) => prompt.split("\n\n").map((para) => `<p>${para.split("\n").map(escape).join("<br>")}</p>`).join("")],
+  ];
+
+  it.each(RENDERINGS)("hides an In-place edit drawn as %s, and its reply, folded into the turn they edit", (_, render) => {
+    hermesTranscriptFixture(document);
+    const prompt = editPrompt();
+    expect(prompt.split("\n").length).toBeGreaterThan(3);
     const edit = document.createElement("div");
     edit.setAttribute("data-message-id", "m-edit");
     edit.setAttribute("data-role", "user");
-    const text = document.createElement("div");
-    text.setAttribute("data-slot", "aui_user-message-text");
-    text.textContent = prompt;
-    edit.append(text);
+    edit.innerHTML = `<div data-slot="aui_user-message-text">${render(prompt)}</div>`;
     const reply = document.createElement("div");
     reply.setAttribute("data-message-id", "m-reply");
     reply.setAttribute("data-role", "assistant");
     reply.innerHTML = '<div data-slot="aui_assistant-message-content"><p>three times</p></div>';
     document.querySelector("main")!.append(edit, reply);
+    // The Marker leads its own first line, and every line of the citation reads back.
+    const read = readTranscript(document).find((turn) => turn.id === "m-edit")!.text;
+    expect(read.split("\n")[0]).toBe(prompt.split("\n")[0]);
+    expect(read.replace(/\n+/gu, "\n")).toBe(prompt.replace(/\n+/gu, "\n"));
     const transcript = createHermesTranscript(document, () => new Set());
     const folded = [...document.querySelectorAll("[data-aperture-folded]")].map((el) => el.getAttribute("data-message-id"));
     expect(folded).toEqual(["m-edit", "m-reply"]);

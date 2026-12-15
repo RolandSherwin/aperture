@@ -69,3 +69,39 @@ function blocks(element: Element, skip: (element: Element) => boolean, prefix = 
 export function messageMarkdown(element: Element, skip: (element: Element) => boolean = () => false): string {
   return blocks(element, skip).join("\n\n").trim();
 }
+
+/** Blocks that start and end a line of what a user typed; a paragraph is set off by a blank line. */
+const LINE_BLOCKS = new Set(["DIV", "LI", "PRE", "BLOCKQUOTE", "UL", "OL", "SECTION", "ARTICLE", "H1", "H2", "H3", "H4", "H5", "H6"]);
+
+/**
+ * What a user typed, as the message shows it: every line break kept, whether the host draws it as a
+ * line break in the text, a `<br>`, a block per line or a paragraph per paragraph. An In-place edit's
+ * Marker and citation are read line by line, so a user message is never flattened to one line.
+ */
+export function messageText(element: Element, skip: (element: Element) => boolean = () => false): string {
+  let out = "";
+  const breakLine = (count: number) => {
+    if (!out) return;
+    const have = /\n*$/u.exec(out)![0].length;
+    if (have < count) out += "\n".repeat(count - have);
+  };
+  const walk = (node: Node) => {
+    if (node.nodeType === 3) {
+      out += node.textContent ?? "";
+      return;
+    }
+    if (!(node instanceof Element) || SKIP.has(node.tagName.toUpperCase()) || skip(node)) return;
+    const tag = node.tagName.toUpperCase();
+    if (tag === "BR") {
+      out += "\n";
+      return;
+    }
+    const gap = tag === "P" ? 2 : LINE_BLOCKS.has(tag) ? 1 : 0;
+    breakLine(gap);
+    for (const child of node.childNodes) walk(child);
+    breakLine(gap);
+  };
+  for (const child of element.childNodes) walk(child);
+  // Indentation between the host's elements is layout, not text: drop blank-line padding it leaves.
+  return out.replace(/[ \t]+$/gmu, "").replace(/\n{3,}/gu, "\n\n").trim();
+}

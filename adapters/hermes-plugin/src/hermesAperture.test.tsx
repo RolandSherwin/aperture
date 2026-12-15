@@ -126,6 +126,37 @@ describe("Aperture in Hermes", () => {
     expect(hermes.notices).toHaveLength(1);
   });
 
+  it("hands an edited turn Hermes's theme tokens and type, resolved outside the overlay's shadow root", () => {
+    // Hermes's tokens as its stylesheet sets them on the page, and its reply text's type.
+    const tokens = document.createElement("style");
+    tokens.textContent = `:root { --foreground: rgb(10, 20, 30); --muted-foreground: rgb(90, 91, 92); --card: rgb(250, 249, 248); --border: rgb(200, 201, 202); --accent: rgb(1, 120, 200); --font-sans: "Hermes Sans"; --font-mono: "Hermes Mono"; }
+      [data-slot="aui_assistant-message-content"] p { font-family: "Hermes Sans"; font-size: 15px; line-height: 24px; }`;
+    document.head.append(tokens);
+    stops.push(() => tokens.remove());
+    const hermes = started();
+    const slot = hermes.adapter.mountTurnOverlay("m-asst-1")!.container;
+    // Aperture's bundled Tailwind theme redefines --font-* on :host; the host's type must still reach in.
+    const shadow = slot.attachShadow({ mode: "open" });
+    shadow.innerHTML = `<style>:host { --font-sans: ui-sans-serif; --font-mono: ui-monospace; }
+      p { color: var(--aperture-host-ink); font-family: var(--aperture-host-font); } code { color: var(--aperture-host-accent); font-family: var(--aperture-host-mono); }</style><p>Edited</p><code>retry(job, 3)</code>`;
+    // Resolved on Hermes's message, outside the shadow root, where Hermes's own --font-* still hold.
+    const onMessage = getComputedStyle(slot.parentElement!);
+    expect(Object.fromEntries(["ink", "ink-muted", "surface", "edge", "accent", "font", "mono"].map((name) => [name, onMessage.getPropertyValue(`--aperture-host-${name}`).trim()]))).toEqual({
+      ink: "rgb(10, 20, 30)",
+      "ink-muted": "rgb(90, 91, 92)",
+      surface: "rgb(250, 249, 248)",
+      edge: "rgb(200, 201, 202)",
+      accent: "rgb(1, 120, 200)",
+      font: '"Hermes Sans"',
+      mono: '"Hermes Mono"',
+    });
+    // And they reach Aperture's own elements inside the shadow root.
+    const [text, code] = [shadow.querySelector("p")!, shadow.querySelector("code")!].map((element) => getComputedStyle(element));
+    expect([text!.color, text!.fontFamily, code!.color, code!.fontFamily]).toEqual(["rgb(10, 20, 30)", '"Hermes Sans"', "rgb(1, 120, 200)", '"Hermes Mono"']);
+    expect(slot.style.getPropertyValue("--aperture-host-text-size")).toBe("15px");
+    expect(slot.style.getPropertyValue("--aperture-host-leading")).toBe("24px");
+  });
+
   it("puts the overlay over the page and removes all of it on dispose", () => {
     started();
     expect(document.querySelector("[data-aperture-host]")).not.toBeNull();
@@ -133,5 +164,6 @@ describe("Aperture in Hermes", () => {
     stops = [];
     expect(document.querySelector("[data-aperture-host]")).toBeNull();
     expect(document.getElementById("aperture-hermes-transcript")).toBeNull();
+    expect(document.getElementById("aperture-hermes-theme")).toBeNull();
   });
 });

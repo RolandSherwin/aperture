@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "title": "A passage edited in place, then a passage of the edited answer edited again",
+  "turns": [
+    {
+      "id": "turn-1",
+      "role": "user",
+      "text": "We're putting a cache in front of the product catalog API. What should the first version look like?"
+    },
+    {
+      "id": "turn-2",
+      "role": "assistant",
+      "text": "Start with a read-through cache in front of the catalog service, keyed by product ID and locale. Reads check the cache first and fall back to the service on a miss, writing the result back with a time-to-live. The service stays the single source of truth, so the cache can be flushed at any moment without losing data.\n\nSet the time-to-live from how stale a price may be, not from how often products change. If finance accepts prices up to five minutes old, five minutes is the ceiling, and anything shorter only buys more misses. Add a little random jitter to each expiry so popular keys do not all expire in the same second.\n\nInvalidate on writes as well as on expiry. When the catalog service saves a product it publishes an event, and a small consumer deletes the matching keys. Deleting is safer than updating the entry in place, because two racing writers can leave the cache holding the older version.\n\nWatch three numbers from the first day: hit rate, p99 latency on a miss, and requests per key per minute reaching the service. A hit rate below about 80 percent usually means the key is too specific, for example because it includes a session or currency the response does not depend on."
+    }
+  ],
+  "exchanges": [
+    {
+      "prompt": "<!-- aperture:v2 mode=replace op=condense scope=phrase target=turn-2 start=0 end=318 label=Condense -->\n> Start with a read-through cache in front of the catalog service, keyed by product ID and locale. Reads check the cache first and fall back to the service on a miss, writing the result back with a time-to-live. The service stays the single source of truth, so the cache can be flushed at any moment without losing data.\n\nCondense the cited passage to its essentials as tight, natural prose shorter than the original. Keep every decision, number and constraint; drop everything else.\n\nRespond with ONLY the exact replacement text for the cited passage (matching the surrounding markdown style, with no preamble, no surrounding quotes, and no meta-commentary) so it can replace the passage directly in place.",
+      "reply": [
+        {
+          "afterMs": 250,
+          "text": "A read-through cache keyed by product ID and locale "
+        },
+        {
+          "afterMs": 360,
+          "text": "sits in front of the catalog service: reads try it first, "
+        },
+        {
+          "afterMs": 470,
+          "text": "fall back to the service on a miss and write the result back "
+        },
+        {
+          "afterMs": 580,
+          "text": "with a time-to-live. The service stays the source of truth, "
+        },
+        {
+          "afterMs": 690,
+          "text": "so the cache can be flushed at any time."
+        }
+      ]
+    },
+    {
+      "prompt": "<!-- aperture:v2 mode=replace op=condense scope=phrase target=turn-2 start=581 end=861 label=Condense -->\n> Invalidate on writes as well as on expiry. When the catalog service saves a product it publishes an event, and a small consumer deletes the matching keys. Deleting is safer than updating the entry in place, because two racing writers can leave the cache holding the older version.\n\nCondense the cited passage to its essentials as tight, natural prose shorter than the original. Keep every decision, number and constraint; drop everything else.\n\nRespond with ONLY the exact replacement text for the cited passage (matching the surrounding markdown style, with no preamble, no surrounding quotes, and no meta-commentary) so it can replace the passage directly in place.",
+      "reply": [
+        {
+          "afterMs": 250,
+          "text": "Invalidate on writes as well as on expiry: "
+        },
+        {
+          "afterMs": 360,
+          "text": "each saved product publishes an event and a small consumer deletes its keys. "
+        },
+        {
+          "afterMs": 470,
+          "text": "Delete rather than update, since two racing writers can leave the older version cached."
+        }
+      ]
+    }
+  ],
+  "script": [
+    {
+      "atMs": 1600,
+      "kind": "select",
+      "turnId": "turn-2",
+      "quote": "Start with a read-through cache in front of the catalog service, keyed by product ID and locale. Reads check the cache first and fall back to the service on a miss, writing the result back with a time-to-live. The service stays the single source of truth, so the cache can be flushed at any moment without losing data."
+    },
+    {
+      "atMs": 2800,
+      "kind": "click",
+      "target": "petal:condense"
+    },
+    {
+      "atMs": 3100,
+      "kind": "deselect"
+    },
+    {
+      "atMs": 7000,
+      "kind": "end"
+    }
+  ]
+}

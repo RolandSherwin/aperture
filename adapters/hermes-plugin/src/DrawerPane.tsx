@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import type { DrawerEntry, DrawerJobKind, DrawerJobStatus, DrawerStore } from "./drawer";
+import { HERMES_TOKENS } from "./theme";
 
 /** The drawer's words, in one table. */
 const COPY = {
@@ -10,14 +11,14 @@ const COPY = {
   status: { starting: "Starting…", streaming: "Writing…", settled: "Done", failed: "Failed" } satisfies Record<DrawerJobStatus, string>,
 } as const;
 
-/** Spacing in the host's own units; colours are the host's, through `currentColor` and its theme. */
+/** Spacing in the host's own units; colours and type are Hermes's own theme tokens. */
 const STYLE = {
-  pane: { display: "flex", flexDirection: "column", gap: "0.75rem", padding: "0.75rem", overflowY: "auto", height: "100%" },
-  header: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem", fontSize: "0.75rem", opacity: 0.7 },
-  entry: { borderTop: "1px solid color-mix(in srgb, currentColor 15%, transparent)", paddingTop: "0.75rem" },
+  pane: { display: "flex", flexDirection: "column", gap: "0.75rem", padding: "0.75rem", overflowY: "auto", height: "100%", color: HERMES_TOKENS.ink, fontFamily: HERMES_TOKENS.font },
+  header: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem", fontSize: "0.75rem", color: HERMES_TOKENS.inkMuted },
+  entry: { borderTop: `1px solid ${HERMES_TOKENS.edge}`, paddingTop: "0.75rem" },
   title: { fontWeight: 600, margin: "0.25rem 0" },
   text: { whiteSpace: "pre-wrap", margin: 0, lineHeight: 1.5 },
-  clear: { font: "inherit", fontSize: "0.75rem", background: "none", border: "none", color: "inherit", cursor: "pointer", opacity: 0.7 },
+  clear: { font: "inherit", fontSize: "0.75rem", background: "none", border: "none", color: HERMES_TOKENS.inkMuted, cursor: "pointer" },
 } as const;
 
 function Entry({ entry }: { readonly entry: DrawerEntry }) {

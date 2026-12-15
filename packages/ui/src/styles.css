@@ -21,6 +21,8 @@
   --color-popover-foreground: var(--aperture-ink);
   --color-primary: var(--aperture-inverse);
   --color-primary-foreground: var(--aperture-inverse-ink);
+  --font-sans: var(--aperture-font);
+  --font-mono: var(--aperture-mono);
   /* The smallest step: hints and field errors. 11px is the floor. */
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
@@ -96,7 +98,10 @@
 /* Host colours: every colour below is mixed from these five. Unset, ink and surface are the page's
    own CanvasText and Canvas, which resolve under the page's color-scheme (it inherits through the
    shadow boundary), so Aperture follows the page in either scheme with no palette of its own.
-   Accent, signal and danger fall back to fixed hues; the text forms of signal and danger mix in ink. */
+   Accent, signal and danger fall back to fixed hues; the text forms of signal and danger mix in ink.
+   A host that has its own muted text and hairline colours gives them as ink-muted and edge; its
+   type as font and mono. Custom properties inherit through the shadow boundary, so a host sets
+   them on any ancestor of the overlay. */
 .aperture-root {
   --aperture-ink: var(--aperture-host-ink, CanvasText);
   --aperture-surface: var(--aperture-host-surface, Canvas);
@@ -120,8 +125,10 @@
   );
   --aperture-frost: blur(26px) saturate(210%) brightness(1.06);
   --aperture-specular: var(--aperture-lit);
-  --aperture-edge: color-mix(in srgb, var(--aperture-ink) 14%, transparent);
-  --aperture-ink-muted: color-mix(in srgb, var(--aperture-ink) 62%, transparent);
+  --aperture-edge: var(--aperture-host-edge, color-mix(in srgb, var(--aperture-ink) 14%, transparent));
+  --aperture-ink-muted: var(--aperture-host-ink-muted, color-mix(in srgb, var(--aperture-ink) 62%, transparent));
+  --aperture-font: var(--aperture-host-font, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+  --aperture-mono: var(--aperture-host-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
   --aperture-active: color-mix(in srgb, color-mix(in srgb, var(--aperture-surface) 84%, var(--aperture-accent)) 92%, transparent);
   --aperture-active-ink: color-mix(in srgb, var(--aperture-ink) 88%, var(--aperture-accent));
   --aperture-glow: color-mix(in srgb, var(--aperture-accent) 42%, transparent);
@@ -157,12 +164,15 @@
 
 .aperture-root {
   --aperture-page: transparent;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: var(--aperture-font);
   color: var(--aperture-ink);
   -webkit-font-smoothing: antialiased;
 }
 .aperture-root *, .aperture-root *::before, .aperture-root *::after { box-sizing: border-box; }
 @layer base {
+  .aperture-root :where(pre, code, kbd, samp) {
+    font-family: var(--aperture-mono);
+  }
   .aperture-root button {
     appearance: none;
     margin: 0;

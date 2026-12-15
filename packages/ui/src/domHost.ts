@@ -11,6 +11,7 @@ import {
   reanchorQuote,
 } from "@aperture/core";
 
+import { readSelectedRange, selectedExtent } from "./composedSelection";
 import { apertureTrail } from "./pageTrail";
 
 /** The live list of turns a DOM chat page shows. */
@@ -38,6 +39,7 @@ export const APERTURE_HOST_ATTR = "data-aperture-host";
 export const APERTURE_TURN_ATTR = "data-aperture-turn";
 export const APERTURE_ORIGINAL_ATTR = "data-aperture-original";
 export const APERTURE_SLOT_ATTR = "data-aperture-slot";
+const SLOT_SELECTOR = `[${APERTURE_SLOT_ATTR}]`;
 /** On a finished note's card: the id of the reply it shows, so a selection in it edits that reply. */
 export const APERTURE_NOTE_TURN_ATTR = "data-aperture-note-turn";
 
@@ -97,7 +99,7 @@ export function selectionFromQuote(input: {
  * The edited turn must read as the host's own text, so the slot carries the host's font, type size, line
  * height and the gap it leaves between two paragraphs, measured on the host's copy of the turn.
  */
-function matchHostText(slot: HTMLElement, original: HTMLElement) {
+export function matchHostText(slot: HTMLElement, original: Element) {
   const first = original.querySelector<HTMLElement>("p");
   if (!first || slot.style.getPropertyValue("--aperture-host-text-size")) return;
   const style = getComputedStyle(first);
@@ -334,19 +336,9 @@ export function createDomHostAdapter(options: {
         }
       };
       const readNow = (ended: boolean) => {
-        const selection = doc.getSelection();
-        // An edited turn is drawn in its overlay's shadow root, where the document's own selection
-        // cannot see; the composed range can, given the overlays' roots.
-        const overlays = [...doc.querySelectorAll(`[${APERTURE_SLOT_ATTR}]`)].flatMap((slot) => (slot.shadowRoot ? [slot.shadowRoot] : []));
-        const chosen = selection && selection.rangeCount > 0 ? selection : null;
-        // A browser without composed ranges still gives the document's own range, as before.
-        const composed = chosen?.getComposedRanges ? chosen.getComposedRanges({ shadowRoots: overlays })[0] : chosen?.getRangeAt(0);
-        // The document calls a selection inside a shadow root collapsed, so only one in the page itself is held to that.
-        const inside = composed ? overlays.some((overlay) => overlay === composed.startContainer.getRootNode()) : false;
-        const range = composed && !composed.collapsed && (inside || !selection!.isCollapsed) ? doc.createRange() : null;
-        range?.setStart(composed!.startContainer, composed!.startOffset);
-        range?.setEnd(composed!.endContainer, composed!.endOffset);
-        const host = range && !range.collapsed ? range.commonAncestorContainer : undefined;
+        // An edited turn is drawn in its overlay's shadow root, where the document's own selection cannot see.
+        const range = readSelectedRange(doc, SLOT_SELECTOR);
+        const host = range?.commonAncestorContainer;
         const root = host?.getRootNode();
         const inOverlay = root instanceof ShadowRoot;
         const element = host instanceof Element ? host : host?.parentElement;
@@ -455,16 +447,19 @@ export function createDomHostAdapter(options: {
       const inAperture = (target: EventTarget | null) => target instanceof Element && target.closest(`[${APERTURE_HOST_ATTR}]`) !== null;
       let dragging = false;
       let settling: ReturnType<typeof setTimeout> | undefined;
-      const extentOf = (selection: Selection | null) =>
-        selection && !selection.isCollapsed
-          ? [selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset]
-          : null;
+      // A reader that throws reads as no selection here: every path below goes on to read(), which says why.
+      const extentOf = () => {
+        try {
+          return selectedExtent(doc, SLOT_SELECTOR);
+        } catch {
+          return null;
+        }
+      };
       // The selection a pointer finished, as it stood at pointerup. The browser can deliver the drag's
       // last selectionchange after pointerup; that one names this same selection and must not send it
       // back to wait out the keyboard pause.
       let finished: ReturnType<typeof extentOf> = null;
-      const sameAsFinished = (selection: Selection | null) => {
-        const extent = extentOf(selection);
+      const sameAsFinished = (extent: ReturnType<typeof extentOf>) => {
         return extent !== null && finished !== null && extent.every((part, index) => part === finished?.[index]);
       };
       const settle = (after: number) => {
@@ -478,7 +473,7 @@ export function createDomHostAdapter(options: {
       const onPointerUp = () => {
         if (!dragging) return;
         dragging = false;
-        finished = extentOf(doc.getSelection());
+        finished = extentOf();
         settle(0);
       };
       const onSelectionChange = () => {
@@ -487,10 +482,10 @@ export function createDomHostAdapter(options: {
           if (!inAperture(doc.activeElement)) listener(null);
           return;
         }
-        const selection = doc.getSelection();
-        if (sameAsFinished(selection)) return;
+        const extent = extentOf();
+        if (sameAsFinished(extent)) return;
         finished = null;
-        if (selection?.isCollapsed === false) return settle(SELECTION_PAUSE_MS);
+        if (extent) return settle(SELECTION_PAUSE_MS);
         clearTimeout(settling);
         read(false);
       };

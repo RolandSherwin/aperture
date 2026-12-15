@@ -15,7 +15,8 @@ const USAGE = `Usage: node .agents/skills/verify-aperture/bin/verify-aperture.mj
 Commands:
   doctor                              Check Chromium, playwright-core and the built replay page.
   launch [--trace T] [--skin S]       Open the replay page, confirm the Aperture host and turns, close.
-  drive [--out DIR] [--json]          Drive selection, Ring, polar flick and output card with the real
+  drive [--out DIR] [--json]          Drive selection, Ring, polar flick, output card, and reselect and
+                                      edit again inside an edited turn's shadow root with the real
                                       pointer; write screenshots and a contact sheet.
   screenshot [--trace T] [--out DIR]  Write one screenshot of the replay page.
   cleanup                             Remove every ${EVIDENCE_PREFIX}* dir under the OS temp dir.

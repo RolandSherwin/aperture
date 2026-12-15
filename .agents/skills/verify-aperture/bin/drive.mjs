@@ -147,6 +147,93 @@ function attachPetal(trace) {
   throw new StepError(`the ${trace} trace scripts no petal click with an attach exchange`);
 }
 
+/** Host tokens a page hands Aperture, as Hermes's theme does; each must reach the shadow roots. */
+const HOST_TOKENS = {
+  "--aperture-host-ink": "rgb(28, 39, 51)",
+  "--aperture-host-ink-muted": "rgb(96, 104, 112)",
+  "--aperture-host-edge": "rgb(210, 214, 220)",
+  "--aperture-host-accent": "rgb(0, 122, 204)",
+  "--aperture-host-font": "Georgia, serif",
+  "--aperture-host-mono": '"Courier New", monospace',
+};
+
+/** What Aperture computes from the host's tokens, read in the page, in the Ring's and the edited turn's shadow roots. */
+function themeSeen(slotSelector) {
+  const ring = document.querySelector("[data-aperture-host]")?.shadowRoot?.querySelector(".aperture-root");
+  const turn = document.querySelector(slotSelector)?.shadowRoot?.querySelector("[data-aperture-message]");
+  if (!ring || !turn) return null;
+  const look = getComputedStyle(ring);
+  const probe = document.createElement("code");
+  ring.append(probe);
+  const mono = getComputedStyle(probe).fontFamily;
+  probe.remove();
+  return {
+    "--aperture-host-ink": look.color,
+    "--aperture-host-ink-muted": look.getPropertyValue("--aperture-ink-muted").trim(),
+    "--aperture-host-edge": look.getPropertyValue("--aperture-edge").trim(),
+    "--aperture-host-accent": look.getPropertyValue("--aperture-accent").trim(),
+    "--aperture-host-font": look.fontFamily,
+    "--aperture-host-mono": mono,
+    turnInk: getComputedStyle(turn).color,
+  };
+}
+
+/** Selects `passage` with a real drag, opens the Ring from the Handle and presses `petal`'s key. */
+async function pressPetalOn(page, passage, petal) {
+  await dragSelect(page, passage);
+  const { light, point, angleOf } = await openRing(page);
+  await light(petal);
+  const well = point(45, angleOf(petal));
+  await page.mouse.move(well.x, well.y);
+  await page.mouse.down();
+  await page.mouse.up();
+}
+
+/**
+ * Edits a passage, then selects a passage of the edited turn, drawn in the slot's shadow root, and
+ * edits that. `composed` false takes `getComposedRanges` away first, as a Chromium before it (an
+ * older Electron) lacks it, so the shadow root's own selection must carry the second edit.
+ */
+async function reselect(page, { composed, shot }) {
+  if (!composed) await page.evaluate(() => delete Selection.prototype.getComposedRanges);
+  await page.evaluate((tokens) => {
+    for (const [name, value] of Object.entries(tokens)) document.documentElement.style.setProperty(name, value);
+  }, HOST_TOKENS);
+  const { exchanges } = JSON.parse(readFileSync(join(root, "adapters/replay/traces/reselect.json"), "utf8"));
+  const replyOf = (n) => exchanges[n].reply.map((chunk) => chunk.text).join("");
+  const edited = page.locator(`${SLOT} [data-aperture-message]`);
+  const landed = async (n) => (await edited.count()) > 0 && (await edited.first().innerText()).replace(/\s+/gu, " ").includes(replyOf(n).replace(/\s+/gu, " ").trim());
+
+  await pressPetalOn(page, page.locator(PASSAGE).filter({ hasText: "Start with a read-through cache" }), "condense");
+  must(await advanceUntil(page, () => landed(0), { limitMs: 8_000, sliceMs: 100 }), "the first edit never landed in the turn's overlay");
+  await page.mouse.move(5, 5);
+  await repliesDone(page, "the first edit");
+
+  const inside = edited.locator("p").filter({ hasText: "Invalidate on writes" });
+  await dragSelect(page, inside);
+  if (shot) await shot("05-reselect.png", "5. Reselect inside the edited Shadow DOM overlay + Handle (reselect)");
+  const { light, point, angleOf } = await openRing(page);
+  await light("condense");
+  const well = point(45, angleOf("condense"));
+  await page.mouse.move(well.x, well.y);
+  await page.mouse.down();
+  await page.mouse.up();
+  must(await advanceUntil(page, () => landed(1), { limitMs: 8_000, sliceMs: 100 }), "the second edit, on a passage of the edited turn, never landed");
+  must(await landed(0), "the second edit lost the first");
+  await page.mouse.move(5, 5);
+  await repliesDone(page, "the second edit");
+  if (shot) await shot("06-second-edit.png", "6. Second edit applied inside the edited overlay (reselect)");
+
+  const seen = await page.evaluate(themeSeen, SLOT);
+  must(seen, "no Ring root or edited turn to read the host's theme from");
+  for (const [name, value] of Object.entries(HOST_TOKENS)) {
+    const want = name === "--aperture-host-font" || name === "--aperture-host-mono" ? value.replace(/"/gu, "") : value;
+    must(seen[name].replace(/"/gu, "") === want, `${name} did not reach the Ring's shadow root: ${seen[name]}, not ${value}`);
+  }
+  must(seen.turnInk === HOST_TOKENS["--aperture-host-ink"], `the edited turn's text is ${seen.turnInk}, not the host's ink`);
+  return "selected, edited, reselected inside the edited overlay and edited again; host ink, muted, edge, accent, font and mono reached the shadow roots";
+}
+
 async function contactSheet(dir, shots) {
   const tiles = shots
     .map(({ name, path }) => `<figure><img src="data:image/png;base64,${readFileSync(path).toString("base64")}"><figcaption>${name}</figcaption></figure>`)
@@ -260,6 +347,18 @@ export async function drive({ out, json }) {
     }).then(() => "page clean: no failures, no replay gap"),
   );
 
+  // e: an edit, then a real reselection inside the edited turn's shadow root and a second edit.
+  await step("launch reselect", () =>
+    withReplay("reselect", async (page) => {
+      await step("reselect after edit", () => reselect(page, { composed: true, shot: (file, name) => shot(page, file, name) }));
+    }).then(() => "page clean: no failures, no replay gap"),
+  );
+  await step("launch reselect without getComposedRanges", () =>
+    withReplay("reselect", async (page) => {
+      await step("reselect after edit, shadow root's own selection", () => reselect(page, { composed: false }));
+    }).then(() => "page clean: no failures, no replay gap"),
+  );
+
   let sheet = null;
   if (shots.length > 0) {
     await step("contact sheet", async () => {
@@ -267,7 +366,7 @@ export async function drive({ out, json }) {
       return sheet;
     });
   }
-  const ok = steps.every((s) => s.ok) && shots.length === 4;
+  const ok = steps.every((s) => s.ok) && shots.length === 6;
   const screenshots = shots.map((s) => s.path);
   if (json) console.log(JSON.stringify({ v: 1, kind: "live", ok, evidence: dir, screenshots, contactSheet: sheet, steps }));
   else console.log(`${ok ? "PASS" : "FAIL"}: evidence in ${dir}`);

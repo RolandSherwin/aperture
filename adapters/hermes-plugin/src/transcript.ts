@@ -1,7 +1,7 @@
 import { type ApertureTurn, type ApertureTurnOverlay, extractBlockquoteCitation, projectApertureTurns } from "@aperture/core";
-import { APERTURE_SLOT_ATTR, APERTURE_TURN_ATTR, type ApertureTurnFeed } from "@aperture/ui";
+import { APERTURE_SLOT_ATTR, APERTURE_TURN_ATTR, type ApertureTurnFeed, matchHostText } from "@aperture/ui";
 
-import { messageMarkdown } from "./messageMarkdown";
+import { messageMarkdown, messageText } from "./messageMarkdown";
 
 /** Hermes Desktop's transcript marks each message with its id, its role and, while it streams, a flag. */
 export const HERMES_MESSAGE_SELECTOR = "[data-message-id]";
@@ -34,8 +34,8 @@ export function readTranscript(root: ParentNode): ApertureTurn[] {
     const content = message.querySelector(CONTENT) ?? message;
     const streaming = message.matches(STREAMING) || message.querySelector(STREAMING) !== null;
     const role = roleOf(message);
-    // A user's message shows as typed, so its text is read as is; a reply is read back to its Markdown.
-    const text = role === "user" ? (content.textContent ?? "").trim() : messageMarkdown(content, isSlot);
+    // A user's message shows as typed, so its text is read line for line; a reply is read back to its Markdown.
+    const text = role === "user" ? messageText(content, isSlot) : messageMarkdown(content, isSlot);
     return { id, role, text, streaming, meta: { messageId: id } };
   });
 }
@@ -109,6 +109,9 @@ export function createHermesTranscript(doc: Document, undoneIds: () => ReadonlyS
         slot.setAttribute(APERTURE_SLOT_ATTR, "");
         message.append(slot);
       }
+      // The edited copy takes the host's type (font, size, leading, block gap), measured on its own copy.
+      const content = message.querySelector(CONTENT);
+      if (content) matchHostText(slot, content);
       return {
         container: slot,
         setOriginalHidden: (hidden) => message.toggleAttribute(HIDE_ORIGINAL_ATTR, hidden),

@@ -3,6 +3,7 @@ import customise from "../traces/customise.json";
 import diagram from "../traces/diagram.json";
 import editPrompt from "../traces/edit-prompt.json";
 import note from "../traces/note.json";
+import reselect from "../traces/reselect.json";
 import rewrite from "../traces/rewrite.json";
 import skins from "../traces/skins.json";
 import topic from "../traces/topic.json";
@@ -164,7 +165,7 @@ export function parseReplayTrace(raw: unknown): ReplayTrace {
 }
 
 /** The recorded traces, bundled into the page so a replay needs no network. */
-export const TRACES = { rewrite, batch, diagram, customise, skins, "edit-prompt": editPrompt, variants, topic, note } as const satisfies Record<string, unknown>;
+export const TRACES = { rewrite, batch, diagram, customise, skins, "edit-prompt": editPrompt, variants, topic, note, reselect } as const satisfies Record<string, unknown>;
 export type ReplayTraceName = keyof typeof TRACES;
 export const REPLAY_TRACE_NAMES = Object.keys(TRACES) as ReadonlyArray<ReplayTraceName>;
 

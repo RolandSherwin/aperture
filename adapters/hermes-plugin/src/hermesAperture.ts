@@ -6,6 +6,7 @@ import { createElement } from "react";
 import { createDrawerStore } from "./drawer";
 import { DrawerPane } from "./DrawerPane";
 import { createHermesRoutes } from "./routes";
+import { installHermesTheme } from "./theme";
 import { createHermesTranscript } from "./transcript";
 
 /** The plugin's id: its `plugin:<id>` source, its storage prefix and its panes' namespace. */
@@ -57,6 +58,7 @@ export function startHermesAperture(deps: {
       return new Set<string>();
     }
   };
+  const removeTheme = installHermesTheme(doc);
   const transcript = createHermesTranscript(doc, undoneIds);
   const routes = createHermesRoutes({
     host,
@@ -110,6 +112,7 @@ export function startHermesAperture(deps: {
       unregisterPane();
       routes.dispose();
       transcript.dispose();
+      removeTheme();
     },
   };
 }
