@@ -19,8 +19,9 @@ const executable = (path) => {
   }
 };
 
-/** The Chromium to drive: `$CHROME`, else the first of chromium, chromium-browser, google-chrome on PATH. */
+/** The Chromium to drive: `$CHROMIUM_BIN`, else `$CHROME`, else the first of chromium, chromium-browser, google-chrome on PATH. */
 export function findChrome() {
+  if (process.env.CHROMIUM_BIN) return process.env.CHROMIUM_BIN;
   if (process.env.CHROME) return process.env.CHROME;
   const dirs = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
   for (const name of ["chromium", "chromium-browser", "google-chrome"]) {
@@ -29,7 +30,7 @@ export function findChrome() {
       if (executable(path)) return path;
     }
   }
-  throw new Error("No Chromium found: set CHROME=/path/to/chromium, or put chromium, chromium-browser or google-chrome on PATH.");
+  throw new Error("No Chromium found: set CHROMIUM_BIN=/path/to/chromium (or CHROME=/path/to/chromium), or put chromium, chromium-browser or google-chrome on PATH.");
 }
 
 /**

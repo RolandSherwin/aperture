@@ -5,14 +5,15 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "typecheck": "node scripts/parallel.mjs \"tsc -p packages/core\" \"tsc -p packages/ui\" \"tsc -p adapters/t3-custom-frontend\" \"tsc -p adapters/replay\"",
+    "typecheck": "node scripts/parallel.mjs \"tsc -p packages/core\" \"tsc -p packages/ui\" \"tsc -p adapters/t3-custom-frontend\" \"tsc -p adapters/replay\" \"tsc -p adapters/hermes-plugin\"",
     "test:unit": "vitest run",
     "build:ui": "vite build --config packages/ui/vite.config.ts",
     "build:t3-bundle": "vite build --config adapters/t3-custom-frontend/vite.config.ts",
     "build:t3": "node scripts/build-t3.mjs",
     "check:t3": "node adapters/t3-custom-frontend/check/run.mjs --t3 build/t3code",
     "build:replay": "vite build --config adapters/replay/vite.config.ts",
-    "build:all": "node scripts/parallel.mjs \"npm run build:ui\" \"npm run build:t3-bundle\" \"npm run build:replay\"",
+    "build:hermes": "vite build --config adapters/hermes-plugin/vite.config.ts",
+    "build:all": "node scripts/parallel.mjs \"npm run build:ui\" \"npm run build:t3-bundle\" \"npm run build:replay\" \"npm run build:hermes\"",
     "demo": "npm run build:replay && vite preview --config adapters/replay/vite.config.ts --host 127.0.0.1 --port 4319 --strictPort",
     "verify": "npm run typecheck && npm run build:all && npm run test:unit",
     "hf": "node scripts/hf.mjs"
