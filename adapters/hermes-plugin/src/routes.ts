@@ -30,9 +30,10 @@ const firstLine = (prompt: string) =>
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
- * Aperture's Runners over Hermes's gateway. `inline` submits to the focused session. Every other
- * route makes a session of its own (`source: "tool"`, kept out of the session pickers) keyed by the
- * job's id, so a retried create returns the same session, and streams its reply into the drawer
+ * Aperture's Runners over Hermes's gateway (`session.create` and `prompt.submit` fields as the
+ * gateway's `CREATE_FIELDS` and submit check accept them). `inline` submits to the focused session.
+ * Every other route makes a session of its own (`source: "tool"`, which the session pickers hide)
+ * keyed by the job's `request_id`, so a retried create returns the same session, and streams its reply into the drawer
  * from the gateway's own events. Only `fork` and `drawer` carry the thread; `blind` gets the
  * request alone.
  */
@@ -78,7 +79,9 @@ export function createHermesRoutes(deps: {
     const request = kind === "blind" ? prompt : `Here is the conversation so far, for context:\n\n${deps.threadContext()}\n\n---\n\n${prompt}`;
     void (async () => {
       try {
-        const session = await host.request<{ session_id: string }>(HERMES_RPC.createSession, { request_id: `aperture-${kind}-${id}`, source: "tool", title: `Aperture · ${firstLine(prompt)}` });
+        // No `title`: the gateway resolves a title to an existing session of that name, so two jobs on
+        // the same passage would share one session and its history.
+        const session = await host.request<{ session_id: string }>(HERMES_RPC.createSession, { request_id: `aperture-${kind}-${id}`, source: "tool" });
         live.set(session.session_id, id);
         drawer.update(id, { sessionId: session.session_id });
         await host.request(HERMES_RPC.submit, { session_id: session.session_id, text: request });

@@ -62,7 +62,8 @@ describe("Aperture in Hermes", () => {
     await hermes.settle();
     expect(hermes.requests.map((request) => request.method)).toEqual(["session.create", "prompt.submit"]);
     const [create, submit] = hermes.requests;
-    expect(create!.params["source"]).toBe("tool");
+    // Only fields the gateway's session.create accepts; no title, which would reuse a same-named session.
+    expect(create!.params).toEqual({ request_id: "aperture-blind-job-1", source: "tool" });
     expect(submit!.params["session_id"]).toBe("side-1");
     expect(hermes.requests.some((request) => request.params["session_id"] === "focused-session")).toBe(false);
     const sent = String(submit!.params["text"]);

@@ -1,6 +1,6 @@
-# Aperture for Hermes Desktop and the Hermes webapp
+# Aperture for Hermes Desktop
 
-A Hermes plugin: select a passage of any reply in a Hermes chat, pick an action on the Ring, and
+A Hermes Desktop plugin: select a passage of any reply in a Hermes chat, pick an action on the Ring, and
 the result lands in place, as a card under the passage, or in a drawer on the right. It changes
 no Hermes source. It reads the transcript Hermes already renders and talks to Hermes only through
 `@hermes/plugin-sdk`.
@@ -18,13 +18,17 @@ the plugin. `npm run verify` builds it and checks those imports.
 
 ## Install
 
-Copy `build/hermes-plugin/plugin.js` into the `desktop-plugins` folder of your Hermes home
-(`$HERMES_HOME/desktop-plugins/`, `~/.hermes/desktop-plugins/` by default). Then turn **Aperture**
-on in Hermes Desktop under **Capabilities → Plugins**. Hermes loads plugins from that folder
-uncompiled and picks up a new file within a few seconds. A Hermes webapp built from the desktop
-renderer loads plugins through the same SDK, so it takes the same file. The plugin was checked
-against the SDK's own sources and a page that loads it as Hermes's loader does, not yet inside a
-running Hermes.
+Copy `build/hermes-plugin/plugin.js` to `$HERMES_HOME/desktop-plugins/aperture/plugin.js`
+(`$HERMES_HOME` is `~/.hermes` by default). The folder name must be the plugin's id, `aperture`.
+Hermes Desktop watches `desktop-plugins/` and loads the file uncompiled within a few seconds. If
+it doesn't appear, run ⌘K → **Reload desktop plugins**. Then turn **Aperture** on under
+**Capabilities → Plugins**.
+
+This is a plugin for the desktop app only. The Hermes web dashboard has its own, unrelated plugin
+system (`window.__HERMES_PLUGIN_SDK__` with a `manifest.json`) and does not load this file. The
+plugin was checked against the desktop SDK's sources and docs, the gateway's `session.create` and
+`prompt.submit` field checks, and a page that loads `plugin.js` as the desktop loader does. It has
+not yet been run inside Hermes Desktop.
 
 ## What each action does in Hermes
 

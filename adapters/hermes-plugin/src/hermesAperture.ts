@@ -35,7 +35,7 @@ export type HermesApertureHost = Pick<HermesHost, "state" | "request" | "notify"
 export type HermesApertureContext = Pick<PluginContext, "register" | "onEvent" | "storage">;
 
 /**
- * Aperture inside Hermes Desktop or the Hermes webapp: the overlay over the focused chat's
+ * Aperture inside Hermes Desktop: the overlay over the focused chat's
  * transcript, remounted per chat so the Queue and undo history stay per conversation, plus the
  * right-hand drawer pane. Hermes is reached only through `host` and `ctx`.
  */
