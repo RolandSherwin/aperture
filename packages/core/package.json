@@ -1,6 +1,6 @@
 {
   "name": "@aperture/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Aperture core: event-sourced living prose, pure TypeScript with no React, DOM or host imports.",
   "type": "module",
   "sideEffects": false,
