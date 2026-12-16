@@ -26,12 +26,12 @@ function editedTurn() {
 }
 
 /** The document's selection as Chromium gives it for a passage inside a shadow root. */
-function chromiumSelection(slot: HTMLElement, composed: Range | null) {
+function chromiumSelection(slot: HTMLElement, composed: Range | null, rangeCount = 1) {
   const atHost = document.createRange();
   atHost.selectNode(slot);
   atHost.collapse(true);
   const selection = {
-    rangeCount: 1,
+    rangeCount,
     isCollapsed: true,
     anchorNode: slot.parentNode,
     anchorOffset: 1,
@@ -85,6 +85,16 @@ describe("a selection inside an edited turn's shadow root", () => {
     chromiumSelection(slot, null);
     const own = { rangeCount: 1, isCollapsed: false, getRangeAt: () => range };
     Object.assign(shadow, { getSelection: () => own });
+    const { reports, stop } = watch();
+    dragInside(slot);
+    expect(reports.at(-1)).toMatchObject({ targetId: "t1", text: PASSAGE, start: TURN.text.indexOf(PASSAGE) });
+    expect(lastSelectionStep()).toBe("ended");
+    stop();
+  });
+
+  it("is read even when Electron reports document.getSelection().rangeCount === 0 inside a shadow root", () => {
+    const { slot, range } = editedTurn();
+    chromiumSelection(slot, range, 0);
     const { reports, stop } = watch();
     dragInside(slot);
     expect(reports.at(-1)).toMatchObject({ targetId: "t1", text: PASSAGE, start: TURN.text.indexOf(PASSAGE) });

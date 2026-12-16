@@ -21,18 +21,19 @@ const overlayRoots = (doc: Document, slotSelector: string): ShadowRoot[] =>
 
 function boundsOf(doc: Document, slotSelector: string): Bounds | null {
   const selection = doc.getSelection();
-  if (!selection || selection.rangeCount === 0) return null;
   const overlays = overlayRoots(doc, slotSelector);
   const inOverlay = (bounds: Bounds) => overlays.includes(bounds.startContainer.getRootNode() as ShadowRoot);
-  const composed = selection.getComposedRanges?.({ shadowRoots: overlays })[0];
-  // The document calls a selection inside a shadow root collapsed, so only one in the page itself is held to that.
-  if (composed && !composed.collapsed && (inOverlay(composed) || !selection.isCollapsed)) return composed;
+  const composed = selection?.getComposedRanges?.({ shadowRoots: overlays })[0];
+  // Chromium can report document selection as collapsed OR rangeCount=0 when selecting inside a shadow root.
+  if (composed && !composed.collapsed && (inOverlay(composed) || (selection !== null && selection.rangeCount > 0 && !selection.isCollapsed))) {
+    return composed;
+  }
   for (const overlay of overlays as ShadowSelection[]) {
     const own = overlay.getSelection?.();
     const range = own && own.rangeCount > 0 && !own.isCollapsed ? own.getRangeAt(0) : null;
     if (range && inOverlay(range)) return range;
   }
-  return selection.isCollapsed ? null : selection.getRangeAt(0);
+  return selection && selection.rangeCount > 0 && !selection.isCollapsed ? selection.getRangeAt(0) : null;
 }
 
 /** The selection as a live, non-collapsed range of `doc`, or null when nothing is selected. */

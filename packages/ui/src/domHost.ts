@@ -495,8 +495,7 @@ export function createDomHostAdapter(options: {
         if (dragging || scrolled) return;
         scrolled = requestAnimationFrame(() => {
           scrolled = 0;
-          const selection = doc.getSelection();
-          if (!dragging && selection && selection.rangeCount > 0) read(false);
+          if (!dragging && extentOf()) read(false);
         });
       };
       // The selection is resolved against the latest turns, so it follows the feed while it is watched.
